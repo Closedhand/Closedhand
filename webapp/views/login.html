@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+  <script src="/theme.js"></script>
+  <title>Sign in | Closedhand</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/fonts.css">
+  <link rel="stylesheet" href="/interface.css">
+  <style>
+    :root {
+      --text-primary: rgba(var(--fg-rgb),0.92);
+      --text-secondary: rgba(var(--fg-rgb),0.65);
+      --text-tertiary: rgba(var(--fg-rgb),0.4);
+      --bg-raised: rgba(var(--raised-rgb),0.55);
+      --bg-input: var(--raised);
+      --border-default: rgba(var(--fg-rgb),0.1);
+      --border-faint: rgba(var(--fg-rgb),0.06);
+      --accent-dim: rgba(var(--accent-strong-rgb),0.15);
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: var(--bg); color: var(--text-primary);
+      font-family: 'DM Sans', system-ui, sans-serif; font-size: 0.9375rem;
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      -webkit-font-smoothing: antialiased;
+    }
+    body::before {
+      content: ""; position: fixed; inset: 0;
+      background: radial-gradient(35rem 23.75rem at 30% 10%, rgba(var(--accent-strong-rgb),0.06), transparent 70%);
+      pointer-events: none;
+    }
+    .box { width: min(22.5rem, 90vw); position: relative; }
+    /* The same fist and wordmark as every other page (interface.css). */
+    .box > .ch-brand { display: flex; justify-content: center; margin-bottom: 1.625rem; }
+    .card {
+      background: var(--bg-raised); border: 1px solid var(--border-faint); border-radius: 1rem;
+      padding: 1.625rem; backdrop-filter: blur(0.375rem);
+    }
+    label { display: block; font-size: 0.8125rem; color: var(--text-secondary); margin-bottom: 0.5rem; }
+    input[type="password"], input.code {
+      width: 100%; padding: 0.6875rem 0.875rem; background: var(--bg-input);
+      border: 1px solid var(--border-default); border-radius: 0.625rem;
+      color: var(--text-primary); font-family: inherit; font-size: 0.9375rem; outline: none;
+      transition: border-color 0.15s ease;
+    }
+    input[type="password"]:focus, input.code:focus { border-color: var(--accent-dim); }
+    /* The second step looks like one: a heading that says where the code
+       went, and a larger code field, so the change of screen is seen. */
+    input.code { font-size: 1.625rem; text-align: center; letter-spacing: 0.4em; padding: 0.75rem 0.875rem 0.75rem calc(0.875rem + 0.4em); font-variant-numeric: tabular-nums; }
+    input.code::placeholder { letter-spacing: 0.4em; color: var(--text-tertiary); }
+    /* A reset code is ten letters and digits, a little smaller to fit a phone. */
+    input.code.reset { font-size: 1.375rem; letter-spacing: 0.2em; padding-left: calc(0.875rem + 0.2em); text-transform: uppercase; }
+    input.code.reset::placeholder { letter-spacing: 0.2em; }
+    /* The setup code is 24 characters, typed or pasted. */
+    input.code.long { font-size: 0.9375rem; text-align: left; letter-spacing: 0.04em; padding: 0.6875rem 0.875rem; }
+    .step-title { font-family: 'Fraunces', Georgia, serif; font-size: 1.375rem; font-weight: 500; line-height: 1.25; margin-bottom: 0.5rem; color: var(--text-primary); }
+    .sent { font-size: 0.8438rem; color: var(--text-secondary); line-height: 1.5; margin-bottom: 1.125rem; }
+    #code-form:not([hidden]), #reset-form:not([hidden]), #offer-card:not([hidden]) { animation: step-in 0.25s ease-out; }
+    label.next { margin-top: 1rem; }
+    @keyframes step-in { from { opacity: 0; transform: translateY(0.375rem); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { #code-form:not([hidden]), #reset-form:not([hidden]), #offer-card:not([hidden]) { animation: none; } }
+    .again { display: block; margin-top: 0.75rem; font-family: inherit; font-size: 0.8125rem; color: var(--text-tertiary); background: none; border: none; padding: 0; width: auto; cursor: pointer; text-decoration: underline; }
+    .again:hover { color: var(--text-secondary); }
+    /* The main action is the shared ink button (interface.css .cta). */
+    button.cta { margin-top: 1.125rem; }
+    #passkey-go { margin-top: 0; }
+    #offer-save { margin-top: 0; }
+    /* While the page asks whether this web address has a passkey, for a
+       moment at most, nothing shows rather than the wrong first step. */
+    html.deciding .box > .card, html.deciding .hint { visibility: hidden; }
+    .err { display: none; margin-top: 0.75rem; font-size: 0.8125rem; color: var(--danger); }
+    .err a { color: inherit; text-decoration: underline; text-underline-offset: 0.15em; }
+    .hint { margin-top: 1rem; font-size: 0.7812rem; color: var(--text-tertiary); text-align: center; }
+    .hint .again { display: inline-block; margin-top: 0.375rem; font-size: inherit; }
+  </style>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/logocircle.png">
+  <meta name="theme-color" content="#100E0D">
+</head>
+<body>
+  <div class="box">
+    <span class="ch-brand"><img src="/fist.png" alt=""><span>Closedhand</span></span>
+    <!-- With a passkey saved for this web address: Face ID, Touch ID or the
+         device's own lock signs in, and the password is the way round. -->
+    <div class="card" id="passkey-card" hidden>
+      <button type="button" class="cta" id="passkey-go">Sign in with a passkey</button>
+      <p class="err" id="passkey-err"></p>
+      <button type="button" class="again" id="passkey-skip">Use your password instead</button>
+    </div>
+    <form class="card" id="login-form" method="post">
+      <label for="pw">Dashboard password</label>
+      <input type="password" id="pw" autocomplete="current-password" autofocus>
+      <button type="submit" class="cta">Sign in</button>
+      <p class="err" id="err"></p>
+    </form>
+    <!-- Through the personal URL: the second step, the code sent to a chat app,
+         or on a host with nowhere to send one, the setup code. -->
+    <form class="card" id="code-form" method="post" hidden>
+      <h1 class="step-title" id="code-title">Check your chat app</h1>
+      <p class="sent" id="sent"></p>
+      <label for="code">Sign-in code</label>
+      <input class="code" type="text" id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" placeholder="······">
+      <button type="submit" class="cta">Sign in</button>
+      <p class="err" id="code-err"></p>
+      <button type="button" class="again" id="again">Send a new code</button>
+    </form>
+    <!-- Forgot password: a code sent where a sign-in code goes (or on a host
+         with nowhere to send one, the setup code), and a new password. -->
+    <form class="card" id="reset-form" method="post" hidden>
+      <h1 class="step-title" id="reset-title">Check your chat app</h1>
+      <p class="sent" id="reset-sent"></p>
+      <label for="reset-code" id="reset-code-label">Reset code</label>
+      <input class="code reset" type="text" id="reset-code" inputmode="text" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="····· ·····">
+      <label for="new-pw" class="next">New password</label>
+      <input type="password" id="new-pw" autocomplete="new-password">
+      <button type="submit" class="cta">Set new password</button>
+      <p class="err" id="reset-err"></p>
+      <button type="button" class="again" id="reset-back">Back to sign in</button>
+    </form>
+    <!-- Just after the password and the code: a passkey for next time. -->
+    <div class="card" id="offer-card" hidden>
+      <h1 class="step-title">Sign in faster next time</h1>
+      <p class="sent" id="offer-line"></p>
+      <button type="button" class="cta" id="offer-save">Save a passkey</button>
+      <p class="err" id="offer-err"></p>
+      <button type="button" class="again" id="offer-skip">Not now</button>
+    </div>
+    <div class="hint" id="hint">
+      <p>The password you chose during setup.</p>
+      <button type="button" class="again" id="forgot">Forgot password?</button>
+    </div>
+  </div>
+<script>
+(function () {
+  "use strict";
+  var form = document.getElementById("login-form");
+  var err = document.getElementById("err");
+  var codeForm = document.getElementById("code-form");
+  var codeErr = document.getElementById("code-err");
+  var hint = document.getElementById("hint");
+  var resetForm = document.getElementById("reset-form");
+  var resetErr = document.getElementById("reset-err");
+  var passkeyCard = document.getElementById("passkey-card");
+  var passkeyErr = document.getElementById("passkey-err");
+  var offerCard = document.getElementById("offer-card");
+  var offerErr = document.getElementById("offer-err");
+  function post(url, body) {
+    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (res) { return res.json().catch(function () { return {}; }).then(function (j) { return { ok: res.ok, j: j }; }); });
+  }
+  // An error that names this computer's own address links to it.
+  function show(el, text) {
+    var parts = String(text).split(/(http:\/\/localhost:\d+)/);
+    el.textContent = parts.length > 1 ? "" : text;
+    if (parts.length > 1) parts.forEach(function (part, i) {
+      if (i % 2) { var a = document.createElement("a"); a.href = part; a.textContent = part; el.appendChild(a); }
+      else if (part) el.appendChild(document.createTextNode(part));
+    });
+    el.style.display = "block";
+  }
+  function signedIn() {
+    var next = new URLSearchParams(location.search).get("next") || "/";
+    // The server cannot see #agents; browsers carry it onto the login URL.
+    // Restore it after signing in, while keeping redirects on this origin.
+    var destination = new URL(next, location.origin);
+    if (!next.startsWith("/") || destination.origin !== location.origin) destination = new URL("/", location.origin);
+    if (!destination.hash) destination.hash = location.hash;
+    location.href = destination.pathname + destination.search + destination.hash;
+  }
+  function askForPassword(message) {
+    codeForm.hidden = true; resetForm.hidden = true; passkeyCard.hidden = true; form.hidden = false; hint.hidden = false;
+    document.getElementById("pw").value = "";
+    if (message) show(err, message);
+    document.getElementById("pw").focus();
+  }
+  function showCodeForm(title, text, setupCode) {
+    var input = document.getElementById("code");
+    document.getElementById("code-title").textContent = title;
+    document.getElementById("sent").textContent = text;
+    document.querySelector('label[for="code"]').textContent = setupCode ? "Setup code" : "Sign-in code";
+    input.inputMode = setupCode ? "text" : "numeric";
+    input.autocomplete = setupCode ? "off" : "one-time-code";
+    input.classList.toggle("long", setupCode);
+    if (setupCode) { input.removeAttribute("maxlength"); input.removeAttribute("pattern"); input.placeholder = ""; }
+    // A sent code that never came gets a new one; a setup code can't be sent.
+    document.getElementById("again").textContent = setupCode ? "Start again" : "Send a new code";
+    form.hidden = true; hint.hidden = true; codeForm.hidden = false;
+    codeErr.style.display = "none";
+    input.value = "";
+    input.focus();
+  }
+  // Names where the code went: "Check your Telegram and WhatsApp".
+  function checkYour(sentTo) {
+    var places = sentTo.map(function (s) { return String(s).replace(/^your /, ""); });
+    return "Check your " + (places.length > 1 ? places.slice(0, -1).join(", ") + " and " + places[places.length - 1] : places[0]);
+  }
+  function askForCode(sentTo, again) {
+    showCodeForm(checkYour(sentTo), "Closedhand sent you a " + (again ? "new " : "") + "6-digit sign-in code. It works for 10 minutes.", false);
+  }
+  function whereSetupCode() {
+    return document.documentElement.dataset.host === "railway"
+      ? "On Railway it's under the webapp service's Variables, as SETUP_CODE."
+      : "It's saved as SETUP_CODE where you created this Closedhand.";
+  }
+  // On a host, with no chat app or email to send a code to.
+  function askForSetupCode() {
+    showCodeForm("Type your setup code", "With no chat app or email linked yet, your setup code is the second step. " + whereSetupCode(), true);
+  }
+  // Forgot password: the code Closedhand sent, then the new password.
+  function askToReset(j) {
+    var input = document.getElementById("reset-code"), setupCode = !!j.setupCode;
+    document.getElementById("reset-title").textContent = setupCode ? "Type your setup code" : checkYour(j.sentTo || ["your chat app"]);
+    document.getElementById("reset-sent").textContent = setupCode
+      ? "With no chat app or email linked yet, your setup code lets you choose a new password. " + whereSetupCode()
+      : "Closedhand sent you a 10-character code to reset your password. It works for 10 minutes.";
+    document.getElementById("reset-code-label").textContent = setupCode ? "Setup code" : "Reset code";
+    input.autocomplete = setupCode ? "off" : "one-time-code";
+    input.classList.toggle("long", setupCode);
+    input.classList.toggle("reset", !setupCode);
+    if (setupCode) input.placeholder = "";
+    form.hidden = true; codeForm.hidden = true; hint.hidden = true; resetForm.hidden = false;
+    resetErr.style.display = "none";
+    input.value = ""; document.getElementById("new-pw").value = "";
+    input.focus();
+  }
+  document.getElementById("forgot").addEventListener("click", function () {
+    err.style.display = "none";
+    post("/api/login/reset", {})
+      .then(function (r) { if (r.ok) askToReset(r.j); else show(err, r.j.error || "Couldn't send a reset code."); })
+      .catch(function () { show(err, "Could not reach the server"); });
+  });
+  // A whole reset code moves on to the new password. It is sent as two
+  // groups of five; typed or pasted, with the space or without, in either case.
+  document.getElementById("reset-code").addEventListener("input", function () {
+    var input = document.getElementById("reset-code");
+    if (input.classList.contains("long")) return;
+    var code = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+    var shown = code.length > 5 ? code.slice(0, 5) + " " + code.slice(5) : code;
+    if (shown !== input.value) input.value = shown;
+    if (code.length === 10) document.getElementById("new-pw").focus();
+  });
+  var resetting = false;
+  resetForm.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (resetting) return;
+    resetting = true;
+    resetErr.style.display = "none";
+    post("/api/login/reset/finish", { code: document.getElementById("reset-code").value, password: document.getElementById("new-pw").value })
+      .then(function (r) {
+        // A new password retires every passkey: through the personal URL,
+        // the chance to save one comes with it.
+        if (r.ok) return r.j.passkeyOffer ? offerPasskey() : signedIn();
+        resetting = false;
+        if (r.j.restart) askForPassword(r.j.error);
+        else show(resetErr, r.j.error || "That didn't work. Try again.");
+      })
+      .catch(function () { resetting = false; show(resetErr, "Could not reach the server"); });
+  });
+  document.getElementById("reset-back").addEventListener("click", function () { askForPassword(""); });
+  form.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    err.style.display = "none";
+    post("/api/login", { password: document.getElementById("pw").value })
+      .then(function (r) {
+        if (r.ok && r.j.needsCode && r.j.setupCode) askForSetupCode();
+        else if (r.ok && r.j.needsCode) askForCode(r.j.sentTo || ["your chat app"]);
+        else if (r.ok) signedIn();
+        else show(err, r.j.error || "Wrong password");
+      })
+      .catch(function () { show(err, "Could not reach the server"); });
+  });
+  // A sign-in code is sent once at a time: a second send after it worked
+  // finds the code gone and goes back to the password.
+  var busy = false, lastTried = "";
+  codeForm.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    if (busy) return;
+    busy = true;
+    codeErr.style.display = "none";
+    lastTried = document.getElementById("code").value;
+    post("/api/login/code", { code: lastTried })
+      .then(function (r) {
+        if (r.ok) return r.j.passkeyOffer ? offerPasskey() : signedIn();
+        busy = false;
+        if (r.j.restart) askForPassword(r.j.error);
+        else show(codeErr, r.j.error || "That code isn't right.");
+      })
+      .catch(function () { busy = false; show(codeErr, "Could not reach the server"); });
+  });
+  // A whole code signs in as soon as it is typed, pasted or filled in, as a
+  // claim code does. Spaces in a pasted code are dropped. Never for a setup
+  // code, which has no set length, and never the same wrong code twice.
+  document.getElementById("code").addEventListener("input", function () {
+    var input = document.getElementById("code");
+    if (input.classList.contains("long")) return;
+    var digits = input.value.replace(/\D/g, "").slice(0, 6);
+    if (digits !== input.value) input.value = digits;
+    if (digits.length === 6 && digits !== lastTried && !busy) codeForm.requestSubmit();
+  });
+  // The code may never have come (a chat app's connection dropping as it went
+  // out): a new one comes without the password again. Once the sign-in has
+  // run out, it is back to the password.
+  var sending = false;
+  document.getElementById("again").addEventListener("click", function () {
+    if (document.getElementById("code").classList.contains("long")) return askForPassword("");
+    if (sending) return;
+    sending = true;
+    codeErr.style.display = "none";
+    post("/api/login/code/new", {})
+      .then(function (r) {
+        sending = false;
+        if (r.ok && r.j.needsCode) { lastTried = ""; askForCode(r.j.sentTo || ["your chat app"], true); }
+        else if (r.j.restart) askForPassword(r.j.error);
+        else show(codeErr, r.j.error || "Couldn't send a new code.");
+      })
+      .catch(function () { sending = false; show(codeErr, "Could not reach the server"); });
+  });
+
+  // Passkeys (passkeys.js), where this browser has them. The computer
+  // running Closedhand checks each one itself.
+  var canPasskey = typeof PublicKeyCredential === "function" && typeof navigator !== "undefined" && !!navigator.credentials;
+  function bytes(s) {
+    return Uint8Array.from(atob(String(s).replace(/-/g, "+").replace(/_/g, "/")), function (c) { return c.charCodeAt(0); });
+  }
+  function b64url(buf) {
+    var s = "";
+    new Uint8Array(buf).forEach(function (b) { s += String.fromCharCode(b); });
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  // A passkey this web address no longer keeps: the device may forget it,
+  // where it can be told.
+  function forget(rpId, id) {
+    if (PublicKeyCredential.signalUnknownCredential) PublicKeyCredential.signalUnknownCredential({ rpId: rpId, credentialId: id }).catch(function () {});
+  }
+  // The options are asked for before the button is pressed, so the press
+  // itself opens Face ID: Safari lets only a press open it. Each works once
+  // and for five minutes, so a fresh one is kept ready.
+  var passkeyOptions = null;
+  function fetchPasskey() {
+    return post("/api/login/passkey", {}).then(function (r) { passkeyOptions = (r.ok && r.j.options) || null; return passkeyOptions; });
+  }
+  if (canPasskey) {
+    var decided = function () { document.documentElement.classList.remove("deciding"); };
+    document.documentElement.classList.add("deciding");
+    setTimeout(decided, 1500);
+    fetchPasskey().then(function (o) {
+      if (o && form.hidden === false) { form.hidden = true; hint.hidden = true; passkeyCard.hidden = false; }
+      decided();
+      if (o) setInterval(fetchPasskey, 4 * 60 * 1000);
+    }, decided);
+  }
+  var passkeyBusy = false;
+  document.getElementById("passkey-go").addEventListener("click", function () {
+    var o = passkeyOptions, cred = null;
+    if (passkeyBusy || !o) return;
+    passkeyBusy = true;
+    passkeyErr.style.display = "none";
+    passkeyOptions = null;
+    var asked = navigator.credentials.get({ publicKey: { challenge: bytes(o.challenge), rpId: o.rpId, allowCredentials: [], userVerification: o.userVerification, timeout: o.timeout } });
+    fetchPasskey();
+    asked
+      .then(function (c) {
+        cred = c;
+        var a = c.response;
+        return post("/api/login/passkey/finish", { credential: { id: c.id, clientDataJSON: b64url(a.clientDataJSON), authenticatorData: b64url(a.authenticatorData), signature: b64url(a.signature), userHandle: a.userHandle ? b64url(a.userHandle) : null } });
+      })
+      .then(function (r) {
+        if (r.ok) return signedIn();
+        passkeyBusy = false;
+        if (r.j.unknown) { forget(o.rpId, cred.id); return askForPassword(r.j.error); }
+        show(passkeyErr, r.j.error || "That passkey didn't work. Try again, or use your password.");
+      })
+      .catch(function (e) {
+        passkeyBusy = false;
+        // Turned down, or no passkey on this device: the password is a tap away.
+        if (e && e.name === "NotAllowedError") return;
+        show(passkeyErr, cred ? "Could not reach the server" : "This device couldn't use a passkey. Use your password instead.");
+      });
+  });
+  document.getElementById("passkey-skip").addEventListener("click", function () { askForPassword(""); });
+
+  // After the password and the code, once a month at most if turned down,
+  // where this device can make a passkey and give its public key.
+  var OFFER_GAP_MS = 30 * 24 * 60 * 60 * 1000, createOptions = null;
+  function turnedDownLately() {
+    try { return Date.now() - Number(localStorage.getItem("ch_passkey_not_now") || 0) < OFFER_GAP_MS; } catch (_) { return false; }
+  }
+  function deviceLock() {
+    var ua = navigator.userAgent || "";
+    if (/iPhone|iPad|Macintosh/.test(ua)) return "Face ID or Touch ID";
+    if (/Windows/.test(ua)) return "Windows Hello";
+    if (/Android/.test(ua)) return "your fingerprint or screen lock";
+    return "your device's lock";
+  }
+  // Where a passkey can be kept: this device's own lock or, failing that, a
+  // phone, which Safari and Chrome reach with a code to scan. Offered only
+  // where the device had its own lock, a Mac account without Touch ID set up
+  // was never offered one, and nothing said why (setup run, 2026-12-08).
+  function passkeyHome() {
+    if (typeof PublicKeyCredential.getClientCapabilities === "function") {
+      return PublicKeyCredential.getClientCapabilities().then(function (c) {
+        return c.passkeyPlatformAuthenticator || c.userVerifyingPlatformAuthenticator ? "device" : c.hybridTransport ? "phone" : null;
+      });
+    }
+    return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(function (yes) { return yes ? "device" : "phone"; });
+  }
+  // Not offered: the reason goes to this computer's log, then on in.
+  function notOffered(why) {
+    post("/api/login/passkey/new", { skip: why }).catch(function () {}).then(signedIn);
+  }
+  var passkeyVia = "device";
+  function offerPasskey() {
+    if (turnedDownLately()) return notOffered("turned-down");
+    if (!canPasskey || typeof AuthenticatorAttestationResponse !== "function" || !AuthenticatorAttestationResponse.prototype.getPublicKey) return notOffered("browser");
+    passkeyHome()
+      .then(function (home) {
+        if (!home) return notOffered("no-device");
+        passkeyVia = home;
+        return post("/api/login/passkey/new", {}).then(function (r) {
+          if (!r || !r.ok || !r.j.options) return signedIn();
+          createOptions = r.j.options;
+          document.getElementById("offer-line").textContent = home === "phone"
+            ? "Next time, your phone signs you in, with no password or code."
+            : "Next time, " + deviceLock() + " signs you in, with no password or code.";
+          form.hidden = true; codeForm.hidden = true; hint.hidden = true; offerCard.hidden = false;
+          offerErr.style.display = "none";
+        });
+      })
+      .catch(function () { signedIn(); });
+  }
+  var offerBusy = false;
+  document.getElementById("offer-save").addEventListener("click", function () {
+    var o = createOptions, cred = null;
+    if (offerBusy || !o) return;
+    offerBusy = true;
+    offerErr.style.display = "none";
+    navigator.credentials.create({ publicKey: {
+      challenge: bytes(o.challenge), rp: o.rp,
+      user: { id: bytes(o.user.id), name: o.user.name, displayName: o.user.displayName },
+      pubKeyCredParams: o.pubKeyCredParams, authenticatorSelection: o.authenticatorSelection,
+      excludeCredentials: o.excludeCredentials.map(function (c) { return { type: c.type, id: bytes(c.id) }; }),
+      attestation: o.attestation, timeout: o.timeout,
+      // Kept on a phone: the browser goes straight to the code to scan.
+      hints: passkeyVia === "phone" ? ["hybrid"] : [],
+    } })
+      .then(function (c) {
+        cred = c;
+        var a = c.response;
+        return post("/api/login/passkey/save", { credential: { id: c.id, clientDataJSON: b64url(a.clientDataJSON), authenticatorData: b64url(a.getAuthenticatorData()), publicKey: b64url(a.getPublicKey()), publicKeyAlgorithm: a.getPublicKeyAlgorithm() } });
+      })
+      .then(function (r) {
+        if (r.ok) return signedIn();
+        offerBusy = false;
+        // The device made a passkey this web address won't keep.
+        forget(o.rp.id, cred.id);
+        show(offerErr, r.j.error || "Couldn't save the passkey. Try again, or choose Not now.");
+        post("/api/login/passkey/new", {}).then(function (n) { createOptions = (n.ok && n.j.options) || null; });
+      })
+      .catch(function (e) {
+        offerBusy = false;
+        // This device already has one for this web address.
+        if (e && e.name === "InvalidStateError") return signedIn();
+        if (e && e.name === "NotAllowedError") return;
+        show(offerErr, cred ? "Could not reach the server" : "This device couldn't save a passkey. Choose Not now to carry on.");
+      });
+  });
+  document.getElementById("offer-skip").addEventListener("click", function () {
+    try { localStorage.setItem("ch_passkey_not_now", String(Date.now())); } catch (_) {}
+    signedIn();
+  });
+})();
+</script>
+</body>
+</html>
