@@ -1,0 +1,134 @@
+/* A label inside a section, the dashboard's own: small grey capitals, so it
+   never reads as level with the section heading above it. */
+.add-sub {font-size:0.875rem;font-weight:600;color:rgba(var(--fg-rgb), calc(0.85 + 0.1275 * var(--ink-lift, 0)));margin:0 0 0.75rem;}
+#apple-local-section {margin:0.5rem 0 1.25rem;}
+#connected-section #apple-local-section {margin:0.5rem 0 0;}
+#mcp-section.setting-up #apple-local-section {display:none!important;}
+#mcp-list:not(:empty) {margin-top:0.5rem;}
+.catalogue-tiles {display:grid;grid-template-columns:repeat(auto-fill,minmax(10rem,1fr));gap:0.5rem;margin:0 0 2rem;}
+.catalogue-tile {display:flex;align-items:center;gap:0.625rem;min-width:0;min-height:3rem;padding:0.625rem 0.75rem;border:1px solid rgba(var(--fg-rgb),.16);border-radius:0.625rem;background:var(--raised);color:var(--fg);font:inherit;font-size:0.875rem;text-align:left;cursor:pointer;transition:border-color .15s,background .15s;}
+.catalogue-tile:hover {border-color:rgba(var(--accent-strong-rgb),.4);background:var(--raised-hover);}
+.catalogue-tile img {flex:none;border-radius:0.3125rem;}
+.catalogue-tile span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.catalogue-choice {display:flex;flex-wrap:wrap;align-items:center;gap:0.75rem 1.25rem;margin-top:1.25rem;}
+.catalogue-quiet {border:0;background:none;padding:0;color:var(--muted);font:inherit;font-size:0.875rem;text-decoration:underline;text-underline-offset:0.1875rem;cursor:pointer;}
+.catalogue-quiet:hover {color:var(--fg);}
+.catalogue-form input {width:100%;box-sizing:border-box;border:1px solid rgba(var(--fg-rgb),.25);background:var(--bg);color:var(--fg);border-radius:0.5rem;padding:0.75rem;font:inherit;min-height:2.75rem;}
+.catalogue-empty,.catalogue-status,#catalogue-setup p {font-size:0.9375rem;color:var(--muted);line-height:1.6;}
+.catalogue-action {min-height:2.75rem;cursor:pointer;font:inherit;border:1px solid rgba(var(--fg-rgb),.24);border-radius:0.5rem;background:var(--control);color:var(--fg);padding:0.625rem 1rem;}
+.catalogue-action:hover {background:var(--control-hover);}
+.catalogue-action:disabled {opacity:.65;cursor:default;}
+#catalogue-setup .catalogue-return {display:inline-flex;align-items:center;gap:0.375rem;min-height:2rem;margin:0 0 0.75rem -2px;padding:0 2px;border:0;background:none;color:var(--muted);font:inherit;font-size:0.875rem;cursor:pointer;}
+#catalogue-setup .catalogue-return:hover {color:var(--fg);}
+#catalogue-setup {padding-bottom:1.5rem;}
+#catalogue-setup h3 {font-size:1.3125rem;margin:0 0 0.75rem;}
+#catalogue-setup h3:focus {outline:none;}
+#catalogue-setup a {color:var(--accent-link);text-underline-offset:0.25rem;}
+#catalogue-setup a.catalogue-deep {display:inline-flex;align-items:center;min-height:2.75rem;box-sizing:border-box;margin-top:1rem;padding:0.625rem 1rem;border:1px solid rgba(var(--accent-strong-rgb),.45);border-radius:0.5625rem;background:rgba(var(--accent-strong-rgb),.08);color:var(--accent-link);font-size:0.9375rem;font-weight:500;text-decoration:none;}
+#catalogue-setup a.catalogue-deep:hover {background:rgba(var(--accent-strong-rgb),.18);}
+.catalogue-form {display:grid;gap:1.25rem;margin-top:1.5rem;max-width:40rem;}
+.catalogue-form label {display:grid;gap:0.5rem;}
+.catalogue-form .catalogue-action {justify-self:start;}
+.catalogue-instead summary {cursor:pointer;font-size:0.875rem;color:var(--muted);}
+.catalogue-instead label {margin-top:0.75rem;}
+.catalogue-callback {display:grid;gap:0.5rem;}
+.catalogue-callback>span {font-size:0.9375rem;}
+.catalogue-copybox {display:flex;align-items:center;gap:0.5rem;min-height:2.75rem;padding-right:0.25rem;border:1px solid rgba(var(--fg-rgb),.25);border-radius:0.5rem;background:var(--bg);}
+.catalogue-copybox code {flex:1;min-width:0;padding:0.6875rem 0 0.6875rem 0.75rem;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.875rem;color:var(--fg);overflow-wrap:anywhere;user-select:all;}
+.catalogue-copy-btn {flex:none;display:grid;place-items:center;width:2.375rem;height:2.375rem;border:0;border-radius:0.4375rem;background:none;color:var(--muted);cursor:pointer;}
+.catalogue-copy-btn:hover {background:rgba(var(--fg-rgb),.08);color:var(--fg);}
+.catalogue-copy-btn.done {color:var(--ok);}
+#catalogue-setup .catalogue-steps {display:grid;gap:0.5rem;margin:1rem 0 0;padding-left:1.375rem;font-size:0.9375rem;color:var(--muted);line-height:1.6;}
+#catalogue-setup .catalogue-accounts {display:grid;gap:0.375rem;margin:0;padding-left:1.375rem;font-size:0.9375rem;color:var(--fg);line-height:1.5;}
+#catalogue-setup p.catalogue-notice {color:var(--warn-soft);}
+/* Connect anything: where the catalogue ends and anything at all can be pasted
+   in. Its own space below the skills, and a roomy box that asks for a paste.
+   Nothing runs round it: its edge warms where the pointer is as it comes
+   near, what it takes rolls by in the empty box, and a paste is met by one
+   pass of light. Two lights chasing round the edge looked cheap, and their
+   glow spilled far past the box. Connect, the tab's one main action, has its
+   brush stroke painted on as the box first comes into view, and painted over
+   once there is something to connect. */
+.connection-catalogue .mcp-hero {margin:3rem 0 0;padding:2.75rem 0 2rem;border-top:1px solid rgba(var(--fg-rgb),.08);text-align:center;}
+.connect-anything-title {margin:0 0 1.25rem;font:600 var(--ui-heading)/1.35 var(--font-ui);color:var(--fg);text-wrap:balance;}
+.connection-catalogue .mcp-pill {position:relative;isolation:isolate;max-width:40rem;margin:0 auto;border-radius:1rem;}
+/* At rest a hairline edge and the faintest warmth; in use the edge warms
+   evenly, with a soft ring. */
+.connection-catalogue .mcp-pill-inner {position:relative;display:flex;align-items:center;gap:1rem;padding:0.875rem 1.25rem 0.875rem 1.375rem;border-radius:inherit;background:var(--raised);
+  box-shadow:inset 0 0 0 1px rgba(var(--fg-rgb),.12),0 0 2.5rem rgba(var(--accent-rgb),.05);transition:box-shadow .35s ease;}
+.connection-catalogue .mcp-pill:focus-within .mcp-pill-inner {box-shadow:inset 0 0 0 1px rgba(var(--accent-rgb),.55),0 0 0 0.25rem rgba(var(--accent-rgb),.09),0 0 2.5rem rgba(var(--accent-rgb),.07);}
+/* The edge warms where the pointer is (--mx, --my, set as it moves near),
+   and the inside takes a little of that light. */
+.mcp-pill :is(.mcp-ember, .mcp-took) {position:absolute;inset:0;z-index:1;border-radius:inherit;padding:1px;pointer-events:none;
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);}
+.mcp-pill .mcp-ember {opacity:0;transition:opacity .4s ease;
+  background:radial-gradient(10rem 7rem at var(--mx,50%) var(--my,50%),rgba(var(--accent-warm-rgb),.95),rgba(var(--accent-rgb),.4) 45%,transparent 75%);}
+.mcp-pill.lit .mcp-ember {opacity:1;}
+.mcp-pill .mcp-pill-inner::before {content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .4s ease;
+  background:radial-gradient(16rem 9rem at var(--mx,50%) var(--my,50%),rgba(var(--accent-rgb),.07),transparent 70%);}
+.mcp-pill.lit .mcp-pill-inner::before {opacity:1;}
+.mcp-pill .mcp-pill-inner > * {position:relative;}
+/* A paste is met by one pass of light along the edge. */
+.mcp-pill .mcp-took {opacity:0;background:linear-gradient(90deg,transparent 0 35%,rgba(var(--accent-warm-rgb),1) 50%,transparent 65% 100%) 0 0 / 300% 100% no-repeat;}
+.mcp-pill.took .mcp-took {animation:mcp-took .9s cubic-bezier(.4,0,.2,1) 1;}
+@keyframes mcp-took {0% {opacity:1;background-position:100% 0;} 80% {opacity:1;} 100% {opacity:0;background-position:0% 0;}}
+/* What it takes, rolling by in the empty box: an MCP server, a skill, an
+   API key. It holds still while the box is in use, and goes with the first
+   thing typed or pasted. The textarea keeps the whole sentence as its
+   placeholder for whatever reads it. */
+.mcp-field {position:relative;flex:1;min-width:0;display:flex;}
+.mcp-hint {position:absolute;left:0;top:0;display:flex;gap:0.3em;text-align:left;font-size:0.9375rem;line-height:1.5;color:var(--muted);pointer-events:none;white-space:nowrap;}
+.mcp-roll {display:inline-block;height:1.5em;overflow:hidden;}
+.mcp-roll > span {display:block;height:1.5em;color:rgba(var(--fg-rgb), calc(.78 + 0.1716 * var(--ink-lift, 0)));animation:mcp-roll 8.4s cubic-bezier(.7,0,.25,1) infinite;}
+@keyframes mcp-roll {0%, 28% {transform:translateY(0);} 33%, 61% {transform:translateY(-100%);} 66%, 94% {transform:translateY(-200%);} 100% {transform:translateY(-300%);}}
+.mcp-pill:focus-within .mcp-roll > span {animation-play-state:paused;}
+.mcp-pill.has-text .mcp-hint {display:none;}
+.mcp-pill:not(.has-text) #mcp-url-input::placeholder {color:transparent;}
+@media (prefers-reduced-motion: reduce) {
+  .mcp-hint {display:none;}
+  .mcp-pill:not(.has-text) #mcp-url-input::placeholder {color:var(--muted);}
+  .mcp-pill .mcp-ember, .mcp-pill .mcp-pill-inner::before {transition:none;}
+}
+/* One line, level with Connect; it grows as a longer paste wraps. */
+#mcp-url-input {flex:1;min-width:0;min-height:1.5em;max-height:13.75rem;padding:0;border:0;background:transparent;color:var(--fg);font:inherit;font-size:0.9375rem;line-height:1.5;text-align:left;resize:none;outline:none;overflow-y:auto;}
+#mcp-url-input::placeholder {color:var(--muted);}
+/* The box's own border shows focus. */
+#mcp-url-input:focus-visible {outline:none;}
+.mcp-connect-btn::before {transition:clip-path .8s cubic-bezier(.65,0,.35,1);}
+.mcp-connect-btn.unpainted::before {clip-path:inset(0 100% 0 0);}
+.mcp-connect-btn.ready::after {clip-path:inset(0 0 0 0);}
+@media (prefers-reduced-motion: reduce) {.mcp-connect-btn::before {transition:none;}}
+.connection-catalogue #mcp-credentials {max-width:40rem!important;margin-left:0!important;}
+.connection-catalogue #mcp-auth-status {text-align:left!important;}
+.connection-catalogue .mcp-scan {display:flex;align-items:center;justify-content:center;gap:0.375rem;margin:0.875rem 0 0;color:var(--muted);font-size:0.7812rem;line-height:1.4;}
+.connection-catalogue .mcp-scan svg {flex:none;color:var(--ok);}
+.connection-catalogue :is(button,input,textarea,summary,a):focus-visible {outline:2px solid var(--accent-link);outline-offset:0.25rem;}
+.connection-catalogue [hidden] {display:none!important;}
+/* Two columns on a phone, each half the width whatever the names: a plain 1fr
+   column grows to fit the longest name, which pushed the page past the screen.
+   A long name takes a second line there rather than being cut short. */
+@media(max-width:480px){.catalogue-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.catalogue-tile span{white-space:normal;overflow-wrap:break-word;line-height:1.3}}
+
+.mcp-setup-choice {text-align:left;padding:1.25rem 0;border-top:1px solid rgba(var(--fg-rgb),.16);margin-top:1.25rem;overflow-wrap:anywhere;}
+.mcp-setup-choice strong {display:block;margin-bottom:0.75rem;}
+.mcp-setup-where {margin:0 0 0.25rem;}
+.mcp-setup-choice > a {display:inline-block;margin-bottom:1rem;}
+.mcp-setup-choice pre {white-space:pre-wrap;overflow-wrap:anywhere;font-size:0.875rem;}
+.mcp-setup-choice label {display:grid;gap:0.5rem;margin:1rem 0;}
+.mcp-setup-choice input {min-width:0;width:100%;box-sizing:border-box;font:inherit;font-size:1rem;padding:0.75rem;border-radius:0.5rem;border:1px solid rgba(var(--fg-rgb),.25);background:var(--bg);color:var(--fg);}
+.mcp-setup-choice button {margin-top:1rem;min-height:2.75rem;}
+
+#mcp-auth-status > a, .mcp-setup-choice > a {color:var(--accent-link);text-underline-offset:0.1875rem;}
+/* The Mac card, while it waits under Add a connection, sits as far from Apps
+   as Apps sits from Connect anything. */
+#mcp-section > #apple-local-section {margin-bottom:2rem;}
+
+/* A server that wants a key: what it asked for and where to get it, then
+   the key and how it is sent, in the same form as an app of their own. */
+.mcp-key {max-width:32.5rem;margin:1rem auto 0;padding:1.25rem 1.25rem 1rem;border:1px solid rgba(var(--fg-rgb),.12);border-radius:0.875rem;background:rgba(var(--raised-rgb),.6);text-align:left;}
+.mcp-key-why {margin:0;font-size:0.875rem;line-height:1.5;color:var(--fg);}
+.mcp-key .catalogue-form {margin-top:1rem;gap:1rem;}
+.mcp-key-hint {display:block;margin-top:0.375rem;font-size:0.75rem;line-height:1.4;color:var(--muted);}
+.mcp-key #mcp-own-app {margin-top:0.75rem;}
+.catalogue-form select {width:100%;box-sizing:border-box;border:1px solid rgba(var(--fg-rgb),.25);background-color:var(--bg);color:var(--fg);border-radius:0.5rem;padding:0.75rem 2.5rem 0.75rem 0.75rem;font:inherit;min-height:2.75rem;-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23908a84' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 0.875rem center;background-size:1rem;cursor:pointer;}
+.catalogue-form label[hidden] {display:none;}
