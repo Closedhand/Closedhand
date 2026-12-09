@@ -1,0 +1,287 @@
+name: Build desktop app
+
+# Builds Closedhand.app for Apple Silicon and releases it. Closedhand for Mac
+# carries Closedhand's code inside it, so the download on closedhand.com (the
+# latest release) is only as new as the last release. Code is pushed many
+# times an hour, so the app is not built for each push: once a day this
+# releases the newest commit on main that passed Checks, if anything the app
+# carries changed since the last release, and builds the Mac sandbox computer
+# again only when its code changed. Run it by hand to release now; a v* tag
+# pushed by hand still builds that version.
+#
+# Signs and notarises when the secrets are present (a Developer ID
+# certificate as base64 .p12, its password, and notary credentials); an
+# unsigned build is only for checking that it still builds and is never
+# released.
+on:
+  schedule:
+    - cron: "0 18 * * *" # 18:00 UTC
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  # To keep only the newest release's deploy records and runs (Keep only this release).
+  deployments: write
+  actions: write
+
+jobs:
+  decide:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.d.outputs.release }}
+      sha: ${{ steps.d.outputs.sha }}
+      version: ${{ steps.d.outputs.version }}
+      workspace: ${{ steps.d.outputs.workspace }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: d
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            SHA=$(git rev-list -n1 "$GITHUB_REF_NAME")
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            LAST=$(git tag --list 'v*' --sort=-v:refname | head -1)
+            # A repo with no release yet (just republished) starts from a v* tag.
+            if [ -z "$LAST" ]; then
+              echo "No release yet: push a v* tag for the first one."
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            # The newest run that passed, picked here: GitHub's own --status
+            # filter left out a run that had passed half an hour before, so a
+            # fix went unreleased as "nothing changed" (2026-12-02). Pushes
+            # only: a pull request from a fork's own branch named main is
+            # listed under main too, and its commit is not this repo's.
+            SHA=$(gh run list --workflow checks.yml --branch main --event push --limit 20 --json headSha,conclusion --jq '[.[] | select(.conclusion == "success")][0].headSha')
+            # Only what the app carries counts: not the website, tests, CI or notes.
+            if [ -z "$(git diff --name-only "$LAST" "$SHA" -- . ':!closedhand-com' ':!scripts' ':!.github' ':!docs' ':!brand' ':!*.md')" ]; then
+              echo "Nothing the app carries has changed since $LAST."
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            # This job's token may not tag a commit whose workflows differ
+            # from main's (GitHub counts that as changing workflows), so a
+            # workflow change still waiting on Checks waits a day.
+            if ! git diff --quiet "$SHA" "$GITHUB_SHA" -- .github/workflows; then
+              echo "A workflow change since ${SHA::7} has not passed Checks yet; released next time."
+              echo "release=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            V="${LAST#v}"
+            VERSION="${V%.*}.$(( ${V##*.} + 1 ))"
+          fi
+          # The Mac sandbox computer is built again only when its code changed
+          # since the newest one published.
+          WS=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("workspace-"))][0].tagName // ""')
+          WORKSPACE=true
+          if [ -n "$WS" ]; then
+            WS_SHA=$(git rev-list -n1 "$WS" 2>/dev/null || true)
+            if [ -n "$WS_SHA" ] && git diff --quiet "$WS_SHA" "$SHA" -- sandbox-image desktop/workspace/guest desktop/workspace/build-runtime.sh desktop/workspace/write-manifest.js; then WORKSPACE=false; fi
+          fi
+          echo "Releasing $VERSION from $SHA; sandbox computer rebuilt: $WORKSPACE"
+          { echo "release=true"; echo "sha=$SHA"; echo "version=$VERSION"; echo "workspace=$WORKSPACE"; } >> "$GITHUB_OUTPUT"
+
+  workspace:
+    needs: decide
+    if: needs.decide.outputs.release == 'true' && needs.decide.outputs.workspace == 'true'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Build kernel, initrd and disk
+        run: bash desktop/workspace/build-runtime.sh "$RUNNER_TEMP/workspace"
+      # Published as a prerelease that is never the latest release: the Mac
+      # download on closedhand.com is the latest release.
+      - name: Publish the sandbox computer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.decide.outputs.sha }}
+        run: |
+          OUT="$RUNNER_TEMP/workspace"
+          TAG="workspace-$(node -p "require('$OUT/manifest.json').version")"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" "$OUT/kernel" "$OUT/initrd" "$OUT/root.ext4.gz" "$OUT/manifest.json" \
+            --title "Mac sandbox computer ${TAG#workspace-}" \
+            --notes "The sandbox computer for Closedhand for Mac, built from ${SHA::7}. The app downloads it on first use." \
+            --prerelease --latest=false --target "$SHA"
+
+  build:
+    needs: [decide, workspace]
+    if: always() && needs.decide.outputs.release == 'true' && (needs.workspace.result == 'success' || needs.workspace.result == 'skipped')
+    strategy:
+      matrix:
+        include:
+          # Swift 6 (desktop/Package.swift) needs the macOS 15 image.
+          - runner: macos-15
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    # A build takes about a quarter of an hour; one stuck on any step stops
+    # within the hour rather than at GitHub's six.
+    timeout-minutes: 60
+    # Whether signing and notarising can happen, in the job's own settings
+    # so each step's condition can read them (secrets cannot be read there).
+    env:
+      HAS_CERT: ${{ secrets.MAC_CERT_P12 != '' }}
+      HAS_NOTARY: ${{ secrets.NOTARY_PASSWORD != '' }}
+      HAS_SPARKLE: ${{ secrets.SPARKLE_PRIVATE_KEY != '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: desktop/.cache/pg-${{ matrix.arch }}
+          key: pg-16.15-pgvector-${{ matrix.arch }}-${{ hashFiles('desktop/pg.sh') }}
+
+      # The app downloads its sandbox computer as the newest published
+      # manifest lists it.
+      - name: Point the app at the sandbox computer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          WS=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("workspace-"))][0].tagName')
+          gh release download "$WS" --pattern manifest.json --dir "$RUNNER_TEMP/ws" --clobber
+          cp "$RUNNER_TEMP/ws/manifest.json" desktop/workspace/manifest.json
+          echo "Sandbox computer: $WS"
+
+      - name: Import signing certificate
+        if: ${{ env.HAS_CERT == 'true' }}
+        env:
+          CERT: ${{ secrets.MAC_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: |
+          echo "$CERT" | base64 --decode > /tmp/cert.p12
+          security create-keychain -p ci build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p ci build.keychain
+          security import /tmp/cert.p12 -k build.keychain -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          # It prints the key's attributes, its label (the holder's name) among them.
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci build.keychain >/dev/null
+          ID="$(security find-identity -v -p codesigning build.keychain | grep 'Developer ID Application' | head -1 | sed 's/.*"\(.*\)"/\1/')"
+          # The identity carries the account holder's name, and a public
+          # repo's logs are open to anyone: masked wherever it is printed.
+          HOLDER="${ID#Developer ID Application: }"; HOLDER="${HOLDER% (*}"
+          [ -z "$ID" ] || echo "::add-mask::$ID"
+          [ -z "$HOLDER" ] || echo "::add-mask::$HOLDER"
+          echo "IDENTITY=$ID" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ needs.decide.outputs.version }}
+          CLOSEDHAND_GOOGLE_CLIENT_ID: ${{ secrets.CLOSEDHAND_GOOGLE_CLIENT_ID }}
+          CLOSEDHAND_GOOGLE_CLIENT_SECRET: ${{ secrets.CLOSEDHAND_GOOGLE_CLIENT_SECRET }}
+        run: |
+          VERSION="$VERSION" desktop/build.sh
+          ARCH="$ARCH" desktop/dmg.sh
+
+      - name: Notarise
+        if: ${{ env.IDENTITY != '' && env.HAS_NOTARY == 'true' }}
+        env:
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          xcrun notarytool store-credentials closedhand --apple-id "$NOTARY_APPLE_ID" --team-id 826NDD62L9 --password "$NOTARY_PASSWORD"
+          desktop/notarize.sh desktop/dist/Closedhand-*.dmg
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Closedhand-${{ matrix.arch }}
+          path: desktop/dist/Closedhand-*.dmg
+
+      # The feed the app's updater reads (Sources/ClosedHand/Updater.swift):
+      # this version, signed with the update key, and the difference from the
+      # last release's app, so a daily update is a small download.
+      - name: Update feed
+        if: ${{ env.IDENTITY != '' && env.HAS_SPARKLE == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.decide.outputs.version }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          TAG="v$VERSION"
+          LAST=$(git tag --list 'v*' --sort=-v:refname | grep -vx "$TAG" | head -1) || true
+          U="$RUNNER_TEMP/updates"
+          mkdir -p "$U" "$RUNNER_TEMP/sparkle"
+          cp desktop/dist/Closedhand-*.dmg "$U/"
+          if [ -n "$LAST" ]; then gh release download "$LAST" --pattern 'Closedhand-*-arm64.dmg' --dir "$U" || echo "No earlier app to make a difference from."; else echo "The first release: no earlier app to make a difference from."; fi
+          curl -fsSL https://github.com/sparkle-project/Sparkle/releases/download/2.10.0/Sparkle-2.10.0.tar.xz -o "$RUNNER_TEMP/sparkle.tar.xz"
+          echo "c2bf58aa8387266ac179357b1415d6f2635f044da8be41042af32425dae6da0c  $RUNNER_TEMP/sparkle.tar.xz" | shasum -a 256 -c -
+          tar -xf "$RUNNER_TEMP/sparkle.tar.xz" -C "$RUNNER_TEMP/sparkle"
+          printf '%s' "$SPARKLE_PRIVATE_KEY" | "$RUNNER_TEMP/sparkle/bin/generate_appcast" --ed-key-file - \
+            --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/" \
+            --maximum-versions 1 --maximum-deltas 3 -o "$U/appcast.xml" "$U"
+          ls -la "$U"
+          cat "$U/appcast.xml"
+          # Every file it offers must verify with the key built into the app,
+          # or nothing is released: 2.0.43 and 2.0.44 went out signed with a
+          # key the app does not trust (scripts/verify-update-feed.js).
+          node scripts/verify-update-feed.js "$U/appcast.xml" "$U" desktop/Info.plist
+
+      # Released only once the signed DMG exists, so the latest release, the
+      # closedhand.com download, always has one, with its update feed and
+      # difference files. The notes are one line with a link to every change
+      # since the last release.
+      - name: Release
+        if: ${{ env.IDENTITY != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.decide.outputs.version }}
+          SHA: ${{ needs.decide.outputs.sha }}
+        run: |
+          TAG="v$VERSION"
+          ASSETS=(desktop/dist/Closedhand-*.dmg)
+          if [ -f "$RUNNER_TEMP/updates/appcast.xml" ]; then
+            ASSETS+=("$RUNNER_TEMP/updates/appcast.xml")
+            for d in "$RUNNER_TEMP"/updates/*.delta; do [ -f "$d" ] && ASSETS+=("$d"); done
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            LAST=$(git tag --list 'v*' --sort=-v:refname | grep -vx "$TAG" | head -1) || true
+            # No link to the changes: the release before is deleted below, and
+            # each release is one commit of its own, so there is nothing to compare.
+            if [ -n "$LAST" ]; then echo "Updates and fixes since ${LAST#v}." > "$RUNNER_TEMP/notes.md"; else echo "Updates and fixes." > "$RUNNER_TEMP/notes.md"; fi
+            gh release create "$TAG" "${ASSETS[@]}" --target "$SHA" --title "Closedhand $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          fi
+
+      # One version on GitHub at a time: this release, and the Mac sandbox
+      # computer's files with their tag moved onto the same commit, so no
+      # earlier commit stays reachable. Each release carries its own full
+      # download and the difference from the one before (made above, from
+      # that release's download), so nothing needs an older release. Older
+      # deploy records and runs, which name earlier commits, go too.
+      - name: Keep only this release
+        if: ${{ env.IDENTITY != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.decide.outputs.version }}
+          SHA: ${{ needs.decide.outputs.sha }}
+        run: |
+          TAG="v$VERSION"
+          gh release view "$TAG" >/dev/null
+          for t in $(gh release list --limit 100 --json tagName --jq '.[].tagName' | grep '^v' | grep -vx "$TAG"); do gh release delete "$t" --cleanup-tag --yes; done
+          WS=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("workspace-"))][0].tagName // ""')
+          if [ -n "$WS" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$WS" -f sha="$SHA" -F force=true >/dev/null; fi
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/deployments?per_page=100" --jq '.[1:][].id'); do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=inactive >/dev/null || true
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/deployments/$id" >/dev/null || true
+          done
+          for id in $(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --jq ".workflow_runs[] | select(.head_sha != \"$SHA\" and .id != $GITHUB_RUN_ID and .status == \"completed\") | .id"); do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id" >/dev/null || true
+          done
