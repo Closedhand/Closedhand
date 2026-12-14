@@ -1,0 +1,215 @@
+name: Build self-host images
+
+# The self-host compose file boots from pre-built images so nobody has to
+# compile anything to try Closedhand. That promise is only true if these get
+# published, which is what this does. The installer falls back to building
+# from source when a pull fails, so a missing image is slow rather than fatal.
+#
+# NOTE after the first successful run: GitHub packages are PRIVATE by default.
+# Open each package (bot, webapp, sandbox) under the account's Packages tab,
+# Package settings, Change visibility, Public. Until then anonymous pulls get
+# "not found", which reads exactly like a missing image.
+
+# Built only from a commit that passed Checks: every self-hosted Closedhand
+# pulls :latest by itself once a day (scripts/closedhand-update.sh), so a
+# push that has not passed must never reach it. Run by hand to build main's
+# newest commit now.
+#
+# Skipped when nothing an image holds has changed since the images were last
+# published, told by content (their src- tag) rather than by commits, since
+# main's history is replaced on each update. A list of the paths that do
+# reach an image missed user-store.js, crypto-tokens.js and skills/, so a fix
+# there never reached anyone: the list below is of what no image holds.
+on:
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# One build at a time, oldest first: each pushes :latest when it finishes, and
+# two overlapping once left :latest on the older commit's webapp (8ee4201 over
+# 554bac7, 2026-10-27), so new installs and updates got older code.
+concurrency:
+  group: selfhost-images
+  cancel-in-progress: false
+
+env:
+  # The commit Checks passed, or main's newest when run by hand.
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  changes:
+    # Checks on a push to this repository's main, and only once it passed: a
+    # pull request from a fork's own branch named main runs Checks too.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      build: ${{ steps.c.outputs.build }}
+      src: ${{ steps.c.outputs.src }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      - id: c
+        run: |
+          set -euo pipefail
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          SRC=$(git ls-files -s -- . ':!*.md' ':!docs' ':!closedhand-com' ':!desktop' ':!bridge-app' ':!sandbox-image' \
+            ':!scripts/test-*.js' ':!install.sh' ':!docker-compose*.yml' ':!LICENSE' ':!NOTICE' ':!.gitignore' ':!.gitattributes' \
+            ':!.github/workflows/checks.yml' ':!.github/workflows/build-desktop.yml' ':!.github/workflows/build-sandbox.yml' ':!.github/workflows/film-ring.yml' \
+            | sha256sum | cut -c1-16)
+          echo "src=$SRC" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] \
+             && docker manifest inspect "ghcr.io/$OWNER/closedhand-bot:src-$SRC" >/dev/null 2>&1 \
+             && docker manifest inspect "ghcr.io/$OWNER/closedhand-webapp:src-$SRC" >/dev/null 2>&1; then
+            echo "Nothing the images hold has changed since they were published (src-$SRC)."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      # One failing image should not hide whether the other built.
+      fail-fast: false
+      matrix:
+        include:
+          - name: bot
+            context: .
+            dockerfile: Dockerfile
+          - name: webapp
+            context: ./webapp
+            dockerfile: webapp/Dockerfile
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      # Image names must be lower case and the organisation's name is not.
+      - run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      # These runners are Intel, so a plain build produces amd64 only and an
+      # Apple Silicon machine pulling it gets "no matching manifest for
+      # linux/arm64". QEMU lets one runner emulate the other architecture.
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+
+      # The default docker driver cannot export a build cache (nor build more
+      # than one architecture at a time), which is what "Cache export is not
+      # supported for the docker driver" means. The container driver can.
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.name }}
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          # Both architectures self-hosters actually run: cloud VPSes are
+          # Intel, laptops are increasingly Apple Silicon.
+          platforms: linux/amd64,linux/arm64
+          # :latest is what compose pulls; the sha tag makes a bad release
+          # rollback-able without waiting for a rebuild; the src tag says
+          # what it was built from, so the same content is not built again.
+          tags: |
+            ghcr.io/${{ env.OWNER }}/closedhand-${{ matrix.name }}:latest
+            ghcr.io/${{ env.OWNER }}/closedhand-${{ matrix.name }}:${{ env.SHA }}
+            ghcr.io/${{ env.OWNER }}/closedhand-${{ matrix.name }}:src-${{ needs.changes.outputs.src }}
+          # Ties the published package to this repository on GitHub.
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          # Closedhand's Google app goes in only once these repository
+          # secrets exist; without them the images connect Google through
+          # each person's own project, as before.
+          build-args: |
+            GIT_SHA=${{ env.SHA }}
+            CLOSEDHAND_GOOGLE_CLIENT_ID=${{ secrets.CLOSEDHAND_GOOGLE_CLIENT_ID }}
+            CLOSEDHAND_GOOGLE_CLIENT_SECRET=${{ secrets.CLOSEDHAND_GOOGLE_CLIENT_SECRET }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verify bundled voice with networking disabled
+        if: matrix.name == 'bot'
+        run: |
+          docker run --rm --network none --platform linux/amd64 \
+            --entrypoint node \
+            ghcr.io/${{ env.OWNER }}/closedhand-bot:${{ env.SHA }} \
+            scripts/bench-speech.js /tmp/voice-check
+
+  # The bot for computers with an NVIDIA card (Dockerfile.gpu): this commit's
+  # bot image with stable-diffusion.cpp built for CUDA, which only those
+  # computers download (docker-compose.gpu.yml). amd64 only, where such
+  # computers are. Its compile is cached, so only the first build, or a new
+  # pinned release, takes long.
+  gpu:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      # Image names must be lower case and the organisation's name is not.
+      - run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      # CUDA's build image is several GB; the runner's preinstalled
+      # toolchains (Android, .NET, Haskell, CodeQL) make room for it.
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push bot-gpu
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
+        with:
+          context: .
+          file: Dockerfile.gpu
+          push: true
+          platforms: linux/amd64
+          tags: |
+            ghcr.io/${{ env.OWNER }}/closedhand-bot-gpu:latest
+            ghcr.io/${{ env.OWNER }}/closedhand-bot-gpu:${{ env.SHA }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          build-args: |
+            BOT_IMAGE=ghcr.io/${{ env.OWNER }}/closedhand-bot:${{ env.SHA }}
+          cache-from: type=gha,scope=gpu
+          cache-to: type=gha,scope=gpu,mode=max
+
+      # Every library the program needs is in the image, but the card's own
+      # driver library (libcuda), which Docker hands in on a computer with one.
+      - name: Check the program's libraries
+        run: |
+          missing=$(docker run --rm --entrypoint sh ghcr.io/${{ env.OWNER }}/closedhand-bot-gpu:${{ env.SHA }} \
+            -c "ldd /opt/stable-diffusion/sd-cli | grep 'not found'" | grep -v 'libcuda.so.1' || true)
+          echo "${missing:-only libcuda.so.1 missing, as expected}"
+          test -z "$missing"
