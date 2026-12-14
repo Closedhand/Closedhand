@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <script src="/theme.js"></script>
+  <title>Account deleted | Closedhand</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/fonts.css">
+  <link rel="stylesheet" href="/interface.css">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: var(--bg); color: rgba(var(--fg-rgb), calc(0.92 + 0.0736 * var(--ink-lift, 0)));
+      font-family: 'DM Sans', system-ui, sans-serif; font-size: 0.9375rem; line-height: 1.55;
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem 1rem;
+      -webkit-font-smoothing: antialiased;
+    }
+    .end { width: min(27rem, 100%); }
+    .end > .ch-brand { display: flex; margin-bottom: 2rem; }
+    h1 { font-family: 'Fraunces', Georgia, serif; font-size: 1.75rem; font-weight: 500; line-height: 1.2; margin-bottom: 0.875rem; }
+    p { color: rgba(var(--fg-rgb), calc(0.65 + 0.2275 * var(--ink-lift, 0))); font-size: 0.9375rem; }
+    .ch-lede { font-size: 1.0625rem; color: rgba(var(--fg-rgb), calc(0.8 + 0.16 * var(--ink-lift, 0))); }
+    p + p { margin-top: 0.75rem; }
+    .again { display: inline-block; margin-top: 1.75rem; color: var(--accent); font-size: 0.9375rem; text-decoration: none; }
+    .again:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <!-- Where deleting the account lands, in the whole window (dashboard.html):
+       what went with it, what is still installed and how to remove that, or
+       set Closedhand up again. The words come from the server. -->
+  <main class="end">
+    <span class="ch-brand"><img src="/fist.png" alt=""><span>Closedhand</span></span>
+    <h1>__TITLE__</h1>
+    <p class="ch-lede">__GONE__</p>
+    <p>__LEFT__</p>
+    <a class="again" href="/setup">Set up Closedhand again</a>
+  </main>
+</body>
+</html>

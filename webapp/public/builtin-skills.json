@@ -1,0 +1,16 @@
+[
+  {
+    "id": "instagram-web",
+    "name": "Comment and message on Instagram",
+    "description": "Read and comment on Instagram posts, and send direct messages, through the browser on Closedhand's sandbox computer, where you are signed in",
+    "requires_service": null,
+    "always_active": false
+  },
+  {
+    "id": "shopify-analytics",
+    "name": "Check Shopify sales and stock",
+    "description": "Query Shopify orders, products, inventory, customers, and sales summaries",
+    "requires_service": "shopify",
+    "always_active": false
+  }
+]
