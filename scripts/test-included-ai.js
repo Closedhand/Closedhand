@@ -875,8 +875,8 @@ test("the Terms are agreed once before the personal URL is claimed, and say what
   for (const f of ["closedhand-com/views/terms.html"]) {
     const terms = read(f);
     assert.match(terms, /<h2>12\. The uncensored LLM Closedhand provides<\/h2>\n\s*<p>With the free 7 days, the subscription or a plan paid ahead, your Closedhand assistant uses the uncensored LLM Closedhand provides \(currently DeepSeek V4\.1 Flash Abliterated\)\./, f);
-    assert.match(terms, /The LLM answers to you alone, with no company's rulebook limiting what it can say or do\. Closedhand may move to another uncensored LLM in a TEE when one does better in Closedhand's testing\.<\/p>/, "a better one is tested first, and stays uncensored and in a TEE");
-    assert.match(terms, /Breaking these ends your use of that LLM, without a refund\./);
+    assert.match(terms, /The LLM operates for you alone, free from corporate content filters or artificial restrictions\. Closedhand reserves the right to switch its default LLM to a different uncensored model within a TEE if testing demonstrates verifiably superior performance\.<\/p>/, "a better one is tested first, and stays uncensored and in a TEE");
+    assert.match(terms, /Breaking these ends your access immediately, without a refund\./);
     assert.match(terms, /up to one month's fair-use amount/, "the carry-over, here and nowhere else");
     assert.doesNotMatch(terms, /NEAR/, "the company running the hardware is named on the Privacy page only");
   }
