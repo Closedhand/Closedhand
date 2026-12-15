@@ -236,9 +236,7 @@
   // none left stays where it is.
   function over(asked) {
     box.classList.add('done');
-    var lead = state.of === 1 ? 'That was the one message here.' : 'That’s all the messages here.';
-    say(lead, handheld ? 'Closedhand runs on a computer. Carry on there. ' + NO_CARD
-      : 'Download Closedhand below to carry on' + (state.turns.length ? ': this conversation will be waiting in the web chat. ' : '. ') + NO_CARD);
+    say(null, 'Download Closedhand below to carry on' + (state.turns.length ? ': this conversation will be waiting in the web chat. ' : '. ') + NO_CARD);
     note.hidden = true;
     foldAway(asked);
     if (asked) call();

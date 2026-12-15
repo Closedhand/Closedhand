@@ -406,7 +406,8 @@ test('the page: the box and its script are on the home page, and what it says is
   // How many messages are left: a mark for each and the same in words, never a zero. "Here" keeps
   // it to this box, without "demo", which read as a trial of something paid; "messages", as anything may be sent.
   assert.match(script, /line\.textContent = \(state\.left === 1 \? 'One message' : state\.left \+ ' messages'\) \+ ' left here';/);
-  assert.match(script, /var lead = state\.of === 1 \? 'That was the one message here\.' : 'That’s all the messages here\.';/);
+  // Used up, phone and computer say the same: the download, and that it needs no card.
+  assert.match(script, /say\(null, 'Download Closedhand below to carry on' \+ \(state\.turns\.length \? ': this conversation will be waiting in the web chat\. ' : '\. '\) \+ NO_CARD\);/);
   assert.match(script, /if \(!\(state\.left > 0\)\) \{ note\.hidden = true; return; \}/);
   assert.match(script, /next = document\.createElement\(handheld \? 'div' : 'button'\);/);
   // Accuracy and honesty come first: nothing invented, "I don't know" said plainly, working shown and
