@@ -86,7 +86,7 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   (`goals-new`) is outlined and tinted in the accent, the same on every list. Anything lesser is
   a text link. A destructive action is red text
   in whichever tier it sits and always asks first. No filled buttons, but one: closedhand.com's
-  "Download Closedhand for Mac", where everything starts.
+  "Download free for Mac", where everything starts.
 - Each colour means one thing. The accent is Closedhand itself, the one main action and a list's
   "+ …" button. Green
   is working or in use ("Connected", "In use"). Yellow is the person's account needing them. Red

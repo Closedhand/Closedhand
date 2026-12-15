@@ -48,7 +48,7 @@ function register(app, { db, sessions, render, env = process.env, request = fetc
     res.set('Cache-Control', 'no-store').redirect(302, INSTALL_SCRIPT);
   });
 
-  // Download Closedhand for Mac: the newest release's file, sent straight from
+  // Download free for Mac: the newest release's file, sent straight from
   // GitHub's file storage. Linked to github.com, someone signed in to GitHub
   // could meet one of its own pages before the file (a two-factor check stood
   // in front of it once). The release's own address is still asked here, so
