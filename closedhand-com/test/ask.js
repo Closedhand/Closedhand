@@ -403,10 +403,10 @@ test('the page: the box and its script are on the home page, and what it says is
   assert.match(script, /go\.insertAdjacentHTML\('beforeend', SHARE \+ '<span class="ask-share-words">Send yourself the link<\/span>'\);/, 'the button after the last question has the same sign');
   assert.match(script, /unlock\.addEventListener\('click', down\);/);
   assert.doesNotMatch(home + script, /ask-chip/);
-  // How many messages are left: a mark for each and the same in words, never a zero. "Demo" says the
-  // box is a taste, not Closedhand; "messages", as anything may be sent.
-  assert.match(script, /line\.textContent = \(state\.left === 1 \? 'One message' : state\.left \+ ' messages'\) \+ ' left in this demo';/);
-  assert.match(script, /var lead = state\.of === 1 \? 'You’ve used the message in this demo\.' : 'You’ve used the ' \+ state\.of \+ ' messages in this demo\.';/);
+  // How many messages are left: a mark for each and the same in words, never a zero. "Here" keeps
+  // it to this box, without "demo", which read as a trial of something paid; "messages", as anything may be sent.
+  assert.match(script, /line\.textContent = \(state\.left === 1 \? 'One message' : state\.left \+ ' messages'\) \+ ' left here';/);
+  assert.match(script, /var lead = state\.of === 1 \? 'That was the one message here\.' : 'That’s all the messages here\.';/);
   assert.match(script, /if \(!\(state\.left > 0\)\) \{ note\.hidden = true; return; \}/);
   assert.match(script, /next = document\.createElement\(handheld \? 'div' : 'button'\);/);
   // Accuracy and honesty come first: nothing invented, "I don't know" said plainly, working shown and

@@ -225,7 +225,7 @@
     var marks = note.querySelectorAll('.ask-pips i');
     for (var j = 0; j < marks.length; j++) marks[j].className = j < state.left ? 'on' : '';
     var line = note.querySelector('.ask-left');
-    line.textContent = (state.left === 1 ? 'One message' : state.left + ' messages') + ' left in this demo';
+    line.textContent = (state.left === 1 ? 'One message' : state.left + ' messages') + ' left here';
     if (spent) {
       if (marks[state.left]) marks[state.left].className = 'going';
       line.classList.remove('roll'); void line.offsetWidth; line.classList.add('roll');
@@ -236,7 +236,7 @@
   // none left stays where it is.
   function over(asked) {
     box.classList.add('done');
-    var lead = state.of === 1 ? 'You’ve used the message in this demo.' : 'You’ve used the ' + state.of + ' messages in this demo.';
+    var lead = state.of === 1 ? 'That was the one message here.' : 'That’s all the messages here.';
     say(lead, handheld ? 'Closedhand runs on a computer. Carry on there: ' + FREE.charAt(0).toLowerCase() + FREE.slice(1)
       : 'Download Closedhand below to carry on' + (state.turns.length ? ': this conversation will be waiting in the web chat. ' : '. ') + FREE);
     note.hidden = true;
