@@ -21,11 +21,30 @@
   <main class="legal">
     <article>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated: 8 December 2026</p>
+      <p class="updated">Last updated: 15 December 2026</p>
 
-      <p class="lead ch-lede">Your conversations, mail and files never reach closedhand.com, and anyone else sees them only where you choose:</p>
+      <p class="lead ch-lede">Cloud AI assistants run on their maker’s computers, so that company can read your conversations, train on them and hand them over when asked. Open-source assistants you run yourself still send every conversation to an LLM provider that can usually read it. Closedhand is built so that by default nobody but you can read your data, not even us.</p>
+
+      <div class="compare-wrap">
+        <table class="compare">
+          <caption>* With the Closedhand subscription or your free 7 days, which use the uncensored LLM Closedhand provides, in a TEE. With an LLM provider you pick yourself, that provider’s own terms apply.</caption>
+          <thead>
+            <tr><td></td><th scope="col" class="ours">Closedhand*</th><th scope="col">Cloud AI assistants</th><th scope="col">Other open-source assistants</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Where your data is kept</th><td class="ours">On your own computer</td><td>With the company that makes it</td><td>On your own computer</td></tr>
+            <tr><th scope="row">Who can read it</th><td class="ours">Only you</td><td>The company, including staff who review conversations</td><td>Usually the LLM provider it’s sent to</td></tr>
+            <tr><th scope="row">Used to train AI models</th><td class="ours">Never</td><td>Often, unless you opt out</td><td>Up to the LLM provider’s terms</td></tr>
+            <tr><th scope="row">Can you check?</th><td class="ours">Yes, the code is open source</td><td>No, the code is closed</td><td>Yes, the code is open source</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>Your Closedhand assistant runs on your own computer and keeps everything there: your conversations, Pinned Facts, Context Notes and an index of everything you connect, built on that computer too. The uncensored LLM Closedhand provides runs in a TEE: before anything is sent, your computer checks that the hardware is genuine and encrypts each request so it can only be opened inside it. Your personal URL is encrypted from your browser to your computer, with a key that never leaves it. And because Closedhand is open source under the Apache License 2.0, anyone can check all of this in <a href="https://github.com/Closedhand/Closedhand" rel="noopener">its code</a>.</p>
+
+      <p>Your conversations, mail and files never reach closedhand.com, and anyone else sees them only where you choose:</p>
       <ul>
-        <li>the LLM sees what you ask it: the uncensored LLM Closedhand provides (currently DeepSeek V4.1 Flash Abliterated) runs in a TEE, so nobody but you can read anything that goes in or comes out, not even closedhand.com or the company running that TEE; an LLM provider you pick yourself sees it under its own terms; with a local model, no LLM provider does;</li>
+        <li>the LLM sees what you ask it: the uncensored LLM Closedhand provides (currently DeepSeek V4.1 Flash Abliterated) runs in a TEE, so nobody but you can read anything that goes in or comes out, not even closedhand.com or the company running that TEE; an LLM provider you pick yourself instead sees it under its own terms; with a local model, no LLM provider does;</li>
         <li>web searches go to a search service you connected, if you did, then to your LLM provider's own search where it has one, and otherwise to DuckDuckGo or Brave;</li>
         <li>chat apps such as WhatsApp or Telegram carry the messages you send through them;</li>
         <li>on your personal URL, Closedhand’s relay passes the connection to your computer still encrypted, so the relay can’t read what passes and sees only which personal URL was asked for and from which internet address, keeping neither;</li>

@@ -32,6 +32,19 @@ footer span { color: var(--dim); margin-right: auto; }
    for their many short sections. */
 .updated { margin: -.75rem 0 2rem; font-size: .875rem; color: var(--dim); }
 .legal h2 { font-size: 1.1875rem; margin: 2.25rem 0 .75rem; }
+/* The Privacy page's comparison with most AI assistants: the benchmark
+   page's results table (.scores) for words instead of numbers, Closedhand's
+   column in the accent that stands for Closedhand. */
+.compare-wrap { margin: 2rem 0 2.25rem; border: 1px solid rgba(var(--fg-rgb),0.12); border-radius: 1rem; background: rgba(var(--raised-rgb),0.7); overflow-x: auto; }
+.compare { width: 100%; border-collapse: collapse; font-size: 1rem; line-height: 1.5; }
+.compare caption { caption-side: bottom; padding: .75rem 1.25rem .875rem; text-align: left; font-size: .75rem; line-height: 1.5; color: var(--dim); border-top: 1px solid rgba(var(--fg-rgb),0.08); }
+.compare th, .compare td { padding: .875rem 1.25rem; border-bottom: 1px solid rgba(var(--fg-rgb),0.06); text-align: left; vertical-align: top; }
+.compare thead th, .compare thead td { font-family: var(--font-brand); font-variation-settings: 'SOFT' 30; font-weight: 500; font-size: 1.0625rem; letter-spacing: -0.01em; color: var(--muted); border-bottom: 1px solid rgba(var(--fg-rgb),0.1); background: rgba(var(--raised-rgb),0.8); }
+.compare thead th.ours { color: var(--accent); border-bottom: 2px solid rgba(var(--accent-strong-rgb),0.4); }
+.compare tbody th { width: 25%; font-weight: 500; color: var(--fg); }
+.compare tbody tr:last-child th, .compare tbody tr:last-child td { border-bottom: none; }
+.compare td { color: var(--muted); }
+.compare td.ours { color: var(--fg); font-weight: 600; }
 ul { margin: 0 0 1.25rem; padding-left: 1.375rem; color: var(--ui-muted); }
 li { margin: 0 0 .5rem; }
 @media (max-width: 600px) {
@@ -43,4 +56,13 @@ li { margin: 0 0 .5rem; }
   .ethos-actions { flex-direction: column; align-items: stretch; }
   .ethos-actions a { justify-content: center; }
   .lead { font-size: 1.3125rem; }
+  /* Four columns in a phone's width: tighter cells, nothing sideways. */
+  .compare-wrap { margin-left: -.5rem; margin-right: -.5rem; }
+  .compare { font-size: .8125rem; }
+  .compare th, .compare td { padding: .75rem .375rem; }
+  .compare th:first-child, .compare td:first-child { padding-left: .875rem; }
+  .compare th:last-child, .compare td:last-child { padding-right: .875rem; }
+  .compare thead th, .compare thead td { font-size: .8125rem; }
+  .compare tbody th { width: auto; }
+  .compare caption { padding-left: .875rem; padding-right: .875rem; }
 }
