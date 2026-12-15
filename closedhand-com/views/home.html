@@ -220,11 +220,14 @@ body.chat-active .page { height: 100dvh; min-height: 0; overflow: hidden; }
 .hero-ethos > .hero-ethos-door { margin-top: .25rem; color: var(--muted); text-decoration: underline; text-decoration-color: rgba(var(--fg-rgb),0.3); text-underline-offset: .3125rem; }
 /* The same arrow as "Read the technical note" (.feat-more svg). */
 .hero-ethos-door svg { width: .875rem; height: .875rem; margin-left: .375rem; vertical-align: -.125rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-/* The Gaia2 result, a quiet note in the first screen's bottom left corner,
-   level with the message button in the right one: a podium, first place in
-   the accent, and two small lines that brighten on hover. It arrives after
-   the rest of the hero and leaves with it. */
-.hero-proof { position: absolute; left: max(1.75rem, env(safe-area-inset-left)); bottom: 1.5rem; display: flex; align-items: center; gap: .625rem; color: var(--muted); text-decoration: none; font-size: var(--ui-small); line-height: 1.35; opacity: 0; animation: heroIn 0.8s ease forwards 1.2s; }
+/* The Gaia2 result, a quiet note in the bottom left corner, level with the
+   message button in the right one: a podium, first place in the accent, and
+   two small lines that brighten on hover. It arrives after the rest of the
+   hero and stays in its corner as the page scrolls; once the page has moved,
+   it sits on the message button's frosted backing, so what passes beneath
+   never runs through its words. The backing keeps the button's distance
+   from the screen's edge (1.25rem, 1rem on a phone). */
+.hero-proof { position: fixed; z-index: 60; left: max(1.875rem, calc(.625rem + env(safe-area-inset-left))); bottom: calc(1.5rem + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .625rem; color: var(--muted); text-decoration: none; font-size: var(--ui-small); line-height: 1.35; opacity: 0; animation: heroIn 0.8s ease forwards 1.2s; }
 .hero-podium { width: 1.375rem; height: 1.25rem; flex: none; }
 .hero-podium rect { fill: rgba(var(--fg-rgb),0.22); transition: fill .2s; }
 .hero-podium .first { fill: var(--accent); }
@@ -233,14 +236,21 @@ body.chat-active .page { height: 100dvh; min-height: 0; overflow: hidden; }
 .hero-proof:hover .hero-proof-text > span:first-child { color: var(--fg); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: .25rem; }
 .hero-proof:hover .hero-podium rect:not(.first) { fill: rgba(var(--fg-rgb),0.4); }
 .hero-proof:focus-visible { outline: 2px solid var(--accent); outline-offset: .3125rem; border-radius: .25rem; }
+.hero-proof::before { content: ""; position: absolute; inset: -.5rem -.875rem -.5rem -.625rem; z-index: -1; border: 1px solid rgba(var(--fg-rgb),0.16); border-radius: .875rem; background: rgba(var(--bg-rgb),0.88); -webkit-backdrop-filter: blur(.75rem); backdrop-filter: blur(.75rem); opacity: 0; transition: opacity .3s ease; }
+html.page-moved .hero-proof::before { opacity: 1; }
 body.chat-active .hero-proof { display: none; }
 /* A phone's first screen is full, so there the note is one line, level
-   with the message button and clear of the lines above. */
+   with the message button and clear of the lines above, and it stays at the
+   foot of that first screen: following the scroll, it would crowd the
+   page's words on a screen this narrow. Absolute here places it against
+   the first screen, as it is drawn at the page's top level. */
 @media (max-width: 600px) {
-  .hero-proof { left: max(.875rem, env(safe-area-inset-left)); bottom: 1.625rem; }
+  .hero-proof { position: absolute; bottom: calc(1.625rem + env(safe-area-inset-bottom)); }
+  .hero-proof::before { display: none; }
   .hero-proof-text { flex-direction: row; gap: .25em; }
   .hero-proof .proof-long { display: none; }
 }
+@media (max-width: 560px) { .hero-proof { left: max(1rem, env(safe-area-inset-left)); } }
 .hero-ethos:hover > span { color: var(--fg); text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: .3125rem; }
 .ethos-link { color: inherit; text-decoration: none; text-underline-offset: .3125rem; }
 .ethos-link:hover { color: var(--fg); text-decoration: underline; text-decoration-color: var(--accent); }
@@ -1052,10 +1062,6 @@ body.chat-active .mon-area { display:none; }
         <span class="hero-ethos-door">Read our ethos<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span>
       </a>
     </div>
-    <a class="hero-proof" href="/benchmark">
-      <svg class="hero-podium" viewBox="0 0 22 20" aria-hidden="true"><rect class="second" x="0" y="8" width="6.5" height="12" rx="1"/><rect class="first" x="7.75" y="0" width="6.5" height="20" rx="1"/><rect class="third" x="15.5" y="12" width="6.5" height="8" rx="1"/></svg>
-      <span class="hero-proof-text"><span>Beats Hermes and OpenClaw</span><span>on <span class="proof-long">Meta’s </span>Gaia2<span class="proof-long"> benchmark</span></span></span>
-    </a>
     <div class="hero-space-bottom" style="flex:1"></div>
   </div>
 </div>
@@ -1171,6 +1177,13 @@ body.chat-active .mon-area { display:none; }
   <a href="/terms">Terms</a>
 </div>
 
+<!-- The Gaia2 note (.hero-proof): fixed in the lower left corner, so it sits
+     here, above every part of the page it passes over. -->
+<a class="hero-proof" href="/benchmark">
+  <svg class="hero-podium" viewBox="0 0 22 20" aria-hidden="true"><rect class="second" x="0" y="8" width="6.5" height="12" rx="1"/><rect class="first" x="7.75" y="0" width="6.5" height="20" rx="1"/><rect class="third" x="15.5" y="12" width="6.5" height="8" rx="1"/></svg>
+  <span class="hero-proof-text"><span>Beats Hermes and OpenClaw</span><span>on <span class="proof-long">Meta’s </span>Gaia2<span class="proof-long"> benchmark</span></span></span>
+</a>
+
 <script>
 // The ring on phones and tablets: the filmed smoke plays only while on screen
 // and the page is visible, and stays on its first frame for reduced motion or
@@ -1267,6 +1280,18 @@ body.chat-active .mon-area { display:none; }
     gone = [];
     ring.classList.remove('going');
   });
+})();
+</script>
+<script>
+// The Gaia2 note's backing shows once the page has moved (html.page-moved).
+(function () {
+  var root = document.documentElement, moved = null;
+  function check() {
+    var now = window.scrollY > 8;
+    if (now !== moved) { moved = now; root.classList.toggle('page-moved', now); }
+  }
+  window.addEventListener('scroll', check, { passive: true });
+  check();
 })();
 </script>
 <script>
