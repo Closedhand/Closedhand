@@ -199,7 +199,7 @@
     slot.appendChild(next);
   }
   function hush(yes) { if (next) next.hidden = yes; if (unlock) unlock.hidden = yes; }
-  var FREE = 'The first 7 days are free and need no card.';
+  var NO_CARD = 'No card needed.';
   function after() {
     if (state.left === 0) return over(true);
     unlockLine();
@@ -237,8 +237,8 @@
   function over(asked) {
     box.classList.add('done');
     var lead = state.of === 1 ? 'That was the one message here.' : 'That’s all the messages here.';
-    say(lead, handheld ? 'Closedhand runs on a computer. Carry on there: ' + FREE.charAt(0).toLowerCase() + FREE.slice(1)
-      : 'Download Closedhand below to carry on' + (state.turns.length ? ': this conversation will be waiting in the web chat. ' : '. ') + FREE);
+    say(lead, handheld ? 'Closedhand runs on a computer. Carry on there. ' + NO_CARD
+      : 'Download Closedhand below to carry on' + (state.turns.length ? ': this conversation will be waiting in the web chat. ' : '. ') + NO_CARD);
     note.hidden = true;
     foldAway(asked);
     if (asked) call();
