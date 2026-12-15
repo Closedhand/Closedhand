@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8">
+<!-- The DMG window background: drawn at device scale 2 by scripts/brand.py
+     build-dmg, which adds the glow pulsing behind the app and saves it as one
+     animated background.png. The app sits where settings.py puts it: (320, 222). -->
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..500&family=Fraunces:opsz,wght,SOFT@9..144,500,30&display=block" rel="stylesheet">
+<style>
+  html, body { margin: 0; }
+  /* 640 x 400 points: the window's contents. The app sits at (320, 222), 128 points. */
+  .bg { position: relative; width: 640px; height: 400px; background: #EFE6D6; overflow: hidden; font-family: 'DM Sans', sans-serif; color: #100E0D; }
+  .brand { position: absolute; top: 46px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; gap: 10px; }
+  .brand img { width: 30px; height: 33px; }
+  .brand span { font: 500 28px/1 'Fraunces', serif; font-variation-settings: 'opsz' 48, 'SOFT' 30; letter-spacing: -0.02em; }
+  .tagline { position: absolute; top: 92px; left: 0; right: 0; text-align: center; font-size: 15px; color: #5A5249; }
+  .hint { position: absolute; top: 342px; left: 0; right: 0; text-align: center; font-size: 13.5px; line-height: 1.5; color: #5A5249; }
+</style></head><body>
+<div class="bg">
+  <div class="brand"><img src="fist-dark.png" alt=""><span>Closedhand</span></div>
+  <div class="tagline">A personal AI assistant you actually own</div>
+  <div class="hint">Double-click Closedhand to add it to Applications and open it.</div>
+</div></body></html>

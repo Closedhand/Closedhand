@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Node and Postgres under the hardened runtime: V8 needs JIT pages and
+         the native modules (sharp, onnxruntime) load as dynamic libraries.
+         Library validation stays off because Node also loads native modules
+         that MCP servers fetch at run time (npx), which nobody here signed.
+         No DYLD_ variables are honoured: nothing here needs them, and they
+         would let whoever sets the environment load code into Node. -->
+    <key>com.apple.security.cs.allow-jit</key><true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
+    <key>com.apple.security.cs.disable-library-validation</key><true/>
+</dict>
+</plist>

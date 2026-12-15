@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- The app itself: no sandbox (it runs Postgres and Node from its own
+         bundle and reaches the user's files), and Apple Events for the Mac
+         capabilities Bridge has always had. Library validation is on: the
+         one library it loads, Sparkle, is signed with the app's own
+         certificate (build.sh). -->
+    <key>com.apple.security.app-sandbox</key><false/>
+    <key>com.apple.security.automation.apple-events</key><true/>
+    <!-- Without these the hardened runtime refuses the calendar, reminders
+         and contacts outright, and macOS never asks. -->
+    <key>com.apple.security.personal-information.calendars</key><true/>
+    <key>com.apple.security.personal-information.addressbook</key><true/>
+</dict>
+</plist>
