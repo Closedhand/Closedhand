@@ -101,7 +101,7 @@ function build(items, { tz, now = Date.now() } = {}) {
     kept.push(it);
   }
   return kept.filter((it) => !it.over).sort((a, b) => a.day.localeCompare(b.day) || (b.untimed - a.untimed) || (a.at - b.at)).slice(0, 4).map((it) => (
-    { when: it.day === today ? "today" : "tomorrow", time: it.time, label: it.label, icon: pictureOf(it) }
+    { when: it.day === today ? "today" : "tomorrow", time: it.time, label: it.label, icon: pictureOf(it), ...(it.untimed ? {} : { at: it.at }) }
   ));
 }
 

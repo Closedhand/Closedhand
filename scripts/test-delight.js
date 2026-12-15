@@ -35,6 +35,36 @@ test('today and tomorrow, once each, in local time', () => {
   assert.equal(line.build([{ at: Date.parse('2026-10-08T05:00:00Z'), raw: 'Riverside Central Station to Northgate', kind: 'booking', type: 'train' }], { tz: 'Asia/Bangkok', now: now2 })[0].label, 'Train to Northgate');
 });
 
+// The next thing's mark was ember and breathing whatever its distance: a
+// meeting a day off looked like something wrong. Now it is grey until the
+// thing is under an hour away, then ember with "in 25 min" counting down,
+// and "happening now" once it has begun.
+test('the next thing is marked only once it is near: in N min, then happening now', () => {
+  const page = read('webapp/views/index.html');
+  const src = page.slice(page.indexOf('  function paceOf(at, now) {'), page.indexOf('\n  }\n', page.indexOf('  function paceOf(at, now) {')) + 4);
+  const paceOf = new Function(src + '; return paceOf;')();
+  const now = Date.parse('2026-12-16T13:35:00Z'), min = 60000;
+  assert.equal(paceOf(now + 24 * 3600000, now), null, 'tomorrow: nothing');
+  assert.equal(paceOf(now + 61 * min, now), null, 'just over an hour: nothing');
+  assert.deepEqual(paceOf(now + 60 * min, now), { state: 'soon', text: 'in 1 hr' });
+  assert.deepEqual(paceOf(now + 25 * min, now), { state: 'soon', text: 'in 25 min' });
+  assert.deepEqual(paceOf(now + 30 * 1000, now), { state: 'soon', text: 'in 1 min' }, 'never "in 0 min"');
+  assert.deepEqual(paceOf(now, now), { state: 'now', text: 'happening now' });
+  assert.deepEqual(paceOf(now - 20 * min, now), { state: 'now', text: 'happening now' }, 'on for the half hour it stays on the line');
+  assert.equal(paceOf(now - 31 * min, now), null);
+  // Grey by default: no ember or breathing on the next thing for being next.
+  assert.doesNotMatch(page, /\.tl-item\.tl-next :is\(\.tl-mark, \.tl-pic\) \{ color: var\(--accent\)/);
+  assert.doesNotMatch(page, /\.tl-item\.tl-next \.tl-mark::before \{[^}]*animation/);
+  assert.match(page, /\.tl-item:is\(\.tl-soon, \.tl-now\) :is\(\.tl-mark, \.tl-pic\) \{ color: var\(--accent\); \}/);
+  assert.match(page, /\.tl-item\.tl-soon \.tl-mark::before \{[^}]*animation: tlNext/);
+  // The page knows when each timed thing starts, and counts down without a new look.
+  const at = Date.parse('2026-12-16T14:00:00Z');
+  const entries = line.build([{ at, raw: 'Planning sync', kind: 'event' }], { tz: 'Europe/London', now });
+  assert.equal(entries[0].at, at);
+  assert.match(page, /pace\(line\);\n    \}\)\.catch/);
+  assert.match(page, /setInterval\(function\(\) \{ var line = document\.getElementById\('todayLine'\); if \(line && !line\.hidden && !document\.hidden\) pace\(line\); \}, 20000\);/);
+});
+
 test('one thing written down twice is said once: a stay booked and in the calendar, a flight number with or without its space', () => {
   const now = Date.parse('2026-03-02T01:00:00Z');
   const entries = line.build([
@@ -58,7 +88,7 @@ test('the line is served behind the login and shown under the weather, on a row 
   // sentence is what a screen reader hears.
   const draw = page.slice(page.indexOf("fetch('/api/today'"), page.indexOf("}).catch(function() {});", page.indexOf("fetch('/api/today'")));
   assert.match(draw, /\[\['today', 'Today'\], \['tomorrow', 'Tomorrow'\]\]\.forEach/);
-  assert.ok(draw.includes(`'<span class="tl-item' + (e.time ? '' : ' untimed') + (nth === 0 ? ' tl-next' : '') + '" style="--nth:' + (nth++) + '">' + pic(e.icon) + (e.time ? '<span class="tl-time">' + esc(e.time) + '</span>' : '') + '<span class="tl-what">' + esc(e.label) + '</span></span>'`), 'its picture, its time when it has one, what it is');
+  assert.ok(draw.includes(`'<span class="tl-item' + (e.time ? '' : ' untimed') + (nth === 0 ? ' tl-next' : '') + '"' + (e.at ? ' data-at="' + Number(e.at) + '"' : '') + ' style="--nth:' + (nth++) + '">' + pic(e.icon) + (e.time ? '<span class="tl-time">' + esc(e.time) + '</span>' : '') + '<span class="tl-what">' + esc(e.label) + '</span></span>'`), 'its picture, its time when it has one, what it is');
   assert.match(draw, /line\.setAttribute\('aria-label', \(d && d\.text\) \|\| ''\);/);
   assert.doesNotMatch(page, /tl-rain|Rain likely/, 'the weather is said once, at the top, not again beside each thing');
   assert.ok(draw.includes(`html += '<span class="tl-day' + (day[0] === 'today' ? ' tl-today' : '') + '">' + day[1] + '</span><span class="tl-items">'`), 'each day by name, its things under it');
@@ -116,7 +146,7 @@ test('each thing has the picture Upcoming gives its kind, from the one set both 
 
 test('the weather and the day ahead stand open under the box, with no card, and on a phone the ring gives way to them', () => {
   const page = read('webapp/views/index.html');
-  const css = page.slice(page.indexOf('  /* The weather, then the day ahead, with no box round them'), page.indexOf('@media (prefers-reduced-motion: reduce) { #heroSection .today-line .tl-item.tl-next'));
+  const css = page.slice(page.indexOf('  /* The weather, then the day ahead, with no box round them'), page.indexOf('@media (prefers-reduced-motion: reduce) { #heroSection .today-line .tl-item.tl-soon'));
   // Boxed in a card it read as yet another panel (2026-12-01).
   assert.doesNotMatch(css, /border: 1px solid|border-radius: 1\.125rem|background: rgba\(var\(--raised-rgb\)/, 'no card round it');
   assert.match(css, /\.hero-footer:not\(:has\(> :not\(\[hidden\]\)\)\) \{ display: none; \}/, 'nothing shown while nothing has arrived');
@@ -125,9 +155,9 @@ test('the weather and the day ahead stand open under the box, with no card, and 
   assert.match(css, /\.tl-item \{ display: grid; grid-template-columns: 0\.875rem 2\.75rem minmax\(0, 1fr\);/, 'a row a thing: its mark, time, what');
   assert.doesNotMatch(css, /text-overflow: ellipsis/, 'a long name wraps, never cut short');
   assert.match(css, /\.tl-item\.untimed \.tl-what \{ grid-column: 2 \/ 4; \}/);
-  assert.match(css, /\.tl-item\.tl-next \.tl-mark::before \{[^}]*animation: tlNext 2\.8s ease-out infinite; \}/, 'what comes next glows softly');
+  assert.match(css, /\.tl-item\.tl-soon \.tl-mark::before \{[^}]*animation: tlNext 2\.8s ease-out infinite; \}/, 'what comes within the hour glows softly');
   assert.ok(page.includes("(nth === 0 ? ' tl-next' : '')"), 'the first thing still to come');
-  assert.match(page, /@media \(prefers-reduced-motion: reduce\) \{ #heroSection \.today-line \.tl-item\.tl-next \.tl-mark::before \{ animation: none; \} \}/);
+  assert.match(page, /@media \(prefers-reduced-motion: reduce\) \{ #heroSection \.today-line \.tl-item\.tl-soon \.tl-mark::before \{ animation: none; \}/);
   assert.match(css, /#heroSection \.today-line \.tl-cut \{ display: none; \}/);
   // The ring takes what room the card leaves, and on the smallest phones the
   // card keeps the next things that fit, so the box stays on the screen.
