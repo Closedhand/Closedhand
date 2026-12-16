@@ -88,7 +88,7 @@ test("a page goes into the chat as a file only when the person wants the file, a
   assert.match(send, /await sendDocument\(ctx\.activeChatId, buffer, filename, page\.FILE_TYPES\[kind\]\);/);
   assert.doesNotMatch(send, /saveAttachment|uploadFile/, "nothing kept");
   assert.match(read("lib/response-presentation.js"), /When they want the file itself \(to forward or print\), send it with page_send_file; never make a PDF, Word or Excel file yourself\./);
-  assert.match(read("lib/engine.js"), /\[\/\^\(agent_report_\|page_send_file\$\)\/, "a run's saved result or a page: read, revise, send a page as a file"\],/);
+  assert.match(read("lib/engine.js"), /\[\/\^\(agent_report_\|page_send_file\$\|page_delete\$\)\/, "a run's saved result or a page: read, revise, send a page as a file, delete a page"\],/);
   // The bot builds the same file the page offers, typeset in the same fonts.
   for (const name of ["report-page", "run-pdf"]) assert.equal(read(`lib/${name}.js`), read(`webapp/${name}.js`), name);
   assert.match(read("scripts/check-vendored-identical.js"), /\{ name: "run-pdf", copies: \["lib\/run-pdf\.js", "webapp\/run-pdf\.js"\] \},/);

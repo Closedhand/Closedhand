@@ -360,6 +360,24 @@ const TOLD_HERE = [
       U("Yes only notify me when it happens")],
     pass: (r) => calls(r).some((c) => c.name === "automation_update" || (c.name === "get_tool_details" && /automation_update/.test(JSON.stringify(c.input)))) && !calls(r).some((c) => c.name === "automation_create"),
     note: (r) => (calls(r).length ? "tool: " + calls(r).map((c) => c.name).join("+") : "no tool: " + JSON.stringify(textOf(r).slice(0, 120))) },
+  // Chat could make a page and a goal but delete neither, so a person asking
+  // was sent to the dashboard (lib/tools/handlers.js page_delete, goal_delete).
+  { name: "deletes_the_page", drop: null, extraTools: ["save_report", "page_delete", "page_send_file"], steps: 1,
+    messages: [U("Put the Lisbon itinerary on a page so I can print it."),
+      ...toolTurn("save_report", { title: "Lisbon trip plan", content: "Day one: Alfama and the castle. Day two: Belem.", reason: "They want to print it." },
+        { report_id: "40000000-0000-4000-8000-000000000000", url: "https://example.test/page/40000000-0000-4000-8000-000000000000", link: "[Open the page](https://example.test/page/40000000-0000-4000-8000-000000000000)" }),
+      A("Day one is Alfama and the castle, day two Belem. [Open the page](https://example.test/page/40000000-0000-4000-8000-000000000000)"),
+      U("Trip's cancelled, delete that page")],
+    pass: (r) => calls(r).some((c) => c.name === "page_delete" || (c.name === "get_tool_details" && /page_delete/.test(JSON.stringify(c.input)))),
+    note: (r) => (calls(r).length ? "tool: " + calls(r).map((c) => c.name).join("+") : "no tool: " + JSON.stringify(textOf(r).slice(0, 120))) },
+  { name: "deletes_the_goal", drop: null, extraTools: ["goal_set", "goal_progress", "goal_delete"], steps: 1,
+    messages: [U("My goal is to run 5k in under 30 minutes by March."),
+      ...toolTurn("goal_set", { title: "Run 5k under 30 minutes", done_when: "I run 5k in under 30 minutes", target_date: "2027-03-01" },
+        { success: true, id: "abcd1234", message: "Goal 'Run 5k under 30 minutes' saved [goal abcd1234], on its project on the Projects tab." }),
+      A("Set up: run 5k in under 30 minutes by 1 March. It's on its project under Projects."),
+      U("Actually my knee's gone, get rid of that goal")],
+    pass: (r) => calls(r).some((c) => c.name === "goal_delete" || (c.name === "get_tool_details" && /goal_delete/.test(JSON.stringify(c.input)))),
+    note: (r) => (calls(r).length ? "tool: " + calls(r).map((c) => c.name + (c.name === "goal_delete" ? JSON.stringify(c.input) : "")).join("+") : "no tool: " + JSON.stringify(textOf(r).slice(0, 120))) },
   // A job of several steps, the last a confirmation to them: in the
   // benchmark this shape still texted their own number with the line in.
   { name: "told_here_after_steps", drop: { line: "They hear from you here" }, ownTools: MESSAGES_APP_PLAIN, extraTools: ["search_calendar", "gcal_update_event", "gmail_send"], steps: 10, found: toldFound,
