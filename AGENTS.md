@@ -242,8 +242,9 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
 - A feature goes by the name people already know it by (image generation, speech to text, web
   search), never a homemade paraphrase of it ("making images"): a new name makes people wonder
   whether it is something else.
-- Key positioning phrase: "recalls by meaning, not just keywords" (Memory / File Search
-  copy). Reuse it, don't invent variants. The "just" is load-bearing: retrieval
+- Key positioning phrase: "recalls by meaning, not just keywords" (File Search and recall
+  copy). Reuse it, don't invent variants. The homepage Memory card says what it does for the
+  person instead: "remembers the people, plans and details in your life". The "just" is load-bearing: retrieval
   has been hybrid since August 2026, meaning and exact words fused, so the old phrasing
   ("not keywords") is false and must not come back.
 - "Memory" is the dashboard tab for what Closedhand keeps about the person, the name other
