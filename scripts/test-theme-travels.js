@@ -158,7 +158,7 @@ test("going straight to closedhand.com, it asks the person's own Closedhand for 
 test("the person's Closedhand tells closedhand.com only its pick and when, without a sign-in", () => {
   const server = read("webapp/server.js");
   const route = server.slice(server.indexOf('app.get("/api/theme-pick"'), server.indexOf("const SIGNED_BY_BRIDGE"));
-  assert.ok(server.indexOf('app.get("/api/theme-pick"') > 0 && server.indexOf('app.get("/api/theme-pick"') < server.indexOf("app.use(async (req, res, next) => {\n  try {\n    if (!(await passwordConfigured()))"), "before the sign-in gate");
+  assert.ok(server.indexOf('app.get("/api/theme-pick"') > 0 && server.indexOf('app.get("/api/theme-pick"') < server.indexOf("app.use(async (req, res, next) => {\n  try {\n    if (askedByChat(req)) return next();\n    if (!(await passwordConfigured()))"), "before the sign-in gate");
   assert.match(route, /"Access-Control-Allow-Origin": "https:\/\/closedhand\.com"/);
   assert.match(route, /res\.json\(\{ pick, at: Number\(kept\.appearance_at\) \|\| 0 \}\);/, "the pick and when, nothing else");
 });

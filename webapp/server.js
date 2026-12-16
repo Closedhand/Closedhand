@@ -640,6 +640,7 @@ const SETUP_CODE_FIRST = "Type the setup code first, at /setup-code.";
 // Wizard write APIs: open until a password exists (first run on this
 // computer), session-only after. Returns false after sending the answer itself.
 async function requireSetupAccess(req, res) {
+  if (askedByChat(req)) return true;
   if (!(await passwordConfigured())) {
     if (setupAllowed(req)) return true;
     res.status(403).json({ error: setupCode.enabled ? SETUP_CODE_FIRST : FIRST_RUN_ELSEWHERE });
@@ -2072,8 +2073,25 @@ function fromTheBot(req) {
   return [process.env.BRIDGE_RELAY_SECRET, process.env.COOKIE_SECRET].filter(Boolean)
     .some((k) => { const b = Buffer.from(k); return b.length === given.length && crypto.timingSafeEqual(b, given); });
 }
+// What chat may ask of the dashboard (lib/dashboard-call.js): these routes
+// only, run for the bot as for the signed-in person, with the relay secret its
+// requests to the Mac carry. Each is something the person could do here
+// themselves; loosening the spending rules still wants the wallet password.
+const FROM_CHAT = [
+  ["POST", /^\/api\/settings\/appearance$/],
+  ["GET", /^\/api\/rag\/sources$/], ["POST", /^\/api\/rag\/sources$/],
+  ["DELETE", /^\/api\/rag\/sources\/[\w-]+$/], ["POST", /^\/api\/rag\/sources\/[\w-]+\/reindex$/],
+  ["GET", /^\/api\/skills$/], ["POST", /^\/api\/skills\/install$/], ["DELETE", /^\/api\/skills\/[\w-]+$/],
+  ["GET", /^\/api\/usage\/summary$/],
+  ["POST", /^\/api\/mcps\/[\w-]+\/(job|voice|test)$/],
+  ["POST", /^\/api\/settings\/spend-limits$/],
+];
+function askedByChat(req) {
+  return FROM_CHAT.some(([method, path]) => method === req.method && path.test(req.path)) && fromTheBot(req);
+}
 app.use(async (req, res, next) => {
   try {
+    if (askedByChat(req)) return next();
     if (!(await passwordConfigured())) {
       if (setupAllowed(req)) return next();
       if (setupCode.enabled) return req.path.startsWith("/api/") ? res.status(403).json({ error: SETUP_CODE_FIRST }) : res.redirect("/setup-code");

@@ -52,7 +52,7 @@ test("the delete runs only on the call their yes ran, then the web chat leaves i
 
 test("chat always asks first, and a yes marks the call it runs", () => {
   const engine = read("lib/engine.js");
-  assert.match(engine, /if \(block\.name === "project_update" && block\.input\?\.delete === true\) needsConfirmation = true;/, "whatever the send setting");
+  assert.match(engine, /if \(block\.name === "project_update" && \(block\.input\?\.delete === true \|\| block\.input\?\.delete_conversation === true\)\) needsConfirmation = true;/, "whatever the send setting");
   assert.match(engine, /\} else if \(block\.name === "project_update"\) \{\n\s*confirmSummary = await require\("\.\/tools\/handlers"\)\.projectDeleteQuestion\(userId, block\.input\);/);
   assert.match(read("lib/confirmation.js"), /if \(change\.isInternal\) saidYes\(change\.toolInput\);\n\s*try \{\n\s*result = change\.isInternal \? await handleInternalTool\(change\.toolName, change\.toolInput\)/);
   assert.match(read("lib/tools/definitions.js"), /delete: \{ type: "boolean", description: "true only when they ask to delete it: it goes with its conversation and Context Notes, once they say yes" \}/);
