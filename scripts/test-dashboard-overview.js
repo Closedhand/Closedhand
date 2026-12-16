@@ -28,6 +28,10 @@ function fixture(fail = "") {
       row("", { id: "past", kind: "hotel", title: "Expired stay", starts_at: "2026-08-01T07:00:00Z", ends_at: "2026-08-02T04:00:00Z", timezone: "Asia/Bangkok", status: "confirmed" }),
       { user_id: "someone-else", id: "private", kind: "hotel", title: "Private hotel", starts_at: "2026-09-16T07:00:00Z" },
     ],
+    reports: [
+      row("", { id: "p1", title: "Harbour walk plan", created_at: "2026-09-01T07:00:00Z", last_opened_at: "2026-09-10T07:00:00Z", dataset_id: null, content: "kept off the overview" }),
+      { user_id: "someone-else", id: "p2", title: "PRIVATE page", created_at: "2026-09-01T07:00:00Z" },
+    ],
   };
   const db = { records, calls: [], from(table) {
     db.calls.push(table); let filters = [], count = Infinity;
@@ -61,6 +65,7 @@ test("an idle dashboard still has a phone link, flights and hotels despite no re
   assert.equal(r.sections.bookings.count, 2, "ongoing stays remain visible; past stays are excluded");
   assert.equal(r.sections.bookings.items[0].start_local.local_time, "14:00");
   assert.doesNotMatch(JSON.stringify(r), /PRIVATE|Private hotel/);
+  assert.deepEqual(r.sections.pages.items, [{ id: "p1", title: "Harbour walk plan", made: "2026-09-01T07:00:00Z", last_opened: "2026-09-10T07:00:00Z" }], "pages are listed by title so one can be named, without what is on them");
 });
 test("one failed section stays unknown while the URL and other sections remain useful", async () => {
   const r = await overview(fixture("bookings"));

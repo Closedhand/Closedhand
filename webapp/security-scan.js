@@ -19,7 +19,7 @@ const BUILTIN_TOOLS = [
   "sandbox_packages","sandbox_status","sandbox_gateway","sandbox_browse",
   "agent_start","agent_status","agent_cancel",
   "automation_run","automation_create","automation_list","automation_pause",
-  "automation_resume","automation_update","automation_delete","page_delete","goal_delete","bridge_calendar_list","bridge_calendar_create","bridge_files_list",
+  "automation_resume","automation_update","automation_delete","page_delete","goal_delete","file_delete","bridge_calendar_list","bridge_calendar_create","bridge_files_list",
   "bridge_files_read","bridge_files_write","bridge_files_move","bridge_files_delete",
   "bridge_files_search","bridge_shell_run","get_tool_details",
   "mcp_resources","mcp_prompt","use_skill",

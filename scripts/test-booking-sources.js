@@ -133,7 +133,7 @@ test("Upcoming reads everything connected, and a booking from a chat says where 
   assert.doesNotMatch(chat, /source-doc|<a |<button/, "not shaped like the email's chip");
   const defs = read("lib/tools/definitions.js");
   assert.match(defs, /Upcoming bookings picked out of the user's email, chats and connected services/);
-  assert.match(read("lib/engine.js"), /"bookings from mail and chats \(trains, hotels, tickets, appointments\): list, scan, record a change, settle plans that clash"/);
+  assert.match(read("lib/engine.js"), /"bookings from mail and chats \(trains, hotels, tickets, appointments\): list, scan, record a change, take one off or put it back, settle plans that clash"/);
 });
 
 // Closedhand's copy of an email showed every link's address in full beside

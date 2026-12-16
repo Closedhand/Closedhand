@@ -43,7 +43,7 @@ test('bad input is refused with a reason, a cancellation is recorded', async () 
 test('the tool exists, chat and agents are told to use it, the card shows the move', () => {
   const root = path.join(__dirname, '..');
   assert.match(fs.readFileSync(path.join(root, 'lib', 'tools', 'definitions.js'), 'utf8'), /name: "booking_update"/);
-  assert.match(fs.readFileSync(path.join(root, 'lib', 'tools', 'handlers.js'), 'utf8'), /case "booking_update": \{\n\s*const \{ recordChange \} = require\("\.\.\/bookings"\);/);
+  assert.match(fs.readFileSync(path.join(root, 'lib', 'tools', 'handlers.js'), 'utf8'), /case "booking_update": \{[\s\S]{0,600}?return await bookings\.recordChange\(userId, toolInput\);/);
   for (const f of ['engine.js', 'agents.js']) assert.match(fs.readFileSync(path.join(root, 'lib', f), 'utf8'), /record it with booking_update straight away/, f);
   const dash = fs.readFileSync(path.join(root, 'webapp', 'views', 'dashboard.html'), 'utf8');
   assert.match(dash, /<span class="booking-moved">moved from ' \+ escHtml\(movedFrom\)/);
