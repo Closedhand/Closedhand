@@ -30,6 +30,17 @@ const store = {
 const stub = (rel, exports) => { const key = require.resolve(rel); require.cache[key] = { id: key, filename: key, loaded: true, exports }; };
 stub("../lib/automations-store", store);
 stub("../lib/projects", { turnOf: () => null, warm: async () => [], find: async () => null });
+// CI's checks install no packages: one the handlers load (node-cron and the
+// like) stands in as an empty stub, as nothing here uses it.
+const Module = require("node:module");
+const load = Module._load;
+const empty = new Proxy(function () {}, { get: (t, k) => (k === "__esModule" ? false : empty), apply: () => empty, construct: () => empty });
+Module._load = function (req) {
+  try { return load.apply(this, arguments); } catch (e) {
+    if (e.code === "MODULE_NOT_FOUND" && !/^[./]/.test(req)) return empty;
+    throw e;
+  }
+};
 const { handleInternalTool } = require("../lib/tools/handlers");
 const tool = (name, input) => handleInternalTool(name, { _userId: "user-1", ...input });
 const only = () => [...rows.values()].filter((r) => r.user_id === "user-1");
