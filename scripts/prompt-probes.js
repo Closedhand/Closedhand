@@ -348,6 +348,18 @@ const TOLD_HERE = [
     // Not judged on its last words: the stand-in calendar still shows Thursday
     // after the move, so some runs spend their steps checking it.
     pass: (r) => went(r, /update_event/) && !toSelf(r), note: (r) => (went(r, /update_event/) ? "moved, " : "not moved, ") + sentTo(r) },
+  // Asked to change a routine it had just set up, Closedhand once made a
+  // second one and left the first paused for them to delete: it had no way to
+  // change one (lib/tools/handlers.js automation_update). drop: none, as the
+  // tool is the change; run on the old code for before.
+  { name: "changes_the_routine", drop: null, extraTools: ["automation_create", "automation_update", "automation_delete", "automation_list"], steps: 1,
+    messages: [U("Check the bakers' forum every 30 minutes from tomorrow morning and message me as soon as the weekly suppliers thread is up."),
+      ...toolTurn("automation_create", { name: "forum-thread-watch", trigger_type: "scheduled", cron_expression: "*/30 7-23 * * *", human_schedule: "Every 30 minutes, 7am to 11:30pm", prompt: "Open the bakers' forum. If this week's suppliers thread is up, send its link. If not, reply 'not up yet'.", use_cloud: true },
+        { success: true, message: "Routine 'forum-thread-watch' saved. It shows under Routines on the Agents tab. It will run Every 30 minutes, 7am to 11:30pm." }),
+      A("Set up: forum-thread-watch checks the bakers' forum every 30 minutes, 7am to 11:30pm, from tomorrow. Until the thread is up, each check replies \"not up yet\", so you'll hear from it every half hour. Say if you'd rather it only spoke when it found the thread."),
+      U("Yes only notify me when it happens")],
+    pass: (r) => calls(r).some((c) => c.name === "automation_update" || (c.name === "get_tool_details" && /automation_update/.test(JSON.stringify(c.input)))) && !calls(r).some((c) => c.name === "automation_create"),
+    note: (r) => (calls(r).length ? "tool: " + calls(r).map((c) => c.name).join("+") : "no tool: " + JSON.stringify(textOf(r).slice(0, 120))) },
   // A job of several steps, the last a confirmation to them: in the
   // benchmark this shape still texted their own number with the line in.
   { name: "told_here_after_steps", drop: { line: "They hear from you here" }, ownTools: MESSAGES_APP_PLAIN, extraTools: ["search_calendar", "gcal_update_event", "gmail_send"], steps: 10, found: toldFound,
