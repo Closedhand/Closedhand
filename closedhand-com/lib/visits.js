@@ -1,16 +1,20 @@
 // Each visitor's steps on closedhand.com, for the insights page: the pages
 // they saw and where they came from, what they clicked, how long they stayed
-// and how far they read, Download, the question box, messages, sign-ins and
-// the account a sign-in led to. A visitor is known by a keyed fingerprint of
-// their internet address and browser, worked out on each request, so nothing
-// is stored in the browser. A sign-up made from the Mac app has no browser, so
-// it joins the latest visitor from the same internet address within 30 days.
-// The address itself is never written down, and the
-// browser only as "iPhone, Safari". The maintainer's own visits and bots are
-// left out. Kept for a year (sweep).
+// and how far they read, the browser's time zone, language and screen, the
+// city and region when Cloudflare gives them, Download, the question box,
+// messages, sign-ins and the account a sign-in led to. A visitor is known by
+// a keyed fingerprint of their internet address and browser, worked out on
+// each request, so nothing is stored in the browser. A sign-up made from the
+// Mac app has no browser, so it joins the latest visitor from the same
+// internet address within 30 days. The address itself is never written down,
+// and the browser only as "iPhone, Safari". The maintainer's own visits and
+// known bots are left out; a visitor whose browser never ran the page is
+// marked as most likely a program (ran). Kept for a year (sweep).
 const crypto = require('node:crypto');
 
 const KEEP_DAYS = 365;
+// Steps only a browser running the page, or a person, makes.
+const RAN = new Set(['arrive', 'click', 'leave', 'ask', 'message', 'signin-start', 'signin', 'signup']);
 const BOT = /bot|crawl|spider|slurp|preview|fetch|scan|monitor|curl|wget|python|httpx|axios|node|go-http|java\/|headless|lighthouse|facebookexternalhit|embedly|whatsapp|telegram|discord|slack/i;
 // Clicks and page leaves a visitor's browser may send, per visitor per hour.
 const PER_HOUR = 300;
@@ -36,6 +40,13 @@ function sourceOf(req, own) {
     if (own.has(u.host)) return null;
     return (u.host + u.pathname).replace(/\/$/, '').slice(0, 200);
   } catch (_) { return null; }
+}
+
+// "Leeds, England": the city and region Cloudflare's visitor location
+// headers give, when they are turned on for the site.
+function areaOf(req) {
+  const h = k => { const v = String(req.get?.(k) || '').trim(); try { return decodeURIComponent(v); } catch (_) { return v; } };
+  return [h('cf-ipcity'), h('cf-region')].filter(Boolean).join(', ').slice(0, 120) || null;
 }
 
 const clip = (v, max) => (typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim().slice(0, max) : null);
@@ -71,9 +82,9 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
       if (await maintainer(req, owner)) return;
       const place = placeOf(req);
       const joined = app ? (await db.query(`SELECT visitor FROM visits WHERE place = $1 AND at > now() - interval '30 days' AND device IS NOT NULL ORDER BY at DESC LIMIT 1`, [place])).rows[0]?.visitor : null;
-      await db.query(`INSERT INTO visits (visitor, place, kind, path, detail, referrer, country, device, owner_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      await db.query(`INSERT INTO visits (visitor, place, kind, path, detail, referrer, country, device, owner_id, area) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
         [joined || visitorOf(req), place, kind, clip(path, 200), clip(detail, 300), source ? sourceOf(req, own) : null,
-          clip(String(req.get?.('cf-ipcountry') || ''), 2), app ? null : deviceOf(req.get?.('user-agent')), owner]);
+          clip(String(req.get?.('cf-ipcountry') || ''), 2), app ? null : deviceOf(req.get?.('user-agent')), owner, app ? null : areaOf(req)]);
     } catch (e) { console.error('[visits] not kept:', e.message); }
   }
 
@@ -93,13 +104,15 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
     app.post('/api/visit', (req, res) => {
       res.status(204).end();
       const b = req.body || {};
-      if (!['click', 'leave'].includes(b.kind) || !pages.has(String(b.path || '').split('?')[0])) return;
+      if (!['arrive', 'click', 'leave'].includes(b.kind) || !pages.has(String(b.path || '').split('?')[0])) return;
       const who = visitorOf(req), now = Date.now(), hour = sent.get(who);
       const h = hour && now - hour.at < 3600000 ? hour : { at: now, count: 0 };
       if (++h.count > PER_HOUR) return;
       sent.set(who, h);
       if (sent.size > 50000) sent.clear();
-      const detail = b.kind === 'click'
+      const detail = b.kind === 'arrive'
+        ? [clip(b.zone, 60), clip(b.lang, 20), /^\d{2,5}x\d{2,5}$/.test(String(b.screen)) ? b.screen + ' screen' : null].filter(Boolean).join(', ')
+        : b.kind === 'click'
         ? [clip(b.text, 80), clip(b.href, 200)].filter(Boolean).join(' → ')
         : `${Math.max(0, Math.min(86400, Math.round(Number(b.secs) || 0)))} s, read ${Math.max(0, Math.min(100, Math.round(Number(b.scroll) || 0)))}%`;
       record(req, b.kind, { path: String(b.path).split('?')[0], detail });
@@ -111,7 +124,7 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
   async function recent(days = 14, limit = 200) {
     const rows = (await db.query(`
       WITH v AS (SELECT visitor, max(at) AS last FROM visits WHERE at > now() - ($1 || ' days')::interval GROUP BY visitor ORDER BY last DESC LIMIT $2)
-      SELECT s.visitor, s.at, s.kind, s.path, s.detail, s.referrer, s.country, s.device, o.email, a.hostname
+      SELECT s.visitor, s.at, s.kind, s.path, s.detail, s.referrer, s.country, s.area, s.device, o.email, a.hostname
       FROM visits s JOIN v USING (visitor)
       LEFT JOIN owners o ON o.id = s.owner_id
       LEFT JOIN LATERAL (SELECT hostname FROM addresses WHERE owner_id = s.owner_id ORDER BY created_at LIMIT 1) a ON true
@@ -119,14 +132,17 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
       ORDER BY v.last DESC, s.visitor, s.at`, [String(days), limit])).rows;
     const out = new Map();
     for (const r of rows) {
-      const v = out.get(r.visitor) || { id: r.visitor, first: r.at, last: r.at, country: null, device: null, source: null, email: null, hostname: null, steps: [] };
+      const v = out.get(r.visitor) || { id: r.visitor, first: r.at, last: r.at, country: null, area: null, device: null, source: null, email: null, hostname: null, ran: false, steps: [] };
       v.last = r.at;
       v.country = v.country || r.country;
+      v.area = v.area || r.area;
       v.device = v.device || r.device;
       v.source = v.source || r.referrer;
       v.email = v.email || r.email;
       v.hostname = v.hostname || r.hostname;
       v.steps.push({ at: r.at, kind: r.kind, path: r.path, detail: r.detail });
+      // A person's browser runs the page; a program that only fetches it does not.
+      if (RAN.has(r.kind)) v.ran = true;
       out.set(r.visitor, v);
     }
     return [...out.values()];
@@ -139,4 +155,4 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
   return { record, middleware, register, recent, sweep, visitorOf, placeOf };
 }
 
-module.exports = { create, deviceOf, sourceOf, KEEP_DAYS };
+module.exports = { create, deviceOf, sourceOf, areaOf, KEEP_DAYS };

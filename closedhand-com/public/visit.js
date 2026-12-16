@@ -1,6 +1,7 @@
 // What a visitor does on a page, for the insights page (lib/visits.js): each
 // link or button they press, with its words and where it leads, and leaving
-// the page, with the seconds spent on it and how far down they read. Nothing
+// the page, with the seconds spent on it and how far down they read, and
+// arriving, with the browser's time zone, language and screen size. Nothing
 // is stored in the browser; closedhand.com knows the visitor by their request.
 (() => {
   const path = location.pathname;
@@ -10,6 +11,12 @@
       fetch('/api/visit', { method: 'POST', body: data, keepalive: true, headers: { 'Content-Type': 'application/json' } }).catch(() => {});
     }
   };
+  // Arriving, with what the browser says about where and how it is: its time
+  // zone, language and screen. A visitor that never sends this never ran the
+  // page, which is almost always a program rather than a person.
+  let zone = '';
+  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) {}
+  send({ kind: 'arrive', zone, lang: navigator.language || '', screen: screen.width + 'x' + screen.height });
   document.addEventListener('click', e => {
     const t = e.target.closest && e.target.closest('a, button, summary, [role="button"]');
     if (!t) return;

@@ -428,12 +428,17 @@
   const STEP = { page: 'Opened', click: 'Pressed', leave: 'Left', download: 'Downloaded the Mac app', install: 'Fetched the install command',
     ask: 'Asked the question box', message: 'Sent a message', 'signin-start': 'Started signing in', signin: 'Signed in', signup: 'Signed up' };
   const clock = v => new Date(v).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  let regions = null;
+  try { regions = new Intl.DisplayNames(['en-GB'], { type: 'region' }); } catch (_) {}
+  const countryName = c => (c === 'T1' ? 'Tor' : c === 'XX' || !c ? null : (regions && regions.of(c)) || c);
   function drawVisitors(d) {
-    const list = d.visitors || [];
+    const all = d.visitors || [];
+    // A visitor whose browser never ran the page is almost always a program.
+    const list = all.filter(v => v.ran), bots = all.length - list.length;
     const did = k => list.filter(v => v.steps.some(s => s.kind === k)).length;
     $('visitors-title').textContent = list.length ? `Visitors (${n(list.length)})` : 'Visitors';
     $('visit-tiles').replaceChildren(
-      tile({ label: 'Visitors', value: n(list.length), sub: 'In the last 14 days.' }),
+      tile({ label: 'Visitors', value: n(list.length), sub: bots ? `In the last 14 days, and ${n(bots)} more most likely automated.` : 'In the last 14 days.' }),
       tile({ label: 'Downloaded', value: n(did('download')), sub: `${pct(did('download'), list.length)}% of visitors.` }),
       tile({ label: 'Signed up', value: n(did('signup')), sub: `${pct(did('signup'), did('download'))}% of those who downloaded.` }));
     $('visitors').replaceChildren(...(list.length ? list.map(v => {
@@ -445,12 +450,16 @@
       else if (kinds.has('download')) head.append(el('span', 'pill', 'Downloaded, no sign-up'));
       if (v.email) head.append(el('span', 'chip', v.email));
       if (v.hostname) head.append(el('span', 'chip', v.hostname));
-      if (v.country) head.append(el('span', 'chip', v.country));
+      const where = [v.area, countryName(v.country)].filter(Boolean).join(', ');
+      if (where) head.append(el('span', 'chip', where));
       if (v.device) head.append(el('span', 'chip', v.device));
+      const browser = v.steps.find(s => s.kind === 'arrive' && s.detail);
+      if (browser) head.append(el('span', 'chip', browser.detail));
       head.append(el('span', 'chip', v.source || 'Direct'));
       const steps = el('ol', 'visit-steps');
       let lastDay = '';
       for (const s of v.steps) {
+        if (s.kind === 'arrive') continue;
         const dayText = day(s.at);
         const li2 = el('li');
         li2.append(el('time', null, (dayText !== lastDay && lastDay ? dayText + ' ' : '') + clock(s.at)));
@@ -461,7 +470,8 @@
       }
       li.append(head, steps);
       return li;
-    }) : [el('li', 'empty', 'Nobody yet. Visitors appear here as they arrive.')]));
+    }) : [el('li', 'empty', bots ? 'No people yet, only visitors that look automated.' : 'Nobody yet. Visitors appear here as they arrive.')]));
+    if (bots) $('visitors').append(el('li', 'empty', `${n(bots)} more opened a page without running it, so most likely a program, and are left out above.`));
   }
 
   function draw(d) {

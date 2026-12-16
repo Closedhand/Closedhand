@@ -111,6 +111,34 @@ test("a page's clicks and leaving arrive through /api/visit, and anything else s
   } finally { server.close(); }
 });
 
+test("arriving brings the browser's place and screen, Cloudflare's city comes with each step, and only a visitor whose browser ran the page counts as a person", async () => {
+  await db.query('TRUNCATE visits');
+  const v = visits.create({ db, env: { TOKEN_ENCRYPTION_KEY: 'k'.repeat(64) } });
+  const app = express();
+  app.set('trust proxy', true);
+  app.use(express.json());
+  app.use(v.middleware);
+  v.register(app);
+  app.get('/', (req, res) => res.send('home'));
+  const server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const person = { 'User-Agent': SAFARI, 'X-Forwarded-For': '203.0.113.50', 'Content-Type': 'application/json', 'cf-ipcity': 'Leeds', 'cf-region': 'England', 'cf-ipcountry': 'GB' };
+  const program = { 'User-Agent': MAC_CHROME, 'X-Forwarded-For': '203.0.113.51' };
+  try {
+    await fetch(base + '/', { headers: person });
+    await fetch(base + '/api/visit', { method: 'POST', headers: person, body: JSON.stringify({ path: '/', kind: 'arrive', zone: 'Europe/London', lang: 'en-GB', screen: '390x844' }) });
+    await fetch(base + '/api/visit', { method: 'POST', headers: person, body: JSON.stringify({ path: '/', kind: 'arrive', zone: 'x', lang: 'y', screen: '<b>' }) });
+    await fetch(base + '/', { headers: program });
+    await new Promise(r => setTimeout(r, 200));
+    const list = await v.recent(14);
+    const them = list.find(x => x.ran), it = list.find(x => !x.ran);
+    assert.equal(them.area, 'Leeds, England');
+    assert.deepEqual(them.steps.filter(s => s.kind === 'arrive').map(s => s.detail).sort(), ['Europe/London, en-GB, 390x844 screen', 'x, y'], 'a screen that is not one is left out');
+    assert.ok(it, 'a visitor that only fetched the page is kept, marked as not having run it');
+    assert.equal(it.area, null);
+  } finally { server.close(); }
+});
+
 test('steps older than a year are swept', async () => {
   await db.query('TRUNCATE visits');
   await db.query(`INSERT INTO visits (visitor, kind, at) VALUES ('old', 'page', now() - interval '366 days'), ('new', 'page', now())`);
