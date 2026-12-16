@@ -2,7 +2,8 @@
 // you first (lib/needs.js), then money, the uncensored LLM, people, what
 // Closedhand runs on and growth as tiles, the steps from download to daily
 // use, a weekly chart, and a square for each personal URL closedhand.com can
-// give out. Then everyone, the bug reports, messages and notices lately.
+// give out, each visitor's steps on the site. Then everyone, the bug reports,
+// messages and notices lately.
 (() => {
   const $ = id => document.getElementById(id);
   const n = v => (v == null || Number.isNaN(Number(v)) ? 'n/a' : Number(v).toLocaleString('en-GB'));
@@ -112,7 +113,7 @@
     const how = y.maintainer ? "as Closedhand's creator" : y.running ? 'free days' : (y.plus && y.plus.active) ? 'subscribed' : '';
     const tiles = [
       tile({ label: `${provider} credit left`, value: c ? usd(Math.max(0, c.left)) : 'n/a', tone: low ? 'warn' : '', sub: lasts }),
-      tile({ label: 'On it now', value: n(on), you: how ? 'too, ' + how : '',
+      tile({ label: 'With access now', value: n(on), you: how ? 'too, ' + how : '',
         sub: `${n(m.running)} free ${m.running === 1 ? 'period' : 'periods'} (${usd(m.allowance)} allowed), ${n((m.plus && m.plus.active) || 0)} ${((m.plus && m.plus.active) || 0) === 1 ? 'subscription' : 'subscriptions'}, ${n(m.ahead || 0)} paid ahead in crypto.` }),
       tile({ label: 'Used this month', value: usd(m.spentThisMonth), you: m.spentYou ? usd(m.spentYou) : '',
         sub: m.ownUse ? `Your own ${provider} use, not the uncensored LLM: ${usd(m.ownUse)}.` : 'Everyone else, at the provider\'s prices.' }),
@@ -422,6 +423,47 @@
     }) : [el('li', 'empty', 'None in the last 14 days.')]));
   }
 
+  // Each visitor lately: where they are, their device and where they came
+  // from, what they reached (download, sign-up), then every step in order.
+  const STEP = { page: 'Opened', click: 'Pressed', leave: 'Left', download: 'Downloaded the Mac app', install: 'Fetched the install command',
+    ask: 'Asked the question box', message: 'Sent a message', 'signin-start': 'Started signing in', signin: 'Signed in', signup: 'Signed up' };
+  const clock = v => new Date(v).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  function drawVisitors(d) {
+    const list = d.visitors || [];
+    const did = k => list.filter(v => v.steps.some(s => s.kind === k)).length;
+    $('visitors-title').textContent = list.length ? `Visitors (${n(list.length)})` : 'Visitors';
+    $('visit-tiles').replaceChildren(
+      tile({ label: 'Visitors', value: n(list.length), sub: 'In the last 14 days.' }),
+      tile({ label: 'Downloaded', value: n(did('download')), sub: `${pct(did('download'), list.length)}% of visitors.` }),
+      tile({ label: 'Signed up', value: n(did('signup')), sub: `${pct(did('signup'), did('download'))}% of those who downloaded.` }));
+    $('visitors').replaceChildren(...(list.length ? list.map(v => {
+      const li = el('li', 'report');
+      const head = el('p', 'chips');
+      head.append(el('span', 'report-day', when(v.first)));
+      const kinds = new Set(v.steps.map(s => s.kind));
+      if (kinds.has('signup')) head.append(el('span', 'pill good', 'Signed up'));
+      else if (kinds.has('download')) head.append(el('span', 'pill', 'Downloaded, no sign-up'));
+      if (v.email) head.append(el('span', 'chip', v.email));
+      if (v.hostname) head.append(el('span', 'chip', v.hostname));
+      if (v.country) head.append(el('span', 'chip', v.country));
+      if (v.device) head.append(el('span', 'chip', v.device));
+      head.append(el('span', 'chip', v.source || 'Direct'));
+      const steps = el('ol', 'visit-steps');
+      let lastDay = '';
+      for (const s of v.steps) {
+        const dayText = day(s.at);
+        const li2 = el('li');
+        li2.append(el('time', null, (dayText !== lastDay && lastDay ? dayText + ' ' : '') + clock(s.at)));
+        lastDay = dayText;
+        const joint = s.kind === 'leave' ? ' after ' : s.kind === 'click' ? ' ' : ' - ';
+        li2.append([STEP[s.kind] || s.kind, s.kind === 'page' || s.kind === 'leave' ? s.path : null].filter(Boolean).join(' ') + (s.detail ? joint + s.detail : ''));
+        steps.append(li2);
+      }
+      li.append(head, steps);
+      return li;
+    }) : [el('li', 'empty', 'Nobody yet. Visitors appear here as they arrive.')]));
+  }
+
   function draw(d) {
     drawNeeds(d.needs || []);
     drawMoney(d);
@@ -429,6 +471,7 @@
     drawRunning(d);
     drawTiles(d);
     drawFunnel(d);
+    drawVisitors(d);
     drawWeeks(d.weeks || []);
     drawGrid(d.urls);
     everyone = d.people || [];

@@ -101,6 +101,9 @@
 .report-day { font-size: .8125rem; color: var(--fg); }
 .card .people .report-text { margin-top: .5rem; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .card .people .report .chips { margin-top: 0; }
+.card .people .visit-steps { margin: .5rem 0 0; padding: 0; list-style: none; display: grid; gap: .125rem; color: var(--muted); font-size: .8125rem; }
+.people .visit-steps li { padding: 0; border-top: 0; }
+.visit-steps time { color: var(--fg); margin-right: .5rem; font-variant-numeric: tabular-nums; }
 .people .empty { color: var(--dim); font-size: .875rem; }
 
 @media (max-width: 560px) {

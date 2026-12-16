@@ -1,0 +1,127 @@
+// Each visitor's steps on the site (lib/visits.js), against a real Postgres,
+// in a database of its own. Invented people and addresses only.
+// Run: DATABASE_URL=postgres://... node --test closedhand-com/test/visits.js
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const express = require('express');
+const { Pool } = require('pg');
+const { migrate } = require('../lib/db');
+const visits = require('../lib/visits');
+
+const NAME = 'closedhand_visits_test';
+let admin, db;
+before(async () => {
+  admin = new Pool({ connectionString: process.env.DATABASE_URL });
+  await admin.query(`DROP DATABASE IF EXISTS ${NAME}`);
+  await admin.query(`CREATE DATABASE ${NAME}`);
+  const url = new URL(process.env.DATABASE_URL);
+  url.pathname = '/' + NAME;
+  db = new Pool({ connectionString: url.toString() });
+  await migrate(db);
+});
+after(async () => {
+  await db?.end();
+  await admin?.query(`DROP DATABASE IF EXISTS ${NAME}`);
+  await admin?.end();
+});
+
+const SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+const MAC_CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const request = (ip, ua, extra = {}) => {
+  const headers = { 'user-agent': ua, 'cf-ipcountry': 'NZ', ...extra.headers };
+  return { ip, method: 'GET', path: '/', query: extra.query || {}, get: h => headers[h.toLowerCase()] };
+};
+const owner = async email => (await db.query(`INSERT INTO owners (provider, subject, email, email_verified) VALUES ('google', $1, $1, true) RETURNING id`, [email])).rows[0].id;
+
+test('pages, the download and a sign-up from the Mac app make one visitor, tied to the account, with nothing of the address kept', async () => {
+  await db.query('TRUNCATE visits');
+  const v = visits.create({ db, env: { TOKEN_ENCRYPTION_KEY: 'k'.repeat(64) } });
+  const browser = request('198.51.100.7', MAC_CHROME, { headers: { referer: 'https://news.example.org/item?id=4' } });
+  await v.record(browser, 'page', { path: '/', source: true });
+  await v.record(browser, 'download', { path: '/download/mac' });
+  const id = await owner('ana.lindqvist@example.com');
+  await db.query(`INSERT INTO addresses (id, owner_id, secret_hash, hostname) VALUES (gen_random_uuid(), $1, $2, 'ana.closedhand.example')`, [id, 'a'.repeat(64)]);
+  // The Mac app asks from the same internet address with no browser of its own.
+  await v.record(request('198.51.100.7', 'node'), 'signup', { detail: 'ana.closedhand.example', owner: id, app: true });
+  const [one, ...rest] = await v.recent(14);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(one.steps.map(s => s.kind), ['page', 'download', 'signup']);
+  assert.equal(one.email, 'ana.lindqvist@example.com');
+  assert.equal(one.hostname, 'ana.closedhand.example');
+  assert.equal(one.source, 'news.example.org/item');
+  assert.equal(one.device, 'Mac, Chrome');
+  assert.equal(one.country, 'NZ');
+  const kept = JSON.stringify((await db.query('SELECT * FROM visits')).rows);
+  assert.ok(!kept.includes('198.51.100.7') && !kept.includes('Chrome/131'), 'neither the address nor the full browser string is kept');
+});
+
+test('a downloader who never signs up stays one visitor with the download as their last step', async () => {
+  await db.query('TRUNCATE visits');
+  const v = visits.create({ db, env: { TOKEN_ENCRYPTION_KEY: 'k'.repeat(64) } });
+  const phone = request('203.0.113.20', SAFARI, { query: { ref: 'reddit' } });
+  await v.record(phone, 'page', { path: '/pricing', source: true });
+  await v.record(phone, 'download', { path: '/download/mac' });
+  const other = request('203.0.113.21', SAFARI);
+  await v.record(other, 'page', { path: '/', source: true });
+  const list = await v.recent(14);
+  assert.equal(list.length, 2);
+  const them = list.find(x => x.steps.length === 2);
+  assert.equal(them.source, 'ref: reddit');
+  assert.equal(them.device, 'iPhone, Safari');
+  assert.equal(them.steps.at(-1).kind, 'download');
+  assert.equal(them.email, null);
+});
+
+test('bots and the maintainer leave no steps', async () => {
+  await db.query('TRUNCATE visits');
+  const me = await owner('maintainer.visits@example.com');
+  const v = visits.create({ db, env: { TOKEN_ENCRYPTION_KEY: 'k'.repeat(64), OPERATOR_EMAILS: 'maintainer.visits@example.com' }, sessions: { owner: req => req.owner || null } });
+  await v.record(request('192.0.2.1', 'Googlebot/2.1 (+http://www.google.com/bot.html)'), 'page', { path: '/' });
+  await v.record(request('192.0.2.2', ''), 'page', { path: '/' });
+  await v.record({ ...request('192.0.2.3', MAC_CHROME), owner: me }, 'page', { path: '/' });
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM visits')).rows[0].n, 0);
+});
+
+test("a page's clicks and leaving arrive through /api/visit, and anything else sent there is ignored", async () => {
+  await db.query('TRUNCATE visits');
+  const v = visits.create({ db, env: { TOKEN_ENCRYPTION_KEY: 'k'.repeat(64) } });
+  const app = express();
+  app.set('trust proxy', true);
+  app.use(express.json());
+  app.use(v.middleware);
+  v.register(app);
+  app.get('/', (req, res) => res.send('home'));
+  const server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { 'User-Agent': SAFARI, 'X-Forwarded-For': '203.0.113.40', 'Content-Type': 'application/json' };
+  try {
+    await fetch(base + '/', { headers });
+    const post = body => fetch(base + '/api/visit', { method: 'POST', headers, body: JSON.stringify(body) });
+    assert.equal((await post({ path: '/', kind: 'click', text: '  Download free\n for Mac ', href: '/download/mac' })).status, 204);
+    await post({ path: '/', kind: 'leave', secs: 42.4, scroll: 61.2 });
+    await post({ path: '/', kind: 'delete', text: 'x' });
+    await post({ path: '/not-a-page', kind: 'click', text: 'x' });
+    await new Promise(r => setTimeout(r, 200));
+    const [them] = await v.recent(14);
+    assert.deepEqual(them.steps.map(s => [s.kind, s.path, s.detail]), [
+      ['page', '/', null],
+      ['click', '/', 'Download free for Mac → /download/mac'],
+      ['leave', '/', '42 s, read 61%'],
+    ]);
+  } finally { server.close(); }
+});
+
+test('steps older than a year are swept', async () => {
+  await db.query('TRUNCATE visits');
+  await db.query(`INSERT INTO visits (visitor, kind, at) VALUES ('old', 'page', now() - interval '366 days'), ('new', 'page', now())`);
+  await visits.create({ db, env: {} }).sweep();
+  assert.deepEqual((await db.query('SELECT visitor FROM visits')).rows.map(r => r.visitor), ['new']);
+});
+
+test('device and source are read plainly', () => {
+  assert.equal(visits.deviceOf(SAFARI), 'iPhone, Safari');
+  assert.equal(visits.deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0'), 'Windows, Edge');
+  const own = new Set(['closedhand.com']);
+  assert.equal(visits.sourceOf({ query: {}, get: () => 'https://closedhand.com/pricing' }, own), null);
+  assert.equal(visits.sourceOf({ query: { utm_source: 'hn' }, get: () => '' }, own), 'ref: hn');
+});

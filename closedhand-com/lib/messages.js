@@ -76,11 +76,12 @@ function create({ db, notices }) {
     return { ok: true };
   }
 
-  function register(app) {
+  function register(app, { visits = null } = {}) {
     app.post('/api/message', async (req, res) => {
       res.set('Cache-Control', 'no-store');
       try {
         const out = await receive(req.body, req.ip);
+        if (out.ok) visits?.record(req, 'message', { path: typeof req.body?.page === 'string' ? req.body.page : null });
         return out.ok ? res.json({ ok: true }) : res.status(out.status).json({ error: out.error });
       } catch (e) {
         console.error('[messages] not saved:', e.message);

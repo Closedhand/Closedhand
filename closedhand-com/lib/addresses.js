@@ -303,7 +303,7 @@ async function agreed(db, ownerId, body) {
   if (body?.acceptedTerms === true) await db.query('UPDATE owners SET terms_version = $2, terms_accepted_at = now() WHERE id = $1', [ownerId, TERMS_VERSION]);
 }
 
-function register(app, { db, sessions, secret, baseUrl, env = process.env, request = fetch, includedAi = require('./included-ai').create({ db, env, request }), plus = null, ahead = null, notices = null }) {
+function register(app, { db, sessions, secret, baseUrl, env = process.env, request = fetch, includedAi = require('./included-ai').create({ db, env, request }), plus = null, ahead = null, notices = null, visits = null }) {
   const { planFor } = require('./plan');
   const enabled = () => env.PHONE_ENROLLMENT_ENABLED === '1';
   // A claim's answer, with the included AI's key when one is given, and
@@ -319,8 +319,12 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
   // own Closedhand (lib/operator-notices.js), which no other account can
   // collect: who signed up (the sign-in's email and provider, all that is
   // kept) and the URL they took.
-  const announce = async (first, ownerId, row) => {
-    if (!first || !notices) return;
+  const announce = async (first, ownerId, row, req) => {
+    if (!first) return;
+    // The visitor's steps on the site end with the sign-up (lib/visits.js).
+    // One paid for in crypto is made from the payment, with no visitor to tie.
+    if (req) await visits?.record(req, 'signup', { detail: row.hostname, owner: ownerId, app: true });
+    if (!notices) return;
     const who = (await db.query('SELECT email, provider FROM owners WHERE id = $1', [ownerId])).rows[0] || {};
     const n = (await db.query('SELECT count(*)::int AS n FROM addresses')).rows[0].n;
     const by = { google: 'Google', microsoft: 'Microsoft' }[who.provider] || who.provider || 'a sign-in';
@@ -481,7 +485,7 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
     const first = !(await db.query('SELECT 1 FROM addresses WHERE owner_id = $1', [a.owner_id])).rowCount;
     const row = await reserve(db, { ownerId: a.owner_id, secretHash: copy.secret_hash, hostname: a.hostname, limit, network: networkOf(req.ip), waitingPerNetwork });
     await agreed(db, a.owner_id, req.body);
-    await announce(first, a.owner_id, row);
+    await announce(first, a.owner_id, row, req);
     res.json(await claimed(row, a.owner_id, req));
   }));
 
@@ -525,7 +529,7 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
       if (mine || theirs) return res.json({ state: 'unconfirmed', claimHere: true });
       const row = await reserve(db, { ownerId: owner, secretHash: copy.secret_hash, hostname: await heldName(db, owner) || await freeName(db), limit, network: networkOf(req.ip), waitingPerNetwork });
       await agreed(db, owner, req.body);
-      await announce(true, owner, row);
+      await announce(true, owner, row, req);
       res.json(await claimed(row, owner, req));
     }));
 

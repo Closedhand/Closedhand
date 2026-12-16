@@ -221,7 +221,7 @@ function create({ db, env = process.env, includedAi, near = defaultNear, now = (
     }
   }
 
-  function register(app) {
+  function register(app, { visits = null } = {}) {
     app.get('/api/ask', async (req, res) => {
       res.set('Cache-Control', 'no-store');
       if (!on()) return res.status(503).json({ error: 'off' });
@@ -247,6 +247,7 @@ function create({ db, env = process.env, includedAi, near = defaultNear, now = (
         }
         event({ c: piece });
       }, gone.signal).catch(e => { console.error('[ask]', e.message); return { status: 503, body: { error: 'busy' } }; });
+      visits?.record(req, 'ask', { path: '/', detail: out.status === 200 ? 'answered' : 'not answered (' + (out.body?.error || out.status) + ')' });
       if (!started) return res.status(out.status).json(out.body);
       event(out.status === 200 ? { done: true, left: out.body.left } : { error: out.body.error || 'busy' });
       res.end();

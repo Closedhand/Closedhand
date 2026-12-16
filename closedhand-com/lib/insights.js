@@ -2,8 +2,8 @@
 // Closedhand in one place: what needs them now (lib/needs.js), money in and
 // out, the uncensored LLM, people, growth, and everything closedhand.com
 // already holds for its own work, totals and each person's row, plus GitHub's
-// public counts. closedhand.com collects little (see the privacy page), so all
-// of it is shown. Anyone not signed in with an email in OPERATOR_EMAILS that
+// public counts, and each visitor's steps on the site (lib/visits.js). All of
+// it is shown. Anyone not signed in with an email in OPERATOR_EMAILS that
 // Google has verified gets the ordinary not-found page, so the page doesn't
 // show that it exists.
 const { fairUseMonth } = require('./months');
@@ -15,7 +15,7 @@ const GITHUB_TTL = 15 * 60000;
 // The workflows on main whose last run the page shows.
 const WORKFLOWS = { checks: 'Checks', mac: 'Build desktop app', images: 'Build self-host images' };
 
-function register(app, { db, sessions, render, env = process.env, request = fetch, includedAi = null, backup = null, ask = null }) {
+function register(app, { db, sessions, render, env = process.env, request = fetch, includedAi = null, backup = null, ask = null, visits = null }) {
   const operators = new Set(String(env.OPERATOR_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
   const limit = Number.parseInt(env.ADDRESS_LIMIT || '100', 10);
   const misuse = require('./misuse').create({ db, env, includedAi, request });
@@ -41,6 +41,7 @@ function register(app, { db, sessions, render, env = process.env, request = fetc
   // Adds one to today's count (nothing about who asked) and sends curl on to
   // the script in the repository. A count that fails never stops an install.
   app.get('/install', async (req, res) => {
+    visits?.record(req, 'install', { always: true });
     try {
       await db.query(`INSERT INTO install_fetches (day, fetches) VALUES (current_date, 1)
         ON CONFLICT (day) DO UPDATE SET fetches = install_fetches.fetches + 1`);
@@ -52,7 +53,8 @@ function register(app, { db, sessions, render, env = process.env, request = fetc
   // GitHub's file storage. Linked to github.com, someone signed in to GitHub
   // could meet one of its own pages before the file (a two-factor check stood
   // in front of it once). The release's own address is still asked here, so
-  // GitHub counts the download as before. Nothing about who asked is kept.
+  // GitHub counts the download as before, and the visitor's steps note it
+  // (lib/visits.js).
   // The newest file is named in the newest release's update feed, the one the
   // app itself checks. GitHub's API refused this server for an hour at a time
   // (2026-12-06: 403, its limit for requests without a sign-in, shared with
@@ -72,6 +74,7 @@ function register(app, { db, sessions, render, env = process.env, request = fetc
   }
   app.get('/download/mac', async (req, res) => {
     res.set('Cache-Control', 'no-store');
+    visits?.record(req, 'download', { path: '/download/mac', source: true });
     let url = null;
     try {
       url = await latestDmg();
@@ -286,6 +289,8 @@ function register(app, { db, sessions, render, env = process.env, request = fetc
       WHERE paid_at >= date_trunc('month', now() at time zone 'UTC') AND NOT (owner_id = ANY($1::uuid[]))`, [mine]);
     // Questions asked from the home page's box, by day (lib/ask.js).
     const asks = ask ? await ask.days(7).catch(() => []) : [];
+    // Each visitor's steps on the site lately (lib/visits.js).
+    const visitors = visits ? await visits.recent(14).catch(e => { console.error('[insights] visitors:', e.message); return []; }) : [];
     const [near, h, github] = await Promise.all([fromNear(mine), healthOf(mine), githubCounts()]);
     const managed = { ...firstMonths, plus, ahead, you: { ...firstMonths.you, plus: plusYou }, ...near };
     const urlsOut = { ...urls, limit };
@@ -305,6 +310,7 @@ function register(app, { db, sessions, render, env = process.env, request = fetc
       messages,
       notices,
       asks,
+      visitors,
       health: h,
       money: { cards: h.cards, crypto: { payments: crypto.payments, usd: crypto.cents / 100 } },
       needs: needsOf({ managed, near: h.near, bugs, messages: messages.length, backup: h.backup, crypto: h.crypto, cards: h.cards, github, urls: urlsOut }),

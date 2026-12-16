@@ -50,7 +50,9 @@ function fingerprint(rel) {
 const pages = new Map();
 function render(name) {
   if (!pages.has(name)) {
-    const html = fs.readFileSync(path.join(__dirname, 'views', name), 'utf8').replace(
+    // Every page people browse reports their steps (public/visit.js, lib/visits.js).
+    const source = fs.readFileSync(path.join(__dirname, 'views', name), 'utf8');
+    const html = (name === 'insights.html' ? source : source.replace('</body>', '  <script src="/visit.js" defer></script>\n</body>')).replace(
       /((?:href|src|data-[a-z-]+)=")(\/[^"#?]+\.(?:css|js|png|svg|jpg|webp|ico|mov|webm))"/g,
       (whole, attr, url) => { const v = fingerprint(url.slice(1)); return v ? attr + url + '?v=' + v + '"' : whole; })
       // A link preview's image, by its full address, versioned the same way:
@@ -140,6 +142,10 @@ function createApp({ db, env = process.env, request = fetch, startMailWorker = r
       .filter(id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id));
     res.json({ associatedApplications: ids.map(applicationId => ({ applicationId })) });
   });
+  // Each visitor's steps, for the insights page (lib/visits.js).
+  const visits = require('./lib/visits').create({ db, env, sessions, baseUrl });
+  app.use(visits.middleware);
+  visits.register(app);
   app.get('/', page('home.html'));
   app.get('/ethos', page('ethos.html'));
   app.get('/architecture', page('architecture.html'));
@@ -159,7 +165,7 @@ function createApp({ db, env = process.env, request = fetch, startMailWorker = r
   });
 
   require('./lib/signin').register(app, {
-    db, sessions, baseUrl, request, pepper: String(env.TOKEN_ENCRYPTION_KEY || ''),
+    db, sessions, baseUrl, request, visits, pepper: String(env.TOKEN_ENCRYPTION_KEY || ''),
     clients: {
       google: { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET },
       microsoft: { id: env.MICROSOFT_CLIENT_ID, secret: env.MICROSOFT_CLIENT_SECRET },
@@ -176,15 +182,15 @@ function createApp({ db, env = process.env, request = fetch, startMailWorker = r
   const capacity = require('./lib/capacity').create({ db, env, notices, includedAi, baseUrl });
   const privateLlm = require('./lib/private-llm-check').create({ db, notices, includedAi });
   const backup = require('./lib/backup').create({ db, env, notices });
-  const addresses = require('./lib/addresses').register(app, { db, sessions, secret, baseUrl, env, request, includedAi, plus, ahead, notices });
+  const addresses = require('./lib/addresses').register(app, { db, sessions, secret, baseUrl, env, request, includedAi, plus, ahead, notices, visits });
   plus.register(app, { sessions });
   ahead.register(app, { sessions });
   const bugs = require('./lib/bugs').register(app, { db, secret: env.BUG_RECEIPT_SECRET || secret, notices, env });
   const messages = require('./lib/messages').create({ db, notices });
-  messages.register(app);
+  messages.register(app, { visits });
   const ask = require('./lib/ask').create({ db, env, includedAi });
-  ask.register(app);
-  require('./lib/insights').register(app, { db, sessions, render, env, request, includedAi, backup, ask });
+  ask.register(app, { visits });
+  require('./lib/insights').register(app, { db, sessions, render, env, request, includedAi, backup, ask, visits });
 
   // The assistant email relay and the worker that moves its mail through
   // Amazon SES (lib/assistant-mail-*.js). A worker that cannot start leaves
@@ -279,6 +285,7 @@ function createApp({ db, env = process.env, request = fetch, startMailWorker = r
     await bugs.sweep().catch(e => console.error('[bugs] sweep:', e.message));
     await addresses.sweep().catch(e => console.error('[addresses] sweep:', e.message));
     await backup.daily().catch(e => console.error('[backup] daily:', e.message));
+    await visits.sweep().catch(e => console.error('[visits] sweep:', e.message));
   }
   return { app, sessions, plus, messages, addresses, bugs, hourly, privateLlm, settle: () => includedAi.settle(), stopMail: () => typeof mailWorker === 'function' && mailWorker() };
 }

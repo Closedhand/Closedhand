@@ -55,7 +55,7 @@ function claimsOf(idToken) {
   catch (_) { return null; }
 }
 
-function register(app, { db, sessions, baseUrl, clients, request = fetch, pepper = '' }) {
+function register(app, { db, sessions, baseUrl, clients, request = fetch, pepper = '', visits = null }) {
   const available = key => !!(clients[key]?.id && clients[key]?.secret);
 
   app.get('/auth/:provider', (req, res) => {
@@ -65,6 +65,7 @@ function register(app, { db, sessions, baseUrl, clients, request = fetch, pepper
     const verifier = crypto.randomBytes(32).toString('base64url');
     const pending = { provider: key, state: crypto.randomBytes(24).toString('base64url'), nonce: crypto.randomBytes(24).toString('base64url'), verifier, back };
     sessions.startSignIn(res, pending);
+    visits?.record(req, 'signin-start', { path: back.split(/[?#]/)[0], detail: key });
     const params = new URLSearchParams({
       client_id: clients[key].id,
       redirect_uri: `${baseUrl}/auth/${key}/callback`,
@@ -127,6 +128,7 @@ function register(app, { db, sessions, baseUrl, clients, request = fetch, pepper
       // Said on the pages that can say it; from any other, on My Account.
       const says = /^\/(open|account|carry-on|subscribe|assistant-email\/confirm)(?=[?#]|$)/.test(back);
       if (!owner) return res.redirect(navigation.noAccount(says ? back : '/account', key));
+      visits?.record(req, 'signin', { path: back.split(/[?#]/)[0], detail: claiming ? key + ', to claim a personal URL' : key, owner });
       sessions.signIn(res, owner);
       res.redirect(back);
     } catch (e) {
@@ -165,6 +167,7 @@ function register(app, { db, sessions, baseUrl, clients, request = fetch, pepper
         return res.status(400).json({ error: "That account number didn't work. Check the number and try again." });
       }
       tries.delete(place); tries.delete('number:' + which);
+      visits?.record(req, 'signin', { detail: 'account number', owner });
       sessions.signIn(res, owner);
       res.json({ signedIn: true });
     } catch (e) {
