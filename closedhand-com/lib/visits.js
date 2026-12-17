@@ -14,7 +14,11 @@ const crypto = require('node:crypto');
 
 const KEEP_DAYS = 365;
 // Steps only a browser running the page, or a person, makes.
-const RAN = new Set(['arrive', 'click', 'leave', 'ask', 'message', 'signin-start', 'signin', 'signup']);
+// Starting a sign-in is not one: it is a link any program can follow.
+const RAN = new Set(['arrive', 'click', 'leave', 'ask', 'message', 'signin', 'signup']);
+// A browser with no screen of its own reports headless Chrome's 800x600 and
+// UTC: a program driving a real browser, which runs the page all the same.
+const HEADLESS = /^UTC, .*\b800x600 screen$/;
 const BOT = /bot|crawl|spider|slurp|preview|fetch|scan|monitor|curl|wget|python|httpx|axios|node|go-http|java\/|headless|lighthouse|facebookexternalhit|embedly|whatsapp|telegram|discord|slack/i;
 // Clicks and page leaves a visitor's browser may send, per visitor per hour.
 const PER_HOUR = 300;
@@ -42,10 +46,18 @@ function sourceOf(req, own) {
   } catch (_) { return null; }
 }
 
+// A header's UTF-8 bytes, which Node reads one byte per character
+// ("YÃ¨bles"), put back as the words they are ("Yèbles").
+function utf8Of(v) {
+  if (!/[\x80-\xff]/.test(v) || /[^\x00-\xff]/.test(v)) return v;
+  const back = Buffer.from(v, 'latin1').toString('utf8');
+  return back.includes('\ufffd') ? v : back;
+}
+
 // "Leeds, England": the city and region Cloudflare's visitor location
 // headers give, when they are turned on for the site.
 function areaOf(req) {
-  const h = k => { const v = String(req.get?.(k) || '').trim(); try { return decodeURIComponent(v); } catch (_) { return v; } };
+  const h = k => { const v = utf8Of(String(req.get?.(k) || '').trim()); try { return decodeURIComponent(v); } catch (_) { return v; } };
   return [h('cf-ipcity'), h('cf-region')].filter(Boolean).join(', ').slice(0, 120) || null;
 }
 
@@ -143,8 +155,16 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
       v.steps.push({ at: r.at, kind: r.kind, path: r.path, detail: r.detail });
       // A person's browser runs the page; a program that only fetches it does not.
       if (RAN.has(r.kind)) v.ran = true;
+      if (r.kind === 'arrive') {
+        if (HEADLESS.test(r.detail || '')) v.headless = true;
+        // Safari on an iPhone or iPad asking for the desktop site says Mac;
+        // its screen, upright, says otherwise.
+        const [w, h] = (/(\d+)x(\d+) screen/.exec(r.detail || '') || []).slice(1).map(Number);
+        if (/^Mac,/.test(v.device || '') && w < h) v.device = v.device.replace(/^Mac/, w < 600 ? 'iPhone' : 'iPad');
+      }
       out.set(r.visitor, v);
     }
+    for (const v of out.values()) { if (v.headless) v.ran = false; delete v.headless; }
     return [...out.values()];
   }
 
@@ -155,4 +175,4 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
   return { record, middleware, register, recent, sweep, visitorOf, placeOf };
 }
 
-module.exports = { create, deviceOf, sourceOf, areaOf, KEEP_DAYS };
+module.exports = { create, deviceOf, sourceOf, areaOf, utf8Of, KEEP_DAYS };

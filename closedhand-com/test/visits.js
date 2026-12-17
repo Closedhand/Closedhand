@@ -139,6 +139,35 @@ test("arriving brings the browser's place and screen, Cloudflare's city comes wi
   } finally { server.close(); }
 });
 
+test('a program is told apart when it only starts a sign-in or runs the page in a browser with no screen, and Safari asking for the desktop site on an iPhone is shown as one', async () => {
+  await db.query('TRUNCATE visits');
+  const v = visits.create({ db, env: { TOKEN_ENCRYPTION_KEY: 'k'.repeat(64) } });
+  const linkFollower = request('192.0.2.10', MAC_CHROME);
+  await v.record(linkFollower, 'signin-start', { path: '/account', detail: 'google' });
+  const headless = request('192.0.2.11', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+  await v.record(headless, 'page', { path: '/open' });
+  await v.record(headless, 'arrive', { path: '/open', detail: 'UTC, en-US, 800x600 screen' });
+  await v.record(headless, 'leave', { path: '/open', detail: '37 s, read 100%' });
+  const desktopSite = request('192.0.2.12', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15');
+  await v.record(desktopSite, 'page', { path: '/' });
+  await v.record(desktopSite, 'arrive', { path: '/', detail: 'Asia/Kolkata, en-US, 393x852 screen' });
+  const mac = request('192.0.2.13', MAC_CHROME);
+  await v.record(mac, 'arrive', { path: '/', detail: 'Asia/Tokyo, en-US, 2560x1440 screen' });
+  const list = await v.recent(14);
+  const by = ip => list.find(x => x.id === v.visitorOf(request(ip, ip === '192.0.2.11' ? headless.get('user-agent') : ip === '192.0.2.12' ? desktopSite.get('user-agent') : MAC_CHROME)));
+  assert.equal(by('192.0.2.10').ran, false, 'starting a sign-in alone is a link followed');
+  assert.equal(by('192.0.2.11').ran, false, 'headless Chrome ran the page but is still a program');
+  assert.equal(by('192.0.2.12').ran, true);
+  assert.equal(by('192.0.2.12').device, 'iPhone, Safari');
+  assert.equal(by('192.0.2.13').device, 'Mac, Chrome');
+});
+
+test("Cloudflare's place names keep their accents", () => {
+  const req = { get: h => ({ 'cf-ipcity': Buffer.from('Yèbles').toString('latin1'), 'cf-region': Buffer.from('Île-de-France').toString('latin1') })[h] };
+  assert.equal(visits.areaOf(req), 'Yèbles, Île-de-France');
+  assert.equal(visits.utf8Of('Yèbles'), 'Yèbles', 'a name already read right is left as it is');
+});
+
 test('steps older than a year are swept', async () => {
   await db.query('TRUNCATE visits');
   await db.query(`INSERT INTO visits (visitor, kind, at) VALUES ('old', 'page', now() - interval '366 days'), ('new', 'page', now())`);

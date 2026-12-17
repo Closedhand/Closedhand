@@ -471,7 +471,7 @@
       li.append(head, steps);
       return li;
     }) : [el('li', 'empty', bots ? 'No people yet, only visitors that look automated.' : 'Nobody yet. Visitors appear here as they arrive.')]));
-    if (bots) $('visitors').append(el('li', 'empty', `${n(bots)} more opened a page without running it, so most likely a program, and are left out above.`));
+    if (bots) $('visitors').append(el('li', 'empty', `${n(bots)} more opened a page without running it or ran it in a browser with no screen, so most likely a program, and are left out above.`));
   }
 
   function draw(d) {
