@@ -2,8 +2,9 @@
 // connection it travels on is proven to end in NEAR AI's enclave, every
 // field is encrypted to the proven model key, and a reply is used only when
 // its signature checks out. A fake NEAR AI here holds real keys and does the
-// real encryption and signing over real HTTPS; only Intel's and NVIDIA's
-// verdicts are stood in for.
+// real encryption and signing over real HTTPS; only Intel's, AMD's and
+// NVIDIA's verdicts are stood in for (AMD's checks themselves run on NEAR AI's
+// own evidence, scripts/fixtures/near-snp.json).
 const { test, after } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -88,6 +89,20 @@ const fetchPublished = async (url) => {
 };
 const publish = (commits) => commits.forEach((commit, i) => github.files.set(`https://raw.githubusercontent.com/nearai/cvm-compose-files/${commit}/prod/Example-Model.yaml`, FILE(i + 1)));
 
+// dstack's attestation as an AMD SEV-SNP enclave gives it, in its SCALE
+// encoding (version 0), or a TDX one carrying its quote. The SEV-SNP report
+// inside is a stand-in that verifySnp below reads, as verifyQuote reads quote().
+const compact = (n) => { if (n < 64) return Buffer.from([n << 2]); const b = Buffer.alloc(2); b.writeUInt16LE((n << 2) | 1); return b; };
+const vec = (b) => Buffer.concat([compact(b.length), Buffer.from(b)]);
+const dstackSnp = (fields, reportData, mrConfig = "{}") => Buffer.concat([Buffer.from([0, 3]), vec(Buffer.from(JSON.stringify(fields))), compact(0), vec(Buffer.from(mrConfig)),
+  compact(0), Buffer.from(reportData), vec(Buffer.alloc(0))]).toString("hex");
+const dstackTdx = (q) => Buffer.concat([Buffer.from([0, 0]), vec(q)]).toString("hex");
+const verifySnp = async (ev) => {
+  const f = JSON.parse(ev.report.toString("utf8"));
+  if (f.bad) throw new Error("the SEV-SNP report is not signed by its chip");
+  return { reportData: hex(f.reportData), composeHash: sha("sha256", f.compose), measured: "snp:" + f.compose };
+};
+
 const fake = { mode: {}, reports: 0, posts: [], signatures: {}, sockets: new Set() };
 const server = https.createServer({ key: KEY, cert: CERT, keepAliveTimeout: 30000 }, (req, res) => {
   const chunks = [];
@@ -112,6 +127,12 @@ const server = https.createServer({ key: KEY, cert: CERT, keepAliveTimeout: 3000
         event_log: "[]", info: { tcb_info: { app_compose: m.managed ? MANAGED : COMPOSE } }, nvidia_payload: JSON.stringify({ nonce }),
         ...(m.managed ? { compose_manager_attestation: logFor(deploymentsOf(m.managed), nonce, { rtMr3: m.otherEnclave ? "11".repeat(48) : "00".repeat(48) }) } : {}),
       };
+      // On AMD SEV-SNP: no Intel quote, dstack's attestation instead. "bad" leaves a good Intel quote beside a bad one.
+      if (m.amd) {
+        const bound = Buffer.concat([MODEL.pub, Buffer.from(nonce, "hex")]);
+        Object.assign(model, { ...(m.amd === "bad" ? {} : { intel_quote: "" }), event_log: [],
+          dstack_attestation: dstackSnp({ bad: m.amd === "bad", reportData: bound.toString("hex"), compose: COMPOSE }, bound) });
+      }
       return send(200, { gateway_attestation: gateway, ...(m.noModels ? {} : { model_attestations: m.copies ? [model, { ...model }] : [model] }) });
     }
     if (url.pathname === "/v1/chat/completions") {
@@ -187,11 +208,11 @@ after(() => { for (const s of fake.sockets) s.destroy(); server.close(); fs.rmSy
 
 const verifyQuote = async (q) => { const f = JSON.parse(q.toString("utf8")); return { status: f.status, td: { reportData: hex(f.reportData), mrConfigId: hex(f.mrConfigId), rtMr3: hex(f.rtMr3), tdAttributes: hex(f.tdAttributes) } }; };
 let gpuVerdict = true;
-near.useDeps({ ca: CERT, verifyQuote, attestGpu: async () => gpuVerdict, fetchPublished, signatureWaitMs: 5, disownedForMs: 300 });
+near.useDeps({ ca: CERT, verifyQuote, verifySnp, attestGpu: async () => gpuVerdict, fetchPublished, signatureWaitMs: 5, disownedForMs: 300 });
 let keyN = 0;
 // A fresh connection per test (its own key), so each test proves its own.
 const conn = () => ({ provider: "near", backend: "custom", baseUrl: `https://localhost:${PORT}/v1`, apiKey: "test-key-" + ++keyN });
-const MODEL_ID = "deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated";
+const MODEL_ID = "deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated";
 const reset = (mode = {}) => { fake.mode = mode; fake.reports = 0; fake.posts = []; fake.signatures = {}; gpuVerdict = true; };
 
 test("a request goes only after the proof, fully encrypted, and the reply is decrypted once its signature checks out", async () => {
@@ -366,6 +387,88 @@ test("the proof's own checks: report data, configuration and event log", async (
   assert.deepEqual(near.replayRtmr3(JSON.stringify([ev])), sha("sha384", Buffer.alloc(48), digest));
   await assert.rejects(near.checkReport(report({ request_nonce: "00" }), nonce, td(good)), /echoed nonce/);
   assert.deepEqual(near.ACCEPTED_TCB, ["UpToDate", "SWHardeningNeeded", "ConfigurationNeeded", "ConfigurationAndSWHardeningNeeded"]);
+});
+
+test("a model enclave on AMD SEV-SNP is proven by its dstack attestation and gets the request; a bad one is refused, never passed over for an Intel quote", async () => {
+  await ready;
+  near.useDeps({ ca: CERT, verifyQuote, verifySnp, attestGpu: async () => gpuVerdict, fetchPublished, signatureWaitMs: 5, disownedForMs: 300 });
+  const wire = require("../lib/model-wire");
+  reset({ amd: true });
+  const out = await wire.request(conn(), { model: MODEL_ID, messages: [{ role: "user", content: "hello from an AMD fixture" }], max_tokens: 50 });
+  assert.equal(wire.responseText(out), "Echo: hello from an AMD fixture");
+  assert.doesNotMatch(fake.posts[0].raw.toString(), /hello from an AMD fixture/, "encrypted to the proven model key as on Intel");
+  assert.equal(fake.posts[0].headers["x-model-pub-key"], MODEL.pub.toString("hex"));
+  reset({ amd: "bad" });
+  await assert.rejects(wire.request(conn(), { model: MODEL_ID, messages: [{ role: "user", content: "x" }], max_tokens: 5 }), /couldn't prove its enclave/);
+  assert.equal(fake.posts.length, 0, "nothing sent");
+});
+
+test("the proof's own checks on AMD SEV-SNP: report data, compose hash, and dstack's attestation in either encoding", async () => {
+  const nonce = crypto.randomBytes(32).toString("hex"), id = crypto.randomBytes(32);
+  const good = Buffer.concat([id, hex(nonce)]);
+  const noQuote = async () => { throw new Error("the Intel quote was read"); };
+  const report = (fields, reportData = good, over = {}) => ({ signing_algo: "ed25519", signing_address: id.toString("hex"), request_nonce: nonce, intel_quote: "", event_log: [],
+    info: { tcb_info: { app_compose: COMPOSE } }, dstack_attestation: dstackSnp({ reportData: reportData.toString("hex"), compose: COMPOSE, ...fields }, reportData), ...over });
+  const signer = await near.checkReport(report({}), nonce, noQuote, undefined, verifySnp);
+  assert.deepEqual(signer, { address: id.toString("hex"), algo: "ed25519", measured: "snp:" + COMPOSE });
+  const other = Buffer.concat([id, crypto.randomBytes(32)]);
+  await assert.rejects(near.checkReport(report({}, other), nonce, noQuote, undefined, verifySnp), /bind the signer and nonce/);
+  await assert.rejects(near.checkReport(report({ compose: COMPOSE + " " }), nonce, noQuote, undefined, verifySnp), /compose hash does not match/);
+  await assert.rejects(near.checkReport(report({}, good, { request_nonce: "00" }), nonce, noQuote, undefined, verifySnp), /echoed nonce/);
+  await assert.rejects(near.checkReport(report({ bad: true }, good, { intel_quote: "00" }), nonce, verifyQuote, undefined, verifySnp), /not signed by its chip/);
+  await assert.rejects(near.checkReport(report({}, good, { dstack_attestation: "zz" }), nonce, noQuote, undefined, verifySnp), /not readable/);
+  // A TDX enclave's dstack attestation carries its quote, checked as Intel's.
+  const tdx = quote({ status: "UpToDate", reportData: good.toString("hex"), mrConfigId: MR_CONFIG, rtMr3: "00".repeat(48), tdAttributes: "0000000000000000" });
+  assert.equal((await near.checkReport(report({}, good, { dstack_attestation: dstackTdx(hex(tdx)) }), nonce, verifyQuote, undefined, verifySnp)).address, id.toString("hex"));
+  // dstack's MessagePack encoding (version 1) reads the same as its SCALE one.
+  const mp = (v) => {
+    if (Buffer.isBuffer(v)) return Buffer.concat([Buffer.from(v.length < 256 ? [0xc4, v.length] : [0xc5, v.length >> 8, v.length & 255]), v]);
+    if (typeof v === "number") return Buffer.from([v]);
+    if (typeof v === "string") { const b = Buffer.from(v); return Buffer.concat([Buffer.from(b.length < 32 ? [0xa0 | b.length] : [0xd9, b.length]), b]); }
+    if (Array.isArray(v)) return Buffer.concat([Buffer.from([0x90 | v.length]), ...v.map(mp)]);
+    const keys = Object.keys(v);
+    return Buffer.concat([Buffer.from([0x80 | keys.length]), ...keys.flatMap((k) => [mp(k), mp(v[k])])]);
+  };
+  const snpReport = Buffer.from("a stand-in SEV-SNP report"), mrConfig = '{"version":3}';
+  const v1 = mp({ version: 1, stack: { kind: "dstack", data: { report_data: good } }, platform: { kind: "sev-snp", data: { report: snpReport, mr_config: mrConfig, cert_chain: [] } } });
+  assert.deepEqual(near.decodeDstack(v1.toString("hex")), { platform: "sev-snp", report: snpReport, certs: [], mrConfig, reportData: good });
+  assert.deepEqual(near.decodeDstack(mp({ version: 1, stack: { kind: "dstack", data: {} }, platform: { kind: "tdx", data: { quote: Buffer.from("q") } } }).toString("hex")), { platform: "tdx", quote: Buffer.from("q") });
+  assert.throws(() => near.decodeDstack(mp({ version: 1, stack: { kind: "dstack", data: {} }, platform: { kind: "nitro", data: {} } }).toString("hex")), /platform not supported/);
+});
+
+test("AMD's checks on NEAR AI's own SEV-SNP evidence: AMD's chain and revocation list, the chip, its firmware and launch configuration", async () => {
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "near-snp.json"), "utf8"));
+  const CRL = "https://kdsintf.amd.com/vcek/v1/Turin/crl";
+  const asked = [];
+  const amd = (down = false) => async (url) => {
+    asked.push(url);
+    if (url === fx.vcek_url) return Buffer.from(fx.vcek, "base64");
+    if (url === CRL && !down) return Buffer.from(fx.crl, "base64");
+    throw new Error("AMD's key server answered HTTP 503");
+  };
+  const evidence = () => near.decodeDstack(fx.dstack_attestation);
+  // AMD's list out of reach is no evidence either way: said once, and the proof goes ahead.
+  const warned = [], warn = console.warn;
+  console.warn = (m) => warned.push(m);
+  try {
+    await near.verifySnpDefault(evidence(), { now: fx.at, fetch: amd(true) });
+    await near.verifySnpDefault(evidence(), { now: fx.at, fetch: amd(true) });
+  } finally { console.warn = warn; }
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /revocation list couldn't be checked/);
+  const out = await near.verifySnpDefault(evidence(), { now: fx.at, fetch: amd() });
+  assert.equal(out.composeHash.toString("hex"), fx.compose_hash);
+  assert.deepEqual(out.reportData, Buffer.concat([hex(fx.signing_address), hex(fx.nonce)]), "the chip signed the signer and nonce");
+  assert.equal(asked.filter((u) => u === fx.vcek_url).length, 1, "a VCEK is fetched once and kept");
+  const changed = (change, now = fx.at) => { const ev = evidence(); change(ev); return near.verifySnpDefault(ev, { now, fetch: amd() }); };
+  await assert.rejects(changed((ev) => { ev.report[0x50] ^= 1; }), /not signed by its chip/);
+  await assert.rejects(changed((ev) => { ev.report[0x08] |= 0x08; }), /not signed by its chip/, "the policy is signed too");
+  await assert.rejects(changed((ev) => { ev.mrConfig = ev.mrConfig.replace(fx.compose_hash, "0".repeat(64)); }), /HOST_DATA/);
+  await assert.rejects(changed((ev) => { ev.reportData = Buffer.alloc(64); }), /differs from the chip's/);
+  await assert.rejects(changed((ev) => { ev.report[0x188] = 0x19; }), /no known firmware floor/);
+  await assert.rejects(changed((ev) => { ev.report.writeUInt32LE(4, 0); }), /version 4 is not supported/);
+  await assert.rejects(changed((ev) => { ev.certs = [Buffer.from(fx.vcek, "base64"), Buffer.from(fx.vcek, "base64")]; }), /not issued by AMD's ARK/, "a VCEK given as the ASK");
+  await assert.rejects(changed(() => {}, Date.UTC(2100, 0, 1)), /out of date/);
 });
 
 test("the sealed hardware runs Managed Models and is no provider people pick: found by its address, named in no list", () => {
