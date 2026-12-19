@@ -380,7 +380,7 @@ test("the sandbox computer opens beside the conversation, from a link or Watch",
   assert.match(page, /document\.body\.style\.setProperty\('--beside-w', panelW \+ 'px'\);/);
   assert.match(page, /body\.sandbox-beside \.computers-view \.mon-area \{ display: flex;/, "shown over the rule that hides the sandbox's screen in a conversation");
   // Watch shows while the task works on the sandbox computer, live or after a reload.
-  assert.match(page, /<button type="button" class="deep btn-small agent-live-watch" hidden onclick="watchToggle\(\)" aria-pressed="false"[^>]*>'\n[^\n]*<\/svg><span class="watch-label">Watch<\/span><\/button>'\n\s*\+ '<button type="button" class="agent-live-stop" onclick="stopLive\(this\)" title="Stop this task" aria-label="Stop this task"><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="stop-ring" cx="8" cy="8" r="6\.75"\/><rect class="stop-square" x="5\.5" y="5\.5" width="5" height="5" rx="1"\/><\/svg><\/button>';/, "a button that goes somewhere, not a text link, and Stop beside it, a square");
+  assert.match(page, /<button type="button" class="deep btn-small agent-live-watch" hidden onclick="watchToggle\(\)" aria-pressed="false"[^>]*>'\n[^\n]*<\/svg><span class="watch-label">Watch<\/span><\/button>'\n\s*\+ '<button type="button" class="agent-live-stop" onclick="stopLive\(this\)" title="Stop this task" aria-label="Stop this task"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="stop-square" x="3\.5" y="3\.5" width="9" height="9" rx="2"\/><\/svg><\/button>';/, "a button that goes somewhere, not a text link, and Stop beside it, a square");
   // Watch says Watching while the sandbox computer is beside the chat, and closes it.
   assert.match(page, /function watchToggle\(\) \{ if \(sandboxOpen\(\)\) closeSandbox\(\); else openSandbox\('task'\); \}/);
   assert.match(page, /label\.textContent = open \? 'Watching' : 'Watch';/);
@@ -571,13 +571,33 @@ test('Stop on a reply working through steps ends it at its next step, as on a ta
   assert.match(engine, /if \(!handedOver && !stoppedByThem && /, 'never handed to a task once stopped');
   assert.match(read('lib/web-chat-ws.js'), /if \(msg\.type === "stop_turn"\) \{\n\s+ws\.send\(JSON\.stringify\(\{ type: "stop_turn", taken: require\("\.\/turn-stop"\)\.ask\(userId\) \}\)\);/);
   const page = read('webapp/views/index.html');
-  assert.match(page, /<button type="button" class="agent-live-stop turn-stop" id="turnStop" hidden onclick="stopTurn\(this\)" title="Stop this reply" aria-label="Stop this reply"><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="stop-ring" cx="8" cy="8" r="6\.75"\/><rect class="stop-square" x="5\.5" y="5\.5" width="5" height="5" rx="1"\/><\/svg><\/button>/, "the task line's own Stop");
-  assert.doesNotMatch(page, /textContent = 'Stop/, "a square, never the word");
+  // The reply's Stop is the Send button, as in every chat app: Stop while the
+  // reply works and the box is empty, Send again once something is typed
+  // (what is sent joins the reply). A lone square under the steps looked
+  // misplaced, small and faint (2026-12-19).
+  assert.doesNotMatch(page, /id="turnStop"/, "no lone square under the steps");
+  assert.match(page, /<svg class="stop-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3\.5"\/><\/svg>\n\s+<span class="send-label">Send<\/span><span class="stop-label"><span class="stop-word">Stop<\/span><span class="stopping-word">Stopping<\/span><\/span>/);
   assert.match(page, /if \(_awaitingReply\) \{ revealTyping\(\); turnStopShows\(\); \}/);
   assert.match(page, /chatWs\.send\(JSON\.stringify\(\{ type: 'stop_turn' \}\)\);/);
-  assert.match(page, /<div class="turn-actions"><button type="button" class="deep btn-small agent-live-watch turn-watch"/, 'beside Watch, on one row');
+  assert.match(page, /if \(sendBtn\.classList\.contains\('stop-mode'\)\) \{ stopTurn\(sendBtn\); return; \}/, "pressed in Stop mode, it stops");
+  assert.match(page, /<div class="turn-actions"><button type="button" class="deep btn-small agent-live-watch turn-watch"/, 'Watch stays under the steps');
   assert.match(page, /\.typing-indicator \.turn-actions \{ display: flex; align-items: center; gap: 0\.5rem; margin: 0\.625rem 0 0\.125rem 1\.1875rem; \}/, "apart from the steps, lined up with their words");
-  assert.match(page, /var ts = document\.getElementById\('turnStop'\);\n\s+if \(ts\) \{ ts\.hidden = true; stopShows\(ts, false\); \}/, 'gone with the working line');
+  assert.match(page, /    _turnWorking = false;\n    sendBtn\.classList\.remove\('stopping'\);\n    sendSlot\(\);/, 'Send again once the reply is done');
+  // The send slot: Stop only while a reply works and nothing is typed.
+  const slotAt = page.indexOf("  function sendSlot() {");
+  const slot = {};
+  const classes = new Set(), labels = {};
+  const sendBtn = { title: "", disabled: true, classList: { toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) }, setAttribute: (k, v) => { labels[k] = v; }, removeAttribute: (k) => { delete labels[k]; } };
+  const field = { value: "" };
+  require("node:vm").runInNewContext("var _turnWorking = false;" + page.slice(slotAt, page.indexOf("\n  }\n", slotAt) + 4) + "this.slot = sendSlot; this.working = function (w) { _turnWorking = w; };", Object.assign(slot, { input: field, pendingFiles: [], sendBtn }));
+  slot.slot();
+  assert.deepEqual([classes.has("stop-mode"), sendBtn.disabled], [false, true], "no reply working, nothing typed: Send, resting");
+  slot.working(true); slot.slot();
+  assert.deepEqual([classes.has("stop-mode"), sendBtn.disabled, labels["aria-label"]], [true, false, "Stop this reply"], "a reply working: Stop");
+  field.value = "and Kyoto"; slot.slot();
+  assert.deepEqual([classes.has("stop-mode"), classes.has("active"), sendBtn.disabled], [false, true, false], "typed: Send, to join the reply");
+  field.value = ""; classes.add("stopping"); slot.slot();
+  assert.deepEqual([classes.has("stop-mode"), sendBtn.disabled, labels["aria-label"]], [true, true, "Stopping"], "pressed: Stopping until the reply ends");
   // Pressed, it turns while the work winds down, and is Stop again if nothing took it.
   const start = page.indexOf("  function stopShows(btn, stopping) {");
   const box = {};
@@ -587,7 +607,7 @@ test('Stop on a reply working through steps ends it at its next step, as on a ta
   assert.deepEqual([btn.disabled, cls.has("stopping"), attrs["aria-label"]], [true, true, "Stopping"]);
   box.shows(btn, false);
   assert.deepEqual([btn.disabled, cls.has("stopping"), attrs["aria-label"]], [false, false, "Stop this reply"]);
-  assert.match(page, /if \(msg\.type === 'stop_turn'\) \{ var tsb = document\.getElementById\('turnStop'\); if \(tsb && !msg\.taken\) stopShows\(tsb, false\); return; \}/);
+  assert.match(page, /if \(msg\.type === 'stop_turn'\) \{ if \(!msg\.taken\) \{ stopShows\(sendBtn, false\); sendSlot\(\); \} return; \}/, "Stop again if nothing took it");
   assert.match(page, /\.catch\(function \(\) \{ stopShows\(btn, false\); \}\);/, "a task's Stop that did not go through");
 });
 

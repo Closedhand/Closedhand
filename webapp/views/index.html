@@ -1249,7 +1249,7 @@
     /* Send is the arrow alone on a phone, in the box and in a conversation. */
     .send-btn, .docked-input .send-btn { width: 2.5rem; min-width: 2.5rem; height: 2.5rem; padding: 0; border-radius: 50%; justify-content: center; }
     .send-btn svg { margin: 0; flex: none; }
-    .send-btn .send-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .send-btn .send-label, .send-btn.stop-mode .stop-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .continue-on { display: flex; align-items: center; justify-content: center; gap: 0.25rem; font-size: 0.8125rem; color: rgba(var(--fg-rgb), calc(0.55 + 0.2475 * var(--ink-lift, 0))); }
     .continue-on:not(:has(.via-icon:not([hidden]))) { display: none; }
     /* Under the box each logo stands as it is: it is known on sight, and a
@@ -2284,8 +2284,8 @@
   /* Room between what the work says and the buttons for it: they sat
      against the status words (2026-12-10). */
   .agent-live-open { margin-right: 0.5rem; }
-  /* Watch and Stop side by side under the reply's steps, as on a task's
-     line, set apart from the steps and lined up with their words. */
+  /* Watch under the reply's steps, set apart from them and lined up with
+     their words. The reply's Stop is the Send button (below). */
   .typing-indicator .turn-actions { display: flex; align-items: center; gap: 0.5rem; margin: 0.625rem 0 0.125rem 1.1875rem; }
   .typing-indicator .turn-actions:not(:has(> :not([hidden]))) { display: none; }
   .watch-screen { width: 0.9375rem; height: 0.9375rem; flex: none; transition: transform 0.3s cubic-bezier(0.2,0.9,0.3,1.25); }
@@ -2296,27 +2296,41 @@
   .agent-live.done .agent-live-watch, .agent-live.done .agent-live-stop { display: none; }
   .agent-live-watch[aria-pressed="true"] { border-color: rgba(var(--fg-rgb),0.4); background: rgba(var(--fg-rgb),0.06); }
   .agent-live-watch[aria-pressed="true"] .watch-screen { transform: translateX(0.125rem); }
-  /* Stop: a small square in the app's line style, quieter than Watch, the
-     same on a reply's steps and a task's line, and there only while there is
-     something to stop. The word read big and cheap beside the steps
-     (2026-12-10). Pressed, its ring turns on the spark's beat while the work
-     winds down, and it comes back if nothing took it (stopShows). */
-  .agent-live-stop { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: 50%; background: none;
-    color: rgba(var(--fg-rgb), calc(0.45 + 0.2475 * var(--ink-lift, 0))); cursor: pointer; transition: color 0.25s ease, background-color 0.25s ease; }
-  .agent-live-stop svg { width: 1.125rem; height: 1.125rem; overflow: visible; }
-  .stop-ring { fill: none; stroke: currentColor; stroke-width: 1.25; opacity: 0.4; transform-box: fill-box; transform-origin: center; transition: opacity 0.3s ease; }
-  .stop-square { fill: currentColor; fill-opacity: 0.3; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; transition: opacity 0.3s ease; }
+  /* Stop is the square, the sign everyone knows, wherever there is work to
+     stop. A reply's is the Send button, as in every chat app: while the reply
+     works and the box is empty, Send turns into Stop, where the eye and the
+     cursor already are; typing turns it back into Send, so a message can still
+     join the reply. A lone square under the steps looked misplaced, small and
+     faint (2026-12-19). A task's Stop sits on its line beside Watch, a button
+     of Watch's height. Pressed, either says Stopping and its square breathes
+     while the work winds down, and it is Stop again if nothing took it
+     (stopShows). */
+  .agent-live-stop { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0;
+    border: 1px solid rgba(var(--fg-rgb),0.2); border-radius: 0.5rem; background: rgba(var(--fg-rgb),0.04);
+    color: rgba(var(--fg-rgb), calc(0.7 + 0.21 * var(--ink-lift, 0))); cursor: pointer; transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, transform 0.12s ease; }
+  .agent-live-stop svg { width: 0.875rem; height: 0.875rem; }
+  .stop-square { fill: currentColor; }
   .agent-live-watch[hidden] + .agent-live-stop { margin-left: auto; }
-  .agent-live-stop:hover { color: var(--fg); background-color: rgba(var(--fg-rgb),0.07); }
-  .agent-live-stop:hover .stop-ring { opacity: 0.7; }
+  .agent-live-stop:hover { color: var(--fg); background-color: rgba(var(--fg-rgb),0.09); border-color: rgba(var(--fg-rgb),0.36); }
+  .agent-live-stop:active { transform: scale(0.94); }
   .agent-live-stop:focus-visible { outline: 2px solid var(--accent); outline-offset: 0.125rem; }
   .agent-live-stop:disabled { cursor: default; }
   /* A finger gets more than the square to aim at. */
   @media (pointer: coarse) { .agent-live-stop { position: relative; } .agent-live-stop::after { content: ""; position: absolute; inset: -0.375rem; } }
-  .agent-live-stop.stopping .stop-ring { opacity: 0.9; stroke-dasharray: 10 32.4; animation: stopWinding 2.4s linear infinite; }
-  .agent-live-stop.stopping .stop-square { opacity: 0.45; }
-  @keyframes stopWinding { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .agent-live-stop.stopping .stop-ring { animation: none; stroke-dasharray: none; opacity: 0.6; } }
+  .send-btn .stop-icon, .send-btn .stop-label, .send-btn .stopping-word, .send-btn.stopping .stop-word { display: none; }
+  .send-btn.stop-mode .send-icon, .send-btn.stop-mode .send-label { display: none; }
+  .send-btn.stop-mode .stop-icon { display: block; }
+  .send-btn.stop-mode .stop-label { display: inline; }
+  .send-btn.stopping .stopping-word { display: inline; }
+  .docked-input .send-btn.stop-mode { background: rgba(var(--fg-rgb),0.1); border-color: rgba(var(--fg-rgb),0.28); color: var(--fg); cursor: pointer; }
+  .docked-input .send-btn.stop-mode:hover { background: rgba(var(--fg-rgb),0.16); border-color: rgba(var(--fg-rgb),0.42); }
+  .docked-input .send-btn.stop-mode:active { transform: scale(0.95); }
+  .docked-input .send-btn.stop-mode .stop-icon { animation: stopReady 0.35s cubic-bezier(0.2,0.9,0.3,1.35); }
+  .docked-input .send-btn.stopping { cursor: default; color: rgba(var(--fg-rgb), calc(0.7 + 0.21 * var(--ink-lift, 0))); }
+  @keyframes stopReady { from { transform: scale(0.4); opacity: 0.3; } }
+  .send-btn.stopping .stop-icon, .agent-live-stop.stopping .stop-square { animation: stopBreathe 1.2s ease-in-out infinite; }
+  @keyframes stopBreathe { 50% { opacity: 0.35; } }
+  @media (prefers-reduced-motion: reduce) { .send-btn.stopping .stop-icon, .agent-live-stop.stopping .stop-square, .docked-input .send-btn.stop-mode .stop-icon { animation: none; } .send-btn.stopping .stop-icon, .agent-live-stop.stopping .stop-square { opacity: 0.4; } }
   /* The task's mark is the spark, whole, as the reply's thinking is: one
      mark for Closedhand at work (.spark). */
   .agent-live-mark { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 1.375rem; height: 1.375rem; color: var(--accent); }
@@ -2485,8 +2499,9 @@
               <svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/><path d="M12 19v4M8 23h8"/></svg>
             </button>
             <button class="send-btn" id="sendBtn" disabled>
-              <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-              <span class="send-label">Send</span>
+              <svg class="send-icon" viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+              <svg class="stop-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5"/></svg>
+              <span class="send-label">Send</span><span class="stop-label"><span class="stop-word">Stop</span><span class="stopping-word">Stopping</span></span>
             </button>
           </div>
         </div>
@@ -2539,7 +2554,7 @@
     <div class="typing-indicator" id="typingIndicator">
       <div id="statusArea" style="display:flex;flex-direction:column;gap:2px;width:100%;"></div>
       <div class="turn-actions"><button type="button" class="deep btn-small agent-live-watch turn-watch" id="turnWatch" hidden onclick="watchToggle()" aria-pressed="false" title="Open the sandbox computer beside the chat"><svg class="watch-screen" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1.5"/><path d="M6 14.25h4"/><path class="watch-glint" d="M6.75 7h2.5" stroke-width="1.75"/></svg><span class="watch-label">Watch</span></button>
-      <button type="button" class="agent-live-stop turn-stop" id="turnStop" hidden onclick="stopTurn(this)" title="Stop this reply" aria-label="Stop this reply"><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="stop-ring" cx="8" cy="8" r="6.75"/><rect class="stop-square" x="5.5" y="5.5" width="5" height="5" rx="1"/></svg></button></div>
+</div>
       </div>
     </div>
   </div>
@@ -3202,11 +3217,25 @@ var weatherGlyph = (function() {
     });
   })();
 
+  // Send, or Stop while a reply works and nothing is in the box: typing turns
+  // it back into Send, and what is sent joins the reply (lib/fold-in.js).
+  var _turnWorking = false;
+  function sendSlot() {
+    var hasText = input.value.trim().length > 0 || pendingFiles.length > 0;
+    var stop = _turnWorking && !hasText;
+    var stopping = sendBtn.classList.contains('stopping');
+    sendBtn.classList.toggle('stop-mode', stop);
+    sendBtn.classList.toggle('active', hasText);
+    sendBtn.disabled = stop ? stopping : !hasText;
+    sendBtn.title = stop ? 'Stop this reply' : '';
+    if (stop) sendBtn.setAttribute('aria-label', stopping ? 'Stopping' : 'Stop this reply');
+    else sendBtn.removeAttribute('aria-label');
+  }
+  window.sendSlot = sendSlot;
+
   input.addEventListener('input', function() {
     fitInput();
-    var hasText = input.value.trim().length > 0 || pendingFiles.length > 0;
-    sendBtn.disabled = !hasText;
-    sendBtn.classList.toggle('active', hasText);
+    sendSlot();
     updateComposing();
   });
 
@@ -3226,6 +3255,7 @@ var weatherGlyph = (function() {
   });
 
   sendBtn.addEventListener('click', function() {
+    if (sendBtn.classList.contains('stop-mode')) { stopTurn(sendBtn); return; }
     if (input.value.trim() || pendingFiles.length > 0) sendMessage();
   });
 
@@ -3672,7 +3702,7 @@ var weatherGlyph = (function() {
           // The server has the message (sendChat): nothing to send again.
           if (msg.type === 'received') { var got = _unreceived[msg.cid]; if (got) { clearTimeout(got.timer); delete _unreceived[msg.cid]; } return; }
           // No reply was working to take it (it had just ended): Stop again.
-          if (msg.type === 'stop_turn') { var tsb = document.getElementById('turnStop'); if (tsb && !msg.taken) stopShows(tsb, false); return; }
+          if (msg.type === 'stop_turn') { if (!msg.taken) { stopShows(sendBtn, false); sendSlot(); } return; }
           // Background progress is not a reply, so it never touches the reply watchdog.
           if (msg.type === 'agent_progress') { agentLiveLine(msg); return; }
           // A page Closedhand shows them (lib/tools/handlers.js, a screenshot
@@ -3852,8 +3882,7 @@ var weatherGlyph = (function() {
 
     input.value = '';
     resetInputSize();
-    sendBtn.disabled = true;
-    sendBtn.classList.remove('active');
+    sendSlot();
 
     showTyping();
 
@@ -4774,26 +4803,28 @@ var weatherGlyph = (function() {
   // "Thinking" first.
   var THINK_AFTER_MS = 2500;
   var _typingShow = null;
-  // Stop, the square on a reply's steps and on a task's line: pressed, it
-  // turns while the work winds down (stopping), and is Stop again if nothing
-  // took it. Its title says what it stops, its label what it is doing.
+  // Stop, the Send button while a reply works and a task line's square:
+  // pressed, it says Stopping while the work winds down, and is Stop again if
+  // nothing took it. Its title says what it stops, its label what it is doing.
   function stopShows(btn, stopping) {
     btn.disabled = !!stopping;
     btn.classList.toggle('stopping', !!stopping);
     btn.setAttribute('aria-label', stopping ? 'Stopping' : btn.title);
   }
-  // Stop on a reply working through steps, as on a task's line: the reply
-  // takes it at its next step and says what it got done (lib/turn-stop.js).
+  // A reply working through steps can be stopped, as a task can: the Send
+  // button turns into Stop (sendSlot), and the reply takes it at its next
+  // step and says what it got done (lib/turn-stop.js).
   function turnStopShows() {
-    var ts = document.getElementById('turnStop');
-    if (ts && ts.hidden) { ts.hidden = false; stopShows(ts, false); }
+    if (_turnWorking) return;
+    _turnWorking = true;
+    sendBtn.classList.remove('stopping');
+    sendSlot();
   }
   function stopTurn(btn) {
     if (!chatWs || chatWs.readyState !== 1) return;
     stopShows(btn, true);
     chatWs.send(JSON.stringify({ type: 'stop_turn' }));
   }
-  window.stopTurn = stopTurn;
   function revealTyping() {
     clearTimeout(_typingShow);
     _typingShow = null;
@@ -4836,8 +4867,9 @@ var weatherGlyph = (function() {
     _typingShow = null;
     var tw = document.getElementById('turnWatch');
     if (tw) tw.hidden = true;
-    var ts = document.getElementById('turnStop');
-    if (ts) { ts.hidden = true; stopShows(ts, false); }
+    _turnWorking = false;
+    sendBtn.classList.remove('stopping');
+    sendSlot();
     // Fade out timeline before removing
     var area = document.getElementById('statusArea');
     var tl = area ? area.querySelector('.timeline') : null;
@@ -5216,7 +5248,7 @@ var weatherGlyph = (function() {
       line.innerHTML = '<button type="button" class="agent-live-open" onclick="openDashSlide(\'#agents\')" title="Open Agents"><span class="agent-live-mark" aria-hidden="true">' + sparkHtml(true) + '</span><span class="agent-live-words"><span class="agent-live-title" hidden></span><span class="agent-live-now"><span class="agent-live-text"></span><span class="agent-live-time"></span></span></span></button>'
         + '<button type="button" class="deep btn-small agent-live-watch" hidden onclick="watchToggle()" aria-pressed="false" title="Open the sandbox computer beside the chat">'
         + '<svg class="watch-screen" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1.5"/><path d="M6 14.25h4"/><path class="watch-glint" d="M6.75 7h2.5" stroke-width="1.75"/></svg><span class="watch-label">Watch</span></button>'
-        + '<button type="button" class="agent-live-stop" onclick="stopLive(this)" title="Stop this task" aria-label="Stop this task"><svg viewBox="0 0 16 16" aria-hidden="true"><circle class="stop-ring" cx="8" cy="8" r="6.75"/><rect class="stop-square" x="5.5" y="5.5" width="5" height="5" rx="1"/></svg></button>';
+        + '<button type="button" class="agent-live-stop" onclick="stopLive(this)" title="Stop this task" aria-label="Stop this task"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="stop-square" x="3.5" y="3.5" width="9" height="9" rx="2"/></svg></button>';
       agentLines.appendChild(line);
       input.setAttribute('placeholder', composerPlaceholder());
     }
