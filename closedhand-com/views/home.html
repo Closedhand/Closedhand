@@ -660,12 +660,7 @@ body.chat-active .mon-area { display:none; }
   .way-meta { font-size: var(--ui-label); color: var(--muted); letter-spacing: 0.01em; }
   /* Empty until the download is pressed: what the Mac needs is said once, in What you need. */
   .way-meta:empty { display: none; }
-  /* The one call to action on the page: solid madder, the only filled thing here. */
-  .dl { display: inline-flex; align-items: center; gap: .75rem; font: 500 1.1875rem/1 var(--font-brand); font-variation-settings: 'opsz' 48, 'SOFT' 30; letter-spacing: -0.01em; color: var(--bg); text-decoration: none; padding: .9375rem 1.875rem 1rem; border-radius: .75rem; background: var(--fg); border: 1px solid var(--fg); box-shadow: none; transition: background 0.18s, border-color 0.18s, transform 0.18s; }
-  .dl:hover { background: var(--fg-strong); border-color: rgba(var(--accent-strong-rgb),0.6); transform: translateY(-1px); }
-  .dl:active { transform: translateY(0); background: var(--fg-soft); }
-  .dl:focus-visible { outline: 2px solid var(--accent); outline-offset: .25rem; }
-  .dl svg { width: 1.125rem; height: 1.125rem; fill: currentColor; margin-top: -2px; }
+  /* The download itself is drawn once for the site (interface.css .dl). */
   /* Sizes step down evenly from the heading on a computer: the line under it
      at a quarter of its size or more, the download's small print readable,
      the Docker way just under the download it is the other way to, and the
@@ -907,7 +902,7 @@ body.chat-active .mon-area { display:none; }
      foot, and the line under it says where the file will be. A page can't see
      how far a browser's download has got, so the line runs without a measure,
      and stops once the person goes to their Downloads. */
-  .dl.is-downloading { position: relative; overflow: hidden; justify-content: center; }
+  .dl.is-downloading { justify-content: center; }
   .dl.is-downloading::after { content: ""; position: absolute; left: 0; bottom: 0; width: 35%; height: 2px; background: var(--accent); animation: dl-run 1.5s cubic-bezier(.65,0,.35,1) infinite; }
   .dl.is-downloading.settled::after { display: none; }
   @keyframes dl-run { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
@@ -952,7 +947,6 @@ body.chat-active .mon-area { display:none; }
     .header-right a { margin-left: .875rem; }
     .header-right a.gh span { display: none; }
     .ways { padding: 1.75rem 1rem 1.125rem; border-radius: 1rem; }
-    .dl { width: 100%; justify-content: center; gap: .625rem; padding: .9375rem .875rem 1rem; font-size: clamp(1rem, 4.4vw, 1.1875rem); white-space: nowrap; }
     .install { padding-left: .75rem; }
     .install code { font-size: .78125rem; }
   }

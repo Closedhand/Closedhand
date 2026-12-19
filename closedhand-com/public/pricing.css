@@ -14,14 +14,7 @@ main.managed { width: min(100%, 62rem); padding-top: 3.5rem; }
 .mm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 2rem; }
 .mm-actions [hidden] { display: none; }
 
-/* The one filled button, as on the home page: where everything starts. */
-.dl { display: inline-flex; align-items: center; gap: .75rem; font: 500 1.1875rem/1 var(--font-brand); font-variation-settings: 'opsz' 48, 'SOFT' 30; letter-spacing: -0.01em;
-  color: var(--bg); text-decoration: none; padding: .9375rem 1.875rem 1rem; border-radius: .75rem; background: var(--fg); border: 1px solid var(--fg);
-  transition: background 0.18s, border-color 0.18s, transform 0.18s; }
-.dl:hover { color: var(--bg); background: var(--fg-strong); border-color: rgba(var(--accent-strong-rgb),0.6); transform: translateY(-1px); }
-.dl:active { transform: translateY(0); background: var(--fg-soft); }
-.dl:focus-visible { outline: 2px solid var(--accent); outline-offset: .25rem; }
-.dl svg { width: 1.125rem; height: 1.125rem; fill: currentColor; margin-top: -2px; }
+/* The download is drawn once for the site (interface.css .dl). */
 /* Subscribing, beside the download: outlined, the secondary tier. Signed
    out, /subscribe signs in first; without a Closedhand yet, the account page
    says to download it first. */
@@ -74,7 +67,7 @@ main.managed { width: min(100%, 62rem); padding-top: 3.5rem; }
 .mm-last p { margin: 0 auto; max-width: 32rem; }
 .mm-last .mm-actions { justify-content: center; }
 
-@media (prefers-reduced-motion: reduce) { .dl, .mm-sub, .mm-faq summary::after { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mm-sub, .mm-faq summary::after { transition: none; } }
 @media (max-width: 760px) {
   .mm-grid, .mm-steps { grid-template-columns: 1fr; }
   .mm-steps li { display: grid; grid-template-columns: 3rem 1fr; column-gap: .75rem; }
@@ -83,7 +76,7 @@ main.managed { width: min(100%, 62rem); padding-top: 3.5rem; }
 @media (max-width: 600px) {
   main.managed { padding-top: 2rem; }
   .mm-section, .mm-last { margin-top: 3.5rem; }
-  .dl, .mm-sub { width: 100%; justify-content: center; gap: .625rem; padding: .9375rem .875rem 1rem; font-size: clamp(1rem, 4.4vw, 1.1875rem); white-space: nowrap; }
+  .mm-sub { width: 100%; justify-content: center; gap: .625rem; padding: .9375rem .875rem 1rem; font-size: clamp(1rem, 4.4vw, 1.1875rem); white-space: nowrap; }
 }
 /* The foot lines up with the page above it. */
 footer { width: min(100%, 62rem); }
