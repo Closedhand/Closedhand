@@ -47,12 +47,14 @@ test("an update installs only between replies, without asking, clicked or daily 
   assert.match(read("index.js"), /const busy = Object\.values\(ctx\.currentAsk \|\| \{\}\)\.some\(Boolean\) \|\| Object\.values\(ctx\.pendingIncoming \|\| \{\}\)\.some\(\(n\) => n > 0\);\n\s*res\.json\(\{ status: "ok", platform: "closedhand-bot", uptime: process\.uptime\(\), busy \}\);/);
 });
 
-test("each release carries its signed feed and the small difference from the last one", () => {
+test("each release carries its signed feed and the small differences from the last three", () => {
   const wf = read(".github/workflows/build-desktop.yml");
   assert.match(wf, /HAS_SPARKLE: \$\{\{ secrets\.SPARKLE_PRIVATE_KEY != '' \}\}/);
   assert.match(wf, /echo "c2bf58aa8387266ac179357b1415d6f2635f044da8be41042af32425dae6da0c  \$RUNNER_TEMP\/sparkle\.tar\.xz" \| shasum -a 256 -c -/, "the tools are the ones checked");
   assert.match(wf, /printf '%s' "\$SPARKLE_PRIVATE_KEY" \| "\$RUNNER_TEMP\/sparkle\/bin\/generate_appcast" --ed-key-file -/, "the private key never touches the disk");
   assert.match(wf, /--maximum-versions 1 --maximum-deltas 3/);
+  assert.match(wf, /done \| head -3\) \|\| true/, "the three releases numbered just below this one");
+  assert.match(wf, /for t in \$EARLIER; do gh release download "\$t" --pattern 'Closedhand-\*-arm64\.dmg' --dir "\$U"/, "each one's app, to make a difference from");
   assert.match(wf, /ASSETS\+=\("\$RUNNER_TEMP\/updates\/appcast\.xml"\)/);
   assert.match(wf, /gh release create "\$TAG" "\$\{ASSETS\[@\]\}"[^\n]*--latest/, "on the latest release, where SUFeedURL points");
 });
@@ -80,15 +82,16 @@ test("a release whose feed does not verify with the app's key is not published",
   assert.ok(made > 0 && checked > made && released > checked, "checked after it is made and before the release");
 });
 
-// One version on GitHub at a time: once a release is out, the older ones go
-// with their tags. The sandbox computer this release names and the one before
+// Three versions on GitHub at a time: once a release is out, it and the two
+// before it stay, for the next release's small updates; older ones go with
+// their tags. The sandbox computer this release names and the one before
 // (for apps not yet updated) stay, their tags moved onto the same commit; older
 // ones go. Older deploy records and runs, which name earlier commits, go too.
-test("each release leaves only itself, and the sandbox computer's files at the same commit", () => {
+test("each release leaves itself and the two before it, and the sandbox computer's files at the same commit", () => {
   const wf = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", ".github/workflows/build-desktop.yml"), "utf8");
-  const step = wf.slice(wf.indexOf("- name: Keep only this release"));
+  const step = wf.slice(wf.indexOf("- name: Keep the last three releases"));
   assert.match(step, /gh release view "\$TAG" >\/dev\/null\n/, "only once this release is there");
-  assert.match(step, /grep '\^v' \| grep -vx "\$TAG"\); do gh release delete "\$t" --cleanup-tag --yes; done/, "the v releases go by name, never a workspace one");
+  assert.match(step, /--json tagName,createdAt --jq 'sort_by\(\.createdAt\) \| reverse \| \.\[\]\.tagName' \| grep '\^v' \| grep -vx "\$TAG" \| tail -n \+3\); do gh release delete "\$t" --cleanup-tag --yes; done/, "v releases older than the newest three go by name, never a workspace one");
   assert.match(step, /for t in \$\(echo "\$WS_ALL" \| head -2\); do gh api -X PATCH "repos\/\$GITHUB_REPOSITORY\/git\/refs\/tags\/\$t" -f sha="\$SHA" -F force=true/, "the newest two sandbox computers move onto this commit");
   assert.match(step, /for t in \$\(echo "\$WS_ALL" \| tail -n \+3\); do gh release delete "\$t" --cleanup-tag --yes; done/, "older sandbox computers go, so no earlier commit stays reachable");
   assert.match(step, /deployments\?per_page=100" --jq '\.\[1:\]\[\]\.id'/);
