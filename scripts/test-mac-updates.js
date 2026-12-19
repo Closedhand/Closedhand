@@ -100,3 +100,13 @@ test("each release leaves itself and the two before it, and the sandbox computer
   assert.match(wf, /permissions:\n  contents: write\n[^\n]*\n  deployments: write\n  actions: write\n/);
   assert.doesNotMatch(wf, /\[Every change\]/, "no link to a release that is gone");
 });
+
+test("a released app is not kept again as a build artifact", () => {
+  const wf = read(".github/workflows/build-desktop.yml");
+  const at = wf.indexOf("actions/upload-artifact@");
+  assert.ok(at > 0);
+  const step = wf.slice(at, wf.indexOf("\n      - ", at));
+  assert.match(step, /if: \$\{\{ env\.IDENTITY == '' \}\}/, "only a build that is not released, whose app has nowhere else to go");
+  assert.match(step, /retention-days: 7/);
+  assert.match(wf, /- name: Release\n        if: \$\{\{ env\.IDENTITY != '' \}\}/, "the same test decides the release");
+});

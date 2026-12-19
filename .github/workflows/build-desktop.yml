@@ -198,10 +198,15 @@ jobs:
           xcrun notarytool store-credentials closedhand --apple-id "$NOTARY_APPLE_ID" --team-id 826NDD62L9 --password "$NOTARY_PASSWORD"
           desktop/notarize.sh desktop/dist/Closedhand-*.dmg
 
+      # A build that is not released (no signing certificate) leaves its app
+      # here for a week. A released one is on its release already: a copy here
+      # too was 707 MB of Actions storage for 90 days, for nothing.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ env.IDENTITY == '' }}
         with:
           name: Closedhand-${{ matrix.arch }}
           path: desktop/dist/Closedhand-*.dmg
+          retention-days: 7
 
       # The feed the app's updater reads (Sources/ClosedHand/Updater.swift):
       # this version, signed with the update key, and the difference from each
