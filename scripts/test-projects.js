@@ -985,6 +985,7 @@ test("in the web chat's main conversation, a message about a project is answered
   assert.deepEqual(main.filter((m) => m.filedTo).map((m) => m.content), ["and the house move parking permit?", "📦 Not booked yet. The council form takes a week."], "marked in the chat, so never copied twice");
   assert.equal(here.projects.turnOf("u1"), null, "the turn is over");
 
+  assert.match(read("lib/projects.js"), /if \(how !== "follow"\) carryIn\(userId, p, chat, \{ after: true \}\);/, "by its emoji too, not only its topic");
   // The emoji or the project open still file it, as before.
   const marked = await web.projects.fileTurn("u1", "📦 ok let me see it", { inPlace: true });
   assert.equal(marked && marked.how, "emoji");
