@@ -57,7 +57,8 @@ test("text names are escaped, and no page escapes a name for ' alone", () => {
   assert.match(page, /'<span class="mon-row-name">'\+escapeHtml\(f\.name\)/);
   assert.match(page, /else html\+='<span>'\+escapeHtml\(parts\[i\]\)\+'<\/span>';\}/, "the breadcrumb's last folder too");
   assert.match(page, /title="'\+escapeHtml\(f\.name\)\+'">'\+escapeHtml\(f\.name\)/);
-  assert.match(page, /a\.textContent = \(msg\.filename \|\| 'file'\) \+ ' \(' \+ size \+ '\)';/, "a file's name is text, never markup");
+  assert.match(page, /var name = document\.createElement\('span'\); name\.className = 'att-name'; name\.textContent = f\.name \|\| 'Document';/, "a file's name is text, never markup");
+  assert.doesNotMatch(page.slice(page.indexOf("function attCard(f) {"), page.indexOf("function attPic(")), /innerHTML/, "nothing in a file's card is markup");
   assert.match(page, /ragRetrieveDoc\(\\'' \+ jsq\(r\.document_id\) \+ '\\',\\'' \+ jsq\(r\.document_name \|\| 'file'\) \+ '\\'\)/);
 });
 
@@ -131,7 +132,7 @@ test("a link built from data is a web page or a page of the dashboard, never a s
 
 test("the web chat shows a file's name as text, in a sent file and while dragging one", () => {
   const page = read("webapp/views/index.html");
-  assert.match(page, /filePill\.append\(f\.name \|\| 'Document'\);/);
+  assert.match(page, /else if \(f\.name\) row\.appendChild\(attCard\(\{ name: f\.name,/);
   assert.doesNotMatch(page, /<\/svg>' \+ \(f\.name/);
   assert.match(page, /ghost\.textContent = fileName;/);
   assert.match(page, /ghost\.append\(' ' \+ fileName \+ ' \+ ' \+ \(paths\.length - 1\) \+ ' more'\);/);

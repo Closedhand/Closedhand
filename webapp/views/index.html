@@ -790,6 +790,33 @@
     padding-top: 0.875rem;
   }
   .message.bot a { color: var(--accent); }
+  /* Files on a message sit in their own row above its words, each a card:
+     a tile with its kind, its name, and its kind and size beneath. Pictures
+     show as themselves. Inline beside the words, a file's chip pushed the
+     first line of text out of line with the rest. */
+  .att-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.625rem; }
+  .att-row:last-child { margin-bottom: 0; }
+  .message .att {
+    display: flex; align-items: center; gap: 0.625rem; min-width: 0; max-width: 100%; width: 16rem;
+    padding: 0.5rem 0.75rem 0.5rem 0.5rem; border-radius: 0.625rem;
+    border: 1px solid rgba(var(--fg-rgb),0.12); background: rgba(var(--fg-rgb),0.04);
+    color: var(--fg); text-decoration: none; box-sizing: border-box;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .message.bot a.att { color: var(--fg); }
+  .message a.att:hover { background: rgba(var(--fg-rgb),0.07); border-color: rgba(var(--fg-rgb),0.2); }
+  .att-kind {
+    flex: none; width: 2.25rem; height: 2.25rem; border-radius: 0.5rem;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(var(--accent-strong-rgb),0.16); color: var(--accent);
+    font-size: 0.625rem; font-weight: 600; letter-spacing: 0.04em;
+  }
+  .att-words { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+  .att-name { font-size: 0.875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .att-meta { font-size: 0.75rem; color: var(--muted); }
+  .message .att-pic { display: block; max-width: 12.5rem; max-height: 9.375rem; border-radius: 0.625rem; object-fit: cover; margin: 0; }
+  .message.bot .att-pic { max-width: 100%; max-height: none; }
+  .msg-words { display: block; }
   .message.bot img { max-width: 100%; border-radius: 0.75rem; margin: 0.5rem 0; }
   .message.bot pre {
     background: rgba(var(--fg-rgb),0.06); border-radius: 0.625rem; padding: 0.875rem;
@@ -3495,6 +3522,7 @@ var weatherGlyph = (function() {
       pendingFiles.push({
         name: file.name,
         type: file.type,
+        size: file.size,
         data: base64,
       });
 
@@ -3942,29 +3970,52 @@ var weatherGlyph = (function() {
     wait();
   }
 
+  // A file on a message, as a card (.att): a link to it when it can be
+  // opened, its kind in the tile, and its kind and size beneath its name.
+  // The name is text: a file's name is whatever its sender chose.
+  function fileKind(name, type) {
+    var ext = String(name || '').match(/\.([a-z0-9]{1,5})$/i);
+    if (ext) return ext[1].toUpperCase();
+    var sub = String(type || '').split('/')[1] || '';
+    return (sub.split(/[.+;-]/)[0] || 'FILE').slice(0, 4).toUpperCase();
+  }
+  function fileSize(bytes) {
+    if (!bytes) return '';
+    return bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+  }
+  function attCard(f) {
+    var card = document.createElement(f.url ? 'a' : 'div');
+    card.className = 'att';
+    if (f.url) { card.href = f.url; if (f.download) card.download = f.download; else { card.target = '_blank'; card.rel = 'noopener'; } }
+    var kind = fileKind(f.name, f.type);
+    var tile = document.createElement('span'); tile.className = 'att-kind'; tile.textContent = kind;
+    var words = document.createElement('span'); words.className = 'att-words';
+    var name = document.createElement('span'); name.className = 'att-name'; name.textContent = f.name || 'Document'; name.title = f.name || '';
+    var meta = document.createElement('span'); meta.className = 'att-meta'; meta.textContent = [kind === 'PDF' ? 'PDF document' : kind + ' file', fileSize(f.size)].filter(Boolean).join(' · ');
+    words.append(name, meta);
+    card.append(tile, words);
+    return card;
+  }
+  function attPic(src, alt) {
+    var img = document.createElement('img');
+    img.className = 'att-pic'; img.src = src; img.alt = alt || 'image';
+    return img;
+  }
+
   function addFileMessage(msg) {
     var div = document.createElement('div');
     div.className = 'message bot';
     // A big file comes as a link to download, not inside the message.
     var url = msg.url || ('data:' + (msg.mediaType || 'application/octet-stream') + ';base64,' + msg.base64);
-    var size = msg.size >= 1048576 ? (msg.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round((msg.size || 0) / 1024)) + ' KB';
-
+    var row = document.createElement('div');
+    row.className = 'att-row';
     if ((msg.mediaType || '').indexOf('image/') === 0) {
       // Show the picture rather than a link to it: being handed a download for
       // something you asked to see is a worse answer than seeing it.
-      var img = document.createElement('img');
-      img.src = url;
-      img.alt = msg.filename || 'image';
-      img.style.cssText = 'max-width:100%;border-radius:0.625rem;display:block;margin-bottom:0.375rem;';
-      div.appendChild(img);
+      row.appendChild(attPic(url, msg.filename));
     }
-
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = msg.filename || 'file';
-    a.textContent = (msg.filename || 'file') + ' (' + size + ')';
-    a.style.cssText = 'color:var(--accent);text-decoration:none;';
-    div.appendChild(a);
+    row.appendChild(attCard({ name: msg.filename || 'file', type: msg.mediaType, size: msg.size, url: url, download: msg.filename || 'file' }));
+    div.appendChild(row);
 
     messagesEl.insertBefore(div, endOfThread());
     scrollToBottom();
@@ -4730,21 +4781,14 @@ var weatherGlyph = (function() {
     } else {
       // Show file indicators in user message if attached
       var files = Array.isArray(fileInfo) ? fileInfo : (fileInfo ? [fileInfo] : []);
+      // Their files in a row of their own above their words (.att-row).
+      var row = document.createElement('div');
+      row.className = 'att-row';
       files.forEach(function(f) {
-        if (f.type && f.type.startsWith('image/')) {
-          var img = document.createElement('img');
-          img.src = f.url || 'data:' + f.type + ';base64,' + f.data;
-          img.style.cssText = 'max-width:12.5rem;max-height:9.375rem;border-radius:0.625rem;display:block;margin-bottom:0.5rem;';
-          div.appendChild(img);
-        } else if (f.name) {
-          var filePill = document.createElement('div');
-          filePill.style.cssText = 'display:inline-flex;align-items:center;gap:0.375rem;padding:0.375rem 0.75rem;background:rgba(var(--fg-rgb),0.08);border-radius:0.5rem;font-size:0.8125rem;color:var(--muted);margin-bottom:0.5rem;margin-right:0.375rem;';
-          filePill.innerHTML = '<svg width="0.875rem" height="0.875rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6"/></svg>';
-          // The name is text: a file's name is whatever its sender chose.
-          filePill.append(f.name || 'Document');
-          div.appendChild(filePill);
-        }
+        if (f.type && f.type.startsWith('image/')) row.appendChild(attPic(f.url || 'data:' + f.type + ';base64,' + f.data, f.name));
+        else if (f.name) row.appendChild(attCard({ name: f.name, type: f.type, size: f.size, url: f.url || null }));
       });
+      if (row.childNodes.length) div.appendChild(row);
       if (text) {
         var replied = text.match(REPLY_PREFIX);
         if (replied) {
@@ -4755,6 +4799,7 @@ var weatherGlyph = (function() {
           unfurlable(quote, replied[1]);
         }
         var textNode = document.createElement('span');
+        textNode.className = 'msg-words';
         textNode.textContent = text.replace(/\[Attached:.*?\]\s*/g, '');
         div.appendChild(textNode);
       }
@@ -5363,7 +5408,7 @@ var weatherGlyph = (function() {
     var files = Array.isArray(m.files) ? m.files : [];
     var url = function (f) { return '/api/files/' + encodeURIComponent(f.id) + '/download'; };
     if (m.role === 'user') {
-      wearMark(addMessage(theirOwn(m), 'user', files.map(function (f) { return { name: f.name, type: f.mime || '', url: url(f) }; }), m.ts || null, m.via || null), m.mark);
+      wearMark(addMessage(theirOwn(m), 'user', files.map(function (f) { return { name: f.name, type: f.mime || '', size: f.size || 0, url: url(f) }; }), m.ts || null, m.via || null), m.mark);
       return;
     }
     files.forEach(function (f) { var el = addFileMessage({ filename: f.name, mediaType: f.mime, size: f.size, url: url(f) }); if (el) { el._raw = m.content; el._ts = m.ts || null; } });
@@ -7454,7 +7499,7 @@ async function ragAskAbout(resultIdx) {
         var file = new File([blob], r.document_name || 'image.jpg', { type: blob.type || 'image/jpeg' });
         // Add to pending files for the chat input
         if (typeof pendingFiles !== 'undefined') {
-          pendingFiles.push({ name: file.name, type: file.type, data: await blobToBase64(file) });
+          pendingFiles.push({ name: file.name, type: file.type, size: file.size, data: await blobToBase64(file) });
         }
       }
     } catch(e) { console.error('Failed to attach image:', e); }
