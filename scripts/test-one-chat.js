@@ -120,7 +120,7 @@ test("a message sent on its own shows in the web chat and their own WhatsApp cha
 test("the turn's hook, proactive messages and the web chat page", () => {
   const engine = read("lib/engine.js");
   assert.match(engine, /const card = oneChat\.catchUp\(conversation, platform, \{ botName: ctx\.activeUserStore\?\.profile\?\.settings\?\.bot_name \|\| "Closedhand" \}\);\n\s*if \(card && await oneChat\.sendCatchUp\(platform, chatId, card\)[\s\S]{0,140}opts\.caughtUp = true;/, "the card goes before the answer, in the app they are in");
-  assert.match(engine, /oneChat\.after\(\{ userId, via: platform, said: userMessage, reply, fileData, project: project \? project\.project : null \}\)/);
+  assert.match(engine, /oneChat\.after\(\{ userId, via: platform, said: userMessage, reply, fileData, project: project && !project\.inPlace \? project\.project : null \}\)/);
   const messaging = read("lib/messaging.js");
   assert.match(messaging, /if \(userId && !require\("\.\/one-chat"\)\.turnsOwn\(userId\)\) \{\n\s*try \{ require\("\.\/one-chat"\)\.sentElsewhere\(/, "a proactive message shows in the other app; a turn's own sends do not show twice");
   assert.match(engine, /const turn = \(\) => require\("\.\/one-chat"\)\.asTurn\(userId, run\);\n\s*ctx\.userQueues\[userId\] = ctx\.userQueues\[userId\]\.then\(turn, turn\);/, "each turn runs as itself");
