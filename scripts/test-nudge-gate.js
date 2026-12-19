@@ -212,7 +212,7 @@ test("Pulse reads what is new from every connection, not only mail and calendar,
   assert.match(pulse, /const numbered = \[\.\.\.realEmails, \.\.\.otherItems, \.\.\.waitingRows, \.\.\.sentLines\.map\(\(\) => null\), \.\.\.coming, \.\.\.projectLines\.map\(\(\) => null\), \.\.\.worldLines\.map\(\(\) => null\), \.\.\.paying\.lines\.map\(\(\) => null\)\];/, "and whatever it tells is recorded as told, never what they sent");
   assert.match(pulse, /\.eq\("type", "message"\)\.neq\("source", "conversation"\)\.eq\("data->>sender", "me"\)/, "what they sent is in the picture, so an answered question is not called unanswered");
   assert.match(pulse, /const sentMail = mailRows\.filter\(\(e\) => Array\.isArray\(e\.data\.labels\) && e\.data\.labels\.includes\("SENT"\)\);/);
-  assert.match(pulse, /const evidence = gate\.evidenceFor\(text, \[flaggedText, citedItems\.join\("\\n"\), mailText, sinceLook, chatText, \.\.\.lookedUp, about,/, "the check gets what the message stands on, what those chats said since, the chats it comes from and who the people are");
+  assert.match(pulse, /const evidence = gate\.evidenceFor\(text, \[citedItems\.join\("\\n"\), mailText, sinceLook, chatText, \.\.\.lookedUp, about,/, "the check gets what the message stands on, what those chats said since, the chats it comes from and who the people are");
   assert.match(pulse, /Never hold back something that clears the bar\./);
   assert.doesNotMatch(pulse, /is the RIGHT answer most of the time/, "usefulness is the bar, not rarity");
   const { itemText } = require("../lib/watches");
@@ -355,7 +355,13 @@ test("the check reads what the message rests on, the lookups and the cited email
   const short = gate.evidenceFor("Nothing specific here.", ["one", "two"]);
   assert.equal(short, "one\n\ntwo", "what fits goes whole, with nothing added");
   const pulse = read("lib/pulse.js");
-  assert.match(pulse, /const evidence = gate\.evidenceFor\(text, \[flaggedText, citedItems\.join\("\\n"\), mailText, sinceLook, chatText, \.\.\.lookedUp, about, knownLines\.join\("\\n"\), recalled \|\| ""\]\);/);
+  assert.match(pulse, /const evidence = gate\.evidenceFor\(text, \[citedItems\.join\("\\n"\), mailText, sinceLook, chatText, \.\.\.lookedUp, about, actedLines\.join\("\\n"\), recalled \|\| ""\]\);/);
+  // Only what the sources say. Given the noticed points as evidence, a guess
+  // at what a mum's "You could ask Kate?" was about passed because the guess
+  // itself was in the evidence; what Closedhand said lately goes to the check
+  // as the recent conversation, marked as its own words.
+  assert.doesNotMatch(pulse, /evidenceFor\(text, \[[^\]]*(flaggedText|knownLines)/, "never Closedhand's own reading as evidence");
+  assert.match(pulse, /const knownLines = \[\n\s*\.\.\.recent\.map[^\n]*\n\s*\.\.\.actedLines,\n\s*\];/, "what it did and the reminders set are evidence; its own words are not");
 });
 
 test("Pulse is Normal for someone who never chose, and every reader of the level agrees", () => {

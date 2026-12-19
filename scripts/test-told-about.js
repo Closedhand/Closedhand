@@ -321,7 +321,7 @@ test("a turn after a nudge about a chat sees what that chat has said since, and 
 test("the turn and a nudge's check both read what the chats said since", () => {
   assert.match(read("lib/engine.js"), /require\("\.\/chat-since"\)\.forConversation\(userId, conversation/);
   assert.match(read("lib/pulse.js"), /const sinceLook = await require\("\.\/chat-since"\)\.forRows\(userId, citedRows, userTz\)/);
-  assert.match(read("lib/pulse.js"), /const evidence = gate\.evidenceFor\(text, \[flaggedText, citedItems\.join\("\\n"\), mailText, sinceLook,/);
+  assert.match(read("lib/pulse.js"), /const evidence = gate\.evidenceFor\(text, \[citedItems\.join\("\\n"\), mailText, sinceLook,/);
 });
 
 test("a nudge resting on what they sent is read with what the chat said after it, and what they sent is still never told", async () => {
