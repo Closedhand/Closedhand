@@ -91,7 +91,7 @@ test("the web chat draws each kind at the top of the reply, live and looked back
   }
   assert.match(page, /else if \(msg\.type === 'message'\) \{ if \(msg\.handedTo\) handOver\(msg\.handedTo\); hideTyping\(\); dropWriting\(\); addMessage\(msg\.content, 'bot', null, undefined, undefined, msg\.visuals\); \}/);
   assert.match(page, /if \(msg\.content\) addMessage\(msg\.content, 'bot', null, undefined, undefined, msg\.visuals\);/, "a reply written as it comes gets them too");
-  assert.match(page, /addMessage\(m\.content, 'bot', null, m\.ts \|\| null, m\.via \|\| null, m\.visuals\);/);
+  assert.match(page, /addMessage\(m\.content, 'bot', null, m\.ts \|\| null, m\.via \|\| null, m\.visuals\), m\.mark\);/);
   assert.match(page, /addMessage\(m\.content, role, null, undefined, m\.via, m\.visuals\);/, "a turn in another app shows them too");
   assert.match(page, /var el = drawVisual\(v, ts === undefined\);/, "only one arriving live moves into place");
   assert.match(page, /@media \(prefers-reduced-motion: reduce\) \{ \.vz-in, \.vz-in \.vz-row, \.vz-in \.vz-pin, \.vz-in \.vz-scale-mark, \.vz-in \.vz-plane, \.vz-in \.vz-legs::before \{ animation: none; \} \}/);

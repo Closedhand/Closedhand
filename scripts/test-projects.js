@@ -982,10 +982,10 @@ test("in the web chat's main conversation, a message about a project is answered
     "and the house move parking permit?",
     "📦 Not booked yet. The council form takes a week.",
   ], "the earlier exchange about it, picked, then this one, its words only");
-  assert.deepEqual(main.filter((m) => m.filedTo).map((m) => m.content), ["and the house move parking permit?", "📦 Not booked yet. The council form takes a week."], "marked in the chat, so never copied twice");
+  assert.deepEqual(main.filter((m) => m.filedTo).map((m) => m.content), ["Dana says the movers want the deposit by Friday", "Then Friday it is. Want a reminder?", "and the house move parking permit?", "📦 Not booked yet. The council form takes a week."], "each marked in the chat, carried in or answered, so never copied twice");
   assert.equal(here.projects.turnOf("u1"), null, "the turn is over");
 
-  assert.match(read("lib/projects.js"), /if \(how !== "follow"\) carryIn\(userId, p, chat, \{ after: true \}\);/, "by its emoji too, not only its topic");
+  assert.match(read("lib/projects.js"), /if \(how !== "follow"\) carryIn\(userId, p, chat, \{ after: true, whole: true \}\);/, "by its emoji too, not only its topic");
   // The emoji or the project open still file it, as before.
   const marked = await web.projects.fileTurn("u1", "📦 ok let me see it", { inPlace: true });
   assert.equal(marked && marked.how, "emoji");
@@ -996,6 +996,32 @@ test("in the web chat's main conversation, a message about a project is answered
   assert.match(engine, /project: project && !project\.inPlace \? project\.project : null \}\)/, "an open web chat shows a chat app's turn in Chat, where it is kept");
   assert.match(engine, /if \(project && project\.project && !project\.inPlace && project\.project\.id !== \(opts\.project \|\| null\) && typeof opts\.onProject === "function"\)/, "the web chat's view never moves for it");
   delete ctx.store.conversations.u1;
+});
+
+test("looking back for a project, the exchange just before counts, and a message Closedhand sent on its own stands alone", () => {
+  // Answered in place, the look-back ran before the new message was in the
+  // chat and took the last of theirs for it: the exchange just before, the
+  // one it carried on, was left out. A nudge sent hours after an exchange,
+  // and two notices of fixed reports, went into a project with the exchange
+  // before them.
+  const { projects } = loadProjects([move()]);
+  const now = Date.now();
+  const at = (min) => iso(now - min * 60000);
+  const chat = [
+    { role: "user", content: "when do the movers come?", ts: at(300) },
+    { role: "assistant", content: "Saturday at 9.", ts: at(299) },
+    { role: "assistant", content: "Your sister asked about the cake.", ts: at(200) },
+    { role: "user", content: "and the van?", ts: at(10) },
+    { role: "assistant", content: "Booked too.", ts: at(9) },
+  ];
+  const said = (xs) => xs.map((x) => x.map((m) => m.content));
+  assert.deepEqual(said(projects._exchangesBefore(chat, now, { whole: true })), [["when do the movers come?", "Saturday at 9."], ["Your sister asked about the cake."], ["and the van?", "Booked too."]]);
+  assert.deepEqual(said(projects._exchangesBefore([...chat, { role: "user", content: "the message answered" }], now)), said(projects._exchangesBefore(chat, now, { whole: true })), "after the reply, the message answered is left out as before");
+  const page = read("webapp/views/index.html");
+  assert.match(page, /if \(msg\.type === 'filed'\) \{ showFiled\(msg\); return; \}/, "an open web chat marks them as it happens");
+  assert.match(page, /wearMark\(addMessage\(m\.content, 'bot', null, m\.ts \|\| null, m\.via \|\| null, m\.visuals\), m\.mark\);/);
+  assert.match(page, /wearMark\(addMessage\(theirOwn\(m\), 'user'/, "theirs as well as Closedhand's");
+  assert.match(read("webapp/projects.js"), /m && m\.filedTo && emoji\.get\(m\.filedTo\) \? \{ \.\.\.m, mark: emoji\.get\(m\.filedTo\) \} : m/, "kept, the mark comes with the conversation");
 });
 
 test("a project's card leads to its page and its conversation as equals, its form has the way back, and closing the dashboard closes the form", () => {

@@ -3718,6 +3718,7 @@ var weatherGlyph = (function() {
           if (msg.type === 'project_gone') { if (window.projectGone) window.projectGone(msg.id); return; }
           // A turn or a message in another app: shown here too, live.
           if (msg.type === 'elsewhere') { showElsewhere(msg); return; }
+          if (msg.type === 'filed') { showFiled(msg); return; }
           // A turn in a conversation other than the one open here (another tab
           // or device has it open): it shows there, and here only in the list.
           if ('project' in msg && /^(typing|status|activity|stream_start|stream_token|stream_reset|stream_end|message)$/.test(msg.type) && (msg.project || null) !== (_placeProject || null)) {
@@ -4503,11 +4504,33 @@ var weatherGlyph = (function() {
     // opens it beside the chat, so they need not find the link (2026-12-09).
     if (role === 'bot' && ts === undefined && typeof text === 'string' && /#sandbox\b|\bSandbox tab\b/.test(text)) openSandbox('task');
     var parts = role === 'bot' && typeof text === 'string' ? followOnParts(text) : [text];
-    if (parts.length < 2) { addOneMessage(text, role, fileInfo, ts, text, via, visuals); return; }
-    var live = ts === undefined;
+    if (parts.length < 2) return addOneMessage(text, role, fileInfo, ts, text, via, visuals);
+    var live = ts === undefined, first = null;
     parts.forEach(function (part, i) {
-      if (!live || i === 0) addOneMessage(part, role, null, ts, text, via, i === 0 ? visuals : null);
+      if (!live || i === 0) { var el = addOneMessage(part, role, null, ts, text, via, i === 0 ? visuals : null); if (i === 0) first = el; }
       else setTimeout(function () { addOneMessage(part, role, null, ts, text, via); }, i * 900);
+    });
+    return first;
+  }
+
+  // A message of Chat that is kept in a project too wears the project's
+  // emoji at its start, theirs as well as Closedhand's (lib/projects.js
+  // markFiled). A reply that starts with it already is left as it is.
+  var unquoted = function (t) { return String(t || '').replace(REPLY_PREFIX, '').trim(); };
+  function wearMark(div, mark) {
+    if (!div || !mark || div.querySelector('.msg-mark') || unquoted(div._raw).indexOf(mark) === 0) return;
+    var host = div.classList.contains('bot') ? (div.querySelector('p') || div) : ([].slice.call(div.children).filter(function (c) { return c.tagName === 'SPAN'; }).pop() || div);
+    var span = document.createElement('span');
+    span.className = 'msg-mark'; span.textContent = mark + ' ';
+    host.insertBefore(span, host.firstChild);
+  }
+  // Marked as it happens: the message just answered, and the earlier ones
+  // carried into the project with it.
+  function showFiled(msg) {
+    if (_openProject || !msg.mark) return;
+    var said = (msg.said || []).map(unquoted);
+    [].slice.call(messagesEl.querySelectorAll('.message')).forEach(function (el) {
+      if (said.indexOf(unquoted(el._raw)) >= 0) wearMark(el, msg.mark);
     });
   }
 
@@ -4741,6 +4764,7 @@ var weatherGlyph = (function() {
     messagesEl.insertBefore(div, endOfThread());
     // Their own message, just sent, always shows; anything else keeps their place.
     scrollToBottom(role === 'user' && ts === undefined);
+    return div;
   }
 
   var typingInterval = null;
@@ -5339,7 +5363,7 @@ var weatherGlyph = (function() {
     var files = Array.isArray(m.files) ? m.files : [];
     var url = function (f) { return '/api/files/' + encodeURIComponent(f.id) + '/download'; };
     if (m.role === 'user') {
-      addMessage(theirOwn(m), 'user', files.map(function (f) { return { name: f.name, type: f.mime || '', url: url(f) }; }), m.ts || null, m.via || null);
+      wearMark(addMessage(theirOwn(m), 'user', files.map(function (f) { return { name: f.name, type: f.mime || '', url: url(f) }; }), m.ts || null, m.via || null), m.mark);
       return;
     }
     files.forEach(function (f) { var el = addFileMessage({ filename: f.name, mediaType: f.mime, size: f.size, url: url(f) }); if (el) { el._raw = m.content; el._ts = m.ts || null; } });
@@ -5347,7 +5371,7 @@ var weatherGlyph = (function() {
     // lib/engine.js HANDED_ON), never for them: a turn's files kept on it
     // showed, and so did the note beneath them (2026-12-09).
     if (/^\[[^\]]*\]$/.test(String(m.content || '').trim())) return;
-    addMessage(m.content, 'bot', null, m.ts || null, m.via || null, m.visuals);
+    wearMark(addMessage(m.content, 'bot', null, m.ts || null, m.via || null, m.visuals), m.mark);
   }
   // What the person sent: their words, kept beside the label Closedhand's LLM
   // reads for a file they sent ("[User uploaded file: ... what the picture

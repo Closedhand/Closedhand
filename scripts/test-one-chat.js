@@ -134,8 +134,8 @@ test("the turn's hook, proactive messages and the web chat page", () => {
   assert.match(page, /if \(msg\.type === 'elsewhere'\) \{ showElsewhere\(msg\); return; \}/);
   assert.match(page, /where\.textContent = 'on ' \+ VIA_NAMES\[via\];/);
   assert.match(page, /var firstOfVisit = !hasMessages && !_openProject;\n(\s*\/\/[^\n]*\n)*\s*if \(spoken === true && !hasMessages && window\.talkFirst && window\.talkFirst\(\)\) holdForAnswer\(\); else enterChatMode\(\);\n\s*if \(firstOfVisit\) loadEarlier\(\);/, "typing (or talking) from the opening screen carries the conversation on");
-  assert.match(page, /addMessage\(theirOwn\(m\), 'user', [^\n]*, m\.ts \|\| null, m\.via \|\| null\);/, "history says which app too");
-  assert.match(page, /addMessage\(m\.content, 'bot', null, m\.ts \|\| null, m\.via \|\| null, m\.visuals\);/);
+  assert.match(page, /addMessage\(theirOwn\(m\), 'user', [^\n]*, m\.ts \|\| null, m\.via \|\| null\), m\.mark\);/, "history says which app too");
+  assert.match(page, /addMessage\(m\.content, 'bot', null, m\.ts \|\| null, m\.via \|\| null, m\.visuals\), m\.mark\);/);
 });
 
 // A picture made in the web chat once reached WhatsApp only as the words
@@ -237,8 +237,8 @@ test("the files a turn sent are named on its answer, so looking back shows them"
   const start = page.indexOf("function showStored(m) {");
   const fn = page.slice(start, page.indexOf("\n  }\n", start) + 4);
   const shown = [];
-  const showStored = new Function("addFileMessage", "addMessage", "theirOwn", `${fn}; return showStored;`)(
-    (f) => { shown.push(["file", f.filename]); return {}; }, (text, role) => shown.push([role, text]), (m) => m.content);
+  const showStored = new Function("addFileMessage", "addMessage", "theirOwn", "wearMark", `${fn}; return showStored;`)(
+    (f) => { shown.push(["file", f.filename]); return {}; }, (text, role) => shown.push([role, text]), (m) => m.content, () => {});
   showStored({ role: "assistant", content: "[Handed to a background task, which carries on with this and sends what it finds here once done.]", files: [{ id: "a1", name: "shot.png", mime: "image/png", size: 4 }] });
   showStored({ role: "assistant", content: "Here it is.", files: [{ id: "a2", name: "image.jpg", mime: "image/jpeg", size: 4 }] });
   assert.deepEqual(shown, [["file", "shot.png"], ["file", "image.jpg"], ["bot", "Here it is."]]);

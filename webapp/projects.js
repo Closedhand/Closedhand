@@ -94,7 +94,13 @@ function register(app, { db, userId: who, withAppearance }) {
     const userId = owner(req, res); if (!userId) return;
     try {
       const projectId = String(req.query.project || "");
-      if (!projectId) { const t = await generalThread(userId); return res.json({ messages: shown(t && t.messages) }); }
+      // A message of Chat kept in a project too carries its emoji (lib/projects.js markFiled).
+      if (!projectId) {
+        const t = await generalThread(userId);
+        const list = shown(t && t.messages);
+        const emoji = list.some((m) => m && m.filedTo) ? new Map((await mine(userId)).map((p) => [p.id, p.emoji])) : null;
+        return res.json({ messages: emoji ? list.map((m) => (m && m.filedTo && emoji.get(m.filedTo) ? { ...m, mark: emoji.get(m.filedTo) } : m)) : list });
+      }
       const p = (await mine(userId)).find((x) => x.id === projectId);
       if (!p) return fail(res, new Error("That project is not here any more."), 404);
       const { data } = await db.from("conversation_threads").select("messages").eq("user_id", userId).eq("project_id", p.id).limit(1);

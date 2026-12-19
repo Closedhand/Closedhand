@@ -258,7 +258,7 @@ test("coming back to the tab, or a connection coming back, shows what arrived me
   assert.deepEqual([...box.f(picture, ["does this look right?"])].map((m) => m.content), ["No - it's about £3,180 too high."], "their message as typed counts as shown");
   const before = [{ role: "user", content: "[User uploaded file: att_2. A receipt for £12.] is this the right total?" }, { role: "assistant", content: "Yes." }];
   assert.deepEqual([...box.f(before, ["is this the right total?"])].map((m) => m.content), ["Yes."], "and an older one with only the label");
-  assert.match(page, /addMessage\(theirOwn\(m\), 'user', files\.map\(function \(f\) \{ return \{ name: f\.name, type: f\.mime \|\| '', url: url\(f\) \}; \}\), m\.ts \|\| null, m\.via \|\| null\);/, "shown as their words with the picture, never the description");
+  assert.match(page, /addMessage\(theirOwn\(m\), 'user', files\.map\(function \(f\) \{ return \{ name: f\.name, type: f\.mime \|\| '', url: url\(f\) \}; \}\), m\.ts \|\| null, m\.via \|\| null\), m\.mark\);/, "shown as their words with the picture, never the description");
   assert.match(page, /img\.src = f\.url \|\| 'data:' \+ f\.type \+ ';base64,' \+ f\.data;/);
   const engine = fs.readFileSync(path.join(__dirname, "..", "lib", "engine.js"), "utf8");
   assert.match(engine, /const sentTurn = \{ role: "user", content: `\$\{uploadLabel\} \$\{told\}`, said: userMessage \|\| "", \.\.\.\(sent\.length \|\| alsoSent\.length \? \{ files: \[\.\.\.sent, \.\.\.alsoSent\] \} : \{\}\) \};[\s\S]*?return \{ content: firstAttachmentContent, turn: sentTurn, settle \};[\s\S]{0,200}conversation\.push\(read\.turn\);/, "their words as typed, every file they sent");
