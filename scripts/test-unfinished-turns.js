@@ -66,5 +66,5 @@ test("every loop uses it: background runs, their sub-tasks, scheduled runs and c
   assert.match(agents, /if \(unfinished && retakes < 3\) \{[\s\S]{0,200}addNote\(messages, unfinished\);\n\s*continue;/);
   assert.match(read("lib/automations.js"), /if \(unfinished && retakes < 3\) \{[\s\S]{0,200}addNote\(messages, unfinished\);\n\s*continue;/);
   assert.match(read("lib/task-model.js"), /async function modelCall\(client, params, options = \{\}\) \{\n  const first = await callPaced\(client, params, options\);\n  return options\.moreRoom === false \? first : moreRoom\(/);
-  assert.match(read("lib/engine.js"), /response = await require\("\.\/task-model"\)\.moreRoom\(response, apiParams, \(roomier\) => llmClient\.messages\.create\(roomier, \{ \.\.\.written\.options\(\), conversation: threadKey \}\)\);/);
+  assert.match(read("lib/engine.js"), /response = await require\("\.\/task-model"\)\.moreRoom\(response, apiParams, \(roomier\) => \{\n\s*try \{ require\("\.\/user-mutex"\)\.touchMutexProgress\(userId\); \} catch \(_\) \{\}\n\s*return llmClient\.messages\.create\(roomier, \{ \.\.\.written\.options\(\), conversation: threadKey \}\);\n\s*\}\);/);
 });
