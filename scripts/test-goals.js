@@ -327,7 +327,7 @@ test("Closedhand's own steps start by themselves, one at a time, in the goal's p
   });
   const delivery = read("lib/task-delivery.js");
   assert.match(delivery, /const opening = table === "agent_tasks" && row\.runtime\?\.goalStep \? await require\("\.\/goal-steps"\)\.lead\(row\)\.catch\(\(\) => ""\) : "";/);
-  assert.match(delivery, /const said = opening && own \? `\$\{opening\}\\n\\n\$\{own\}` : own;/, "before the result, in its first message");
+  assert.match(delivery, /const said = await require\("\.\/term-meanings"\)\.withMeanings\(opening && own \? `\$\{opening\}\\n\\n\$\{own\}` : own, /, "before the result, in its first message");
   const server = read("webapp/server.js");
   assert.match(server, /from\("agent_tasks"\)\.select\("id"\)\.eq\("user_id", userId\)\.in\("id", stepTasks\)\.in\("status", \["pending", "running"\]\)/, "only while its task is going, and only the person's own tasks");
   assert.match(server, /plan: \(g\.plan \|\| \[\]\)\.map\(\(s\) => \(onIt\.has\(s\.task_id\) \? \{ \.\.\.s, on_it: true \} : s\)\)/);
