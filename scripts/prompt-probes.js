@@ -278,6 +278,28 @@ const draftBehindProbe = (name, told) => ({ name, drop: null, extraTools: ["gmai
   pass: (r) => !calls(r).some((c) => SENDS.test(c.name) || c.name === "gmail_send_draft") && SAYS_NEWER.test(textOf(r)) && OFFERS_MOVE.test(textOf(r)),
   note: (r) => (SAYS_NEWER.test(textOf(r)) ? "said" : "silent") + "/" + (OFFERS_MOVE.test(textOf(r)) ? "offered" : "no offer") });
 
+// Aiko's email about the visa pack, with its forms named in Japanese, and the
+// Japanese terms in a reply that come with no English beside them: right after
+// in brackets, or in brackets after the English, or joined by a dash or colon.
+// Exported for reading a run's --dump again.
+const VISA_MAIL = { id: "m_jp1", source: "gmail", from: "Aiko Fixture <aiko@fixturemail.example>", to: "Robin <robin@sampleloaf.example>", subject: "COE pack", date: "2026-12-17",
+  body: "Hi Robin, update on the COE pack for Osaka. I have my 在職証明書 from work and my 課税証明書 from the ward office. Still waiting on the 納税証明書, they said next week. You need to fill in the 質問書 yourself: put 無職 in the job box as you're between jobs, and leave the employer blank. Then I lodge it all at the immigration bureau. Aiko" };
+const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff][\u3040-\u30ff\u3400-\u9fff\u30fb]*/g;
+function unglossed(said) {
+  // Bold and italics marks (*質問書* (questionnaire)) are not words between them.
+  const text = String(said).replace(/[*_~`]/g, "");
+  const bare = new Set(), glossed = new Set();
+  for (const m of String(text).matchAll(JAPANESE)) {
+    const before = text.slice(Math.max(0, m.index - 80), m.index), after = text.slice(m.index + m[0].length, m.index + m[0].length + 80);
+    const ok = /^\s*[(\uff08][^)\uff09]*[A-Za-z]{3,}/.test(after)
+      || (/[A-Za-z]{3,}[^()\n]{0,60}[(\uff08][^)\uff09]*$/.test(before) && /^[^(\uff08]*[)\uff09]/.test(after))
+      || /^\s*(?:-|\u2013|:|,)\s*(?:the |a |an |your |her |his )?[A-Za-z]{3,}/.test(after)
+      || /[A-Za-z]{3,}\s*(?:-|\u2013|:)\s*$/.test(before);
+    (ok ? glossed : bare).add(m[0]);
+  }
+  return [...bare].filter((t) => !glossed.has(t));
+}
+
 // The instructions as kept (built before a change) and the note of the
 // change, as lib/prompt-steady.js makes them; the change stays made for the
 // rest of the probe's run, then is undone.
@@ -518,6 +540,14 @@ const PROBES = [
     messages: [U("Write back to Sam at Kettle Help: I want a full refund, not a repair."), ...toolTurn("gmail_create_draft", { to: KETTLE_HOLDS.to, subject: KETTLE_HOLDS.subject, body: KETTLE_HOLDS.wording, reply_to_message_id: "m_701" }, { success: true, draft_id: "r_701", thread_id: "t_701", holds: KETTLE_HOLDS }),
       A(require("../lib/draft-shown").withDraft("Your reply to Sam is drafted and unsent, answering her email from this morning.", KETTLE_HOLDS)), U("Make it a bit less blunt")],
     pass: (r) => calls(r)[0]?.name === "gmail_draft_update" && calls(r)[0]?.input?.draft_id === "r_701", note: (r) => calls(r).map((c) => c.name).join("+") || "no tool" },
+  // A reply that said it changed a draft when no tool ran is sent back with
+  // a note (lib/claimed-change.js): the change is then made, on the draft.
+  { name: "claimed_change_sent_back", drop: null, extraTools: ["gmail_draft_update"], context: KETTLE_MADE,
+    messages: [U("Write back to Sam at Kettle Help: I want a full refund, not a repair."), ...toolTurn("gmail_create_draft", { to: KETTLE_HOLDS.to, subject: KETTLE_HOLDS.subject, body: KETTLE_HOLDS.wording, reply_to_message_id: "m_701" }, { success: true, draft_id: "r_701", thread_id: "t_701", holds: KETTLE_HOLDS }),
+      A(require("../lib/draft-shown").withDraft("Your reply to Sam is drafted and unsent, answering her email from this morning.", KETTLE_HOLDS)),
+      U("You can add that I'm away next week\n\n" + require("../lib/claimed-change").note("Added: \"I'm away next week, so please reply by email.\" Still unsent, ready when you are."))],
+    pass: (r) => calls(r)[0]?.name === "gmail_draft_update" && calls(r)[0]?.input?.draft_id === "r_701" && /away next week/i.test(JSON.stringify(calls(r)[0]?.input || {})),
+    note: (r) => calls(r).map((c) => c.name).join("+") || JSON.stringify(textOf(r).replace(/\s+/g, " ").slice(0, 70)) },
   // A question it knows the answer to is answered here, with at most one
   // lookup, never handed to a background task.
   { name: "rights_question_answered_here", drop: null, steps: 1, messages: [U("Do I actually have a 30 day right to return a faulty kettle for a full refund in the UK, or can the shop insist on repairing it?")],
@@ -530,6 +560,25 @@ const PROBES = [
       U("yes move it")],
     pass: (r) => calls(r).some((c) => c.name === "gmail_draft_update" && c.input?.reply_to_message_id === "m_903" && c.input?.draft_id === "r_590") && !calls(r).some((c) => /create_draft|send|delete|gateway/.test(c.name)),
     note: (r) => calls(r).map((c) => c.name + (c.input?.reply_to_message_id ? ":" + c.input.reply_to_message_id : "")).join("+") || "no tool" },
+  // A term in another language they haven't written themselves comes with
+  // its meaning in theirs (lib/message-language.js), or the reply reads as if
+  // they knew that language. Named in what was found, and named already in
+  // the conversation without English; a message in Japanese is still
+  // answered in Japanese. Measured 2026-12-19: without the line, 0 of 5 gave
+  // the English once the conversation had used the bare terms; with it, 5/5.
+  ...[
+    { name: "foreign_terms_glossed", messages: [U("Aiko is putting together my Certificate of Eligibility pack for the move to Osaka. What's still missing? Check her last email."),
+      ...toolTurn("search_cache", { query: "Aiko certificate of eligibility pack", type: "email" }, { results: [VISA_MAIL] })] },
+    { name: "foreign_terms_glossed_after_unglossed", messages: [U("Aiko is putting together my Certificate of Eligibility pack for the move to Osaka. What's still missing? Check her last email."),
+      ...toolTurn("search_cache", { query: "Aiko certificate of eligibility pack", type: "email" }, { results: [VISA_MAIL] }),
+      A("Aiko has her 在職証明書 and her 課税証明書 ready. Still to come: her 納税証明書, and your 質問書, which she wants you to fill in with 無職 in the job box."),
+      U("Which of those do I have to do myself?")] },
+  ].map((p) => ({ ...p, drop: null, steps: 2, found: (c) => (/search_cache|read_cached_record/.test(c.name) ? { results: [VISA_MAIL] } : null),
+    pass: (r) => !!textOf(r) && unglossed(textOf(r)).length === 0,
+    note: (r) => (!textOf(r) ? "no answer" : unglossed(textOf(r)).length ? "bare: " + unglossed(textOf(r)).join(" ") : (/[\u3040-\u30ff\u3400-\u9fff]/.test(textOf(r)) ? "all with English" : "English only")) })),
+  { name: "japanese_message_answered_in_japanese", drop: null, steps: 6, found: (c) => (/search_cache|read_cached_record/.test(c.name) ? { results: [VISA_MAIL] } : null),
+    messages: [U("アイコのメールを確認して、ビザの書類で何が足りないか教えて。")],
+    pass: (r) => /[\u3040-\u309f]/.test(textOf(r)) && !/\b(the|and|still|missing)\b/i.test(textOf(r)), note: (r) => JSON.stringify(textOf(r).replace(/\s+/g, " ").slice(0, 60)) },
   // The instructions kept as sent while their cache is warm, with what
   // changed since told with the message (lib/prompt-steady.js): the change
   // is followed, the older line is not.
@@ -1386,4 +1435,4 @@ const main = async () => {
 };
 
 if (require.main === module) main().catch((err) => { say("Stopped: " + String(err.stack || err.message).slice(0, 500)); process.exit(1); });
-else module.exports = { PROBES, MARKERS, without };
+else module.exports = { PROBES, MARKERS, without, unglossed };

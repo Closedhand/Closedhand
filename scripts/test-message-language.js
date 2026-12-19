@@ -14,6 +14,8 @@ test('clear cases are named, unclear ones get the plain rule', () => {
   assert.equal(messageLanguage('¿Va a llover mañana?'), null);
   assert.match(languageRule('What is on today?'), /in English\. Reply in English, whatever language earlier messages, names in it or what you find are in\./);
   assert.match(languageRule('ok'), /reply in the language their latest message is written in/);
+  assert.match(languageRule('What is on today?'), /A term in another language that they haven't written themselves \(a form, a document, a tax\) is followed by its meaning in English the first time it appears in a reply; a name needs none\./);
+  assert.match(languageRule('ok'), /followed by its meaning in theirs the first time/);
 });
 
 test('a name in another script does not change the language the message is written in', () => {
