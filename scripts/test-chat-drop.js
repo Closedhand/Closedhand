@@ -1,7 +1,9 @@
-// The web chat's box: a file dragged anywhere over the chat lights it as
-// "Connect anything" is lit (one shared piece, interface.css), where a dashed
-// rectangle used to go round the box and the whole thread; dropped, it flares
-// once. And the thread meets the box through a short eased fade that softens
+// The web chat's box: a file dragged anywhere over the chat shows, calmly,
+// that the box takes it: a frosted panel with a fine accent edge, a still
+// glow, a page drifting gently down and "Drop to attach". A dashed rectangle
+// round the box and the thread came first, then the running lights of
+// "Connect anything", which read as busy and cheap. Dropped, one soft ring
+// goes out and settles. And the thread meets the box through a short eased fade that softens
 // under a growing blur, where a long straight fade laid a milky band over
 // pictures. Under the header it fades the same way over a shorter stretch,
 // where a hard line cut messages off.
@@ -11,12 +13,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const page = fs.readFileSync(path.join(__dirname, '..', 'webapp/views/index.html'), 'utf8');
 
-test('a file dragged over the chat lights its box with the shared lights, and dropping flares it once', () => {
-  for (const id of ['<div class="input-box-wrap" id="heroInputWrap">', '<div class="agent-lines" id="agentLines"></div>\n    <div class="input-box-wrap">']) {
-    assert.ok(page.includes(id + '\n      <span class="edge-glow" aria-hidden="true"></span><span class="edge-run" aria-hidden="true"></span>'), id);
-  }
-  assert.match(page, /body\.file-over \.input-box-wrap > :is\(\.edge-run, \.edge-glow\) \{ opacity: 1; --edge-lit: 1; \}/);
-  assert.match(page, /\.input-box-wrap\.landed > \.edge-glow \{ opacity: 1; animation: box-landed/);
+test('a file dragged over the chat shows the box takes it, calmly, and dropping sends one ring out', () => {
+  assert.doesNotMatch(page, /edge-run|edge-glow/, 'no running lights on the box');
+  assert.match(page, /body\.file-over \.input-box::after \{\n\s*content: 'Drop to attach';/);
+  assert.match(page, /body\.file-over \.docked-input \.input-box-wrap \{\n\s*border-color: rgba\(var\(--accent-rgb\),0\.7\);/, 'a fine accent edge: the box\'s own border, lit, never a second line inside it');
+  assert.match(page, /animation: drop-say 0\.3s ease both, drop-drift 2\.4s ease-in-out 0\.3s infinite;/, 'one motion: the page drifting');
+  assert.match(page, /\.input-box-wrap\.landed \{ animation: box-landed/);
+  assert.match(page, /prefers-reduced-motion: reduce\) \{ \.input-box-wrap\.landed, body\.file-over \.input-box::after, body\.file-over \.input-box::before \{ animation: none; \} \}/);
   assert.doesNotMatch(page, /\.chat-messages\.drag-over|\.docked-input\.drag-over|border: 2px dashed/, 'no rectangles');
   // Only files light it, and moving between the places that take one keeps it lit.
   assert.match(page, /if \(!hasFiles\(e\)\) return;\n\s+if \(counter\+\+ === 0\) fileOver\(true\);/);
