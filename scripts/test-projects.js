@@ -474,7 +474,7 @@ test("the pass after a turn: a project message updates that project only; any ot
 test("the engine, tools and claims check use projects", () => {
   const engine = read("lib/engine.js");
   assert.match(engine, /const marked = await projects\.markReply\(userId, finalText\);\n[\s\S]{0,200}?finalText = require\("\.\/plain-dashes"\)\.noEmDashes\(marked\.text\);\n\s*conversation\.push\(\{ role: "assistant", content: [^\n]*finalText \}\);/);
-  assert.match(engine, /const project = await projects\.openTurn\(userId, userMessage, \{ projectId: opts\.project \|\| null, pointedOnly: platform === "web" && !opts\.project \}\)[\s\S]{0,2000}const said = await ask\(userId, userMessage, fileData, chatId, false, turnOpts\);[\s\S]{0,900}\n\s*\} finally \{\n\s*if \(project\) await project\.close\(\)/);
+  assert.match(engine, /const project = await projects\.openTurn\(userId, userMessage, \{ projectId: opts\.project \|\| null, inPlace: platform === "web" && !opts\.project \}\)[\s\S]{0,2200}const said = await ask\(userId, userMessage, fileData, chatId, false, turnOpts\);[\s\S]{0,900}\n\s*\} finally \{\n\s*if \(project\) await project\.close\(\)/);
   assert.match(engine, /const filedId = marked\.projectId;/);
   assert.match(engine, /if \(attachmentId && filed && filed\.how !== "offer"\) \{\n\s*const many = imageSet && imageSet\.length > 1;\n\s*projects\.addFiles\(userId, filed\.id,/);
   assert.match(engine, /if \(tool\.coreWithProjects\) return projects\.hasProjects\(ctx\.activeUserId\);/);
@@ -591,7 +591,6 @@ test("a message sent with a project open in the web chat is in it, unless it sta
   assert.match(projects.getProjectsBlock("u1"), /THIS MESSAGE IS IN THE PROJECT 📦 House move \(it was sent with the project open\)/);
   assert.equal((await projects.markReply("u1", "Two things.")).text, "📦 Two things.");
   assert.equal((await projects.fileTurn("u1", "💍 and the venue?", { projectId: "aaaa1111-move" })).project.name, "Wedding", "an emoji says which project");
-  assert.match(read("lib/engine.js"), /projects\.openTurn\(userId, userMessage, \{ projectId: opts\.project \|\| null, pointedOnly: platform === "web" && !opts\.project \}\)/);
 });
 
 test("threads are gone: no commands for them in any chat app", () => {
@@ -925,25 +924,63 @@ test("after a restart, a follow-up still finds the project conversation of the l
   assert.equal(await later.projects.fileTurn("u1", "ok"), null, "not after half an hour");
 });
 
-test("in the web chat's main conversation, only a message pointed at a project goes into it", async () => {
+test("in the web chat's main conversation, a message about a project is answered where it was typed and copied into the project", async () => {
   // "Ok let me see it", typed in the main chat after a message that began with
-  // the project's emoji, was judged to carry the project on and jumped there.
+  // the project's emoji, once jumped into the project; kept out of projects
+  // instead, a stretch of talk about a move was answered without its record.
   const thread = { id: "t1", user_id: "u1", project_id: "aaaa1111-move", updated_at: iso(Date.now() - 5 * 60000), messages: [{ role: "assistant", content: "📦 The quote is drafted and waiting on your send." }] };
   const web = loadProjects([move()], '{"carries_on":true,"project":1}', { threads: [thread] });
   await web.projects.warm("u1");
-  const before = web.asked.length;
-  assert.equal(await web.projects.fileTurn("u1", "ok let me see it", { pointedOnly: true }), null, "it stays where it was typed");
-  assert.equal(await web.projects.fileTurn("u1", "what did Dana say about the house move?", { pointedOnly: true }), null, "nor by its topic");
-  assert.equal(web.asked.length, before, "and nothing is judged");
-  const marked = await web.projects.fileTurn("u1", "📦 ok let me see it", { pointedOnly: true });
-  assert.equal(marked && marked.how, "emoji", "the emoji still takes it there");
-  const open = await web.projects.fileTurn("u1", "ok let me see it", { pointedOnly: true, projectId: "aaaa1111-move" });
-  assert.equal(open && open.how, "open", "as does the project being open");
-  const chat = loadProjects([move()], '{"carries_on":true}', { threads: [thread] });
-  await chat.projects.warm("u1");
-  const followed = await chat.projects.fileTurn("u1", "ok let me see it");
-  assert.equal(followed && followed.how, "follow", "a chat app, one conversation, still carries it on");
-  assert.match(read("lib/engine.js"), /projects\.openTurn\(userId, userMessage, \{ projectId: opts\.project \|\| null, pointedOnly: platform === "web" && !opts\.project \}\)/);
+  const followed = await web.projects.fileTurn("u1", "ok let me see it", { inPlace: true });
+  assert.equal(followed && followed.how, "follow", "carrying the project on files it");
+  assert.match(web.projects.getProjectsBlock("u1"), /THIS MESSAGE IS IN THE PROJECT 📦 House move \(it carries on what was just said about it\)\. The conversation above is their main chat; this message and your reply are also kept in the project's own conversation\./);
+  assert.equal((await web.projects.markReply("u1", "Here it is.")).text, "📦 Here it is.", "the reply carries the project's emoji");
+
+  // A main chat running for the last few minutes: a chat app keeps the
+  // message there, as it would leave it; answered in place it is filed.
+  const ctx = require("../lib/context");
+  const now = Date.now();
+  const main = [
+    { role: "user", content: "Dana says the movers want the deposit by Friday", ts: iso(now - 4 * 60000) },
+    { role: "assistant", content: "Then Friday it is. Want a reminder?", ts: iso(now - 3 * 60000) },
+    { role: "user", content: "what's the weather tomorrow?", ts: iso(now - 2 * 60000) },
+    { role: "assistant", content: "Dry and mild.", ts: iso(now - 60000) },
+  ];
+  ctx.store.conversations.u1 = main;
+  const chatApp = loadProjects([move()], '{"carries_on":true,"project":1}');
+  await chatApp.projects.warm("u1");
+  assert.equal(await chatApp.projects.fileTurn("u1", "and the house move parking permit?"), null, "a chat app keeps a running exchange where it is");
+  const here = loadProjects([move()], '{"carries_on":true,"project":1,"exchanges":[1]}');
+  await here.projects.warm("u1");
+  const turn = await here.projects.openTurn("u1", "and the house move parking permit?", { inPlace: true });
+  assert.ok(turn && turn.inPlace, "answered where it was typed");
+  assert.equal(ctx.store.conversations.u1, main, "the conversation stays the main chat");
+  assert.match(here.projects.getProjectsBlock("u1"), /\(it is about it\)\. The conversation above is their main chat/);
+  main.push({ role: "user", content: "and the house move parking permit?" });
+  main.push({ role: "assistant", content: [{ type: "tool_use", id: "x", name: "project_get", input: {} }] });
+  main.push({ role: "user", content: [{ type: "tool_result", tool_use_id: "x", content: "..." }] });
+  main.push({ role: "assistant", content: "📦 Not booked yet. The council form takes a week." });
+  await turn.close();
+  const copy = here.log.inserts.find((r) => r.project_id === "aaaa1111-move");
+  assert.ok(copy, "the project's conversation is made");
+  assert.deepEqual(copy.messages.map((m) => m.content), [
+    "Dana says the movers want the deposit by Friday",
+    "Then Friday it is. Want a reminder?",
+    "and the house move parking permit?",
+    "📦 Not booked yet. The council form takes a week.",
+  ], "the earlier exchange about it, picked, then this one, its words only");
+  assert.deepEqual(main.filter((m) => m.filedTo).map((m) => m.content), ["and the house move parking permit?", "📦 Not booked yet. The council form takes a week."], "marked in the chat, so never copied twice");
+  assert.equal(here.projects.turnOf("u1"), null, "the turn is over");
+
+  // The emoji or the project open still file it, as before.
+  const marked = await web.projects.fileTurn("u1", "📦 ok let me see it", { inPlace: true });
+  assert.equal(marked && marked.how, "emoji");
+  const open = await web.projects.fileTurn("u1", "ok let me see it", { projectId: "aaaa1111-move" });
+  assert.equal(open && open.how, "open");
+  const engine = read("lib/engine.js");
+  assert.match(engine, /projects\.openTurn\(userId, userMessage, \{ projectId: opts\.project \|\| null, inPlace: platform === "web" && !opts\.project \}\)/);
+  assert.match(engine, /if \(project && project\.project && !project\.inPlace && project\.project\.id !== \(opts\.project \|\| null\) && typeof opts\.onProject === "function"\)/, "the web chat's view never moves for it");
+  delete ctx.store.conversations.u1;
 });
 
 test("a project's card leads to its page and its conversation as equals, its form has the way back, and closing the dashboard closes the form", () => {
@@ -1207,8 +1244,10 @@ test("deleting a project's conversation keeps the project, and the list shows on
 // the task it started were nowhere in Chat. The web chat is told, and opens
 // the project's conversation with the message at its end.
 test("a message that went into a project it was not sent to opens that project's conversation in the web chat", () => {
+  // Only from a project's own conversation (another project's emoji): from the
+  // main chat it is answered where it was typed (lib/projects.js answerInPlace).
   const engine = read("lib/engine.js");
-  assert.match(engine, /if \(project && project\.project && project\.project\.id !== \(opts\.project \|\| null\) && typeof opts\.onProject === "function"\) \{\n\s*try \{ opts\.onProject\(project\.project\); \}/);
+  assert.match(engine, /if \(project && project\.project && !project\.inPlace && project\.project\.id !== \(opts\.project \|\| null\) && typeof opts\.onProject === "function"\) \{\n\s*try \{ opts\.onProject\(project\.project\); \}/);
   assert.ok(engine.indexOf("opts.onProject(project.project)") > engine.indexOf("projects.openTurn(userId, userMessage"), "once the turn knows its project");
   assert.match(read("lib/web-chat-ws.js"), /onProject\(p\) \{\n\s*where = p\.id \|\| where;\n\s*sendToUser\(userId, \{ type: "in_project", project: \{ id: p\.id, emoji: p\.emoji \|\| null, name: p\.name \|\| "" \} \}\);/);
   const page = read("webapp/views/index.html");
