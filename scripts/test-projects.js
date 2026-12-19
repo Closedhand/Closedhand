@@ -144,6 +144,8 @@ test("a message with the emoji is in the project, with all of it; any other sees
   projects.invalidate("u1");
   assert.equal((await projects.markReply("u1", "Updated the project.")).text, "📦 Updated the project.", "a reply that changed its project still starts with its emoji");
   assert.equal((await projects.markReply("u1", "📦 Noted.")).text, "📦 Noted.", "never twice");
+  // Sent as follow-on messages, each part says where it belongs, not the first alone.
+  assert.equal((await projects.markReply("u1", "The van is booked.\n\n[[next]]\n\nThe permit is not.")).text, "📦 The van is booked.\n\n[[next]]\n\n📦 The permit is not.");
 
   const reply = await projects.fileTurn("u1", "[Replying to: \"💍 The venue is held until Friday\"]\n\nbook it");
   assert.equal(reply.how, "reply");
@@ -613,6 +615,7 @@ test("a routine can belong to a project: it runs with the project and reports in
   assert.match(read("lib/automations.js"), /prompt \+= await require\("\.\/projects"\)\.brief\(userId, automation\.project_id, "ROUTINE"\);/);
   const delivery = read("lib/task-delivery.js");
   assert.match(delivery, /const own = project && message && message\.trimStart\(\)\.startsWith\(project\.emoji\) \? message\.trimStart\(\)\.slice\(project\.emoji\.length\)\.trimStart\(\) : message;\n[^\n]*\n\s*const marked = project && said \? `\$\{project\.emoji\} \$\{said\.trimStart\(\)\}` : said;/, "once, at the start, with the emoji");
+  assert.match(delivery, /const inParts = \(t\) => \(project && t \? require\("\.\/follow-on"\)\.markEach\(require\("\.\/follow-on"\)\.withBreaks\(t\), project\.emoji\)/, "and on every part it is sent in");
   assert.match(delivery, /if \(sentText && project\) await require\("\.\/projects"\)\.said\(row\.user_id, project, sentText\);\n\s*else if \(sentText\)/, "kept in the project's conversation, not the general one");
   assert.match(read("migrations/069_routines_in_projects.sql"), /ALTER TABLE automations ADD COLUMN IF NOT EXISTS project_id uuid REFERENCES projects\(id\) ON DELETE SET NULL;/);
   const server = read("webapp/server.js");

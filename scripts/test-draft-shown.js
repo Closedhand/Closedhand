@@ -68,7 +68,7 @@ test("the chat and background tasks both show it; a sent draft is not shown", ()
   const SENDS_MAIL = new Function(agents.match(/const SENDS_MAIL = (\/.*\/);/)[0] + " return SENDS_MAIL;")();
   for (const name of ["gmail_send_draft", "outlook_send_draft", "send_mail_draft", "reply_to_mail", "gmail_send"]) assert.ok(SENDS_MAIL.test(name), name);
   assert.ok(!SENDS_MAIL.test("gmail_draft_update"));
-  assert.match(read("lib/task-delivery.js"), /await require\("\.\/draft-review"\)\.withReview\(require\("\.\/follow-on"\)\.withBreaks\(marked\), row\.runtime\?\.shownDraft \|\| null, \{ userId: row\.user_id, platform: dest\.platform, chatId: dest\.chatId \}\)/);
+  assert.match(read("lib/task-delivery.js"), /await require\("\.\/draft-review"\)\.withReview\(inParts\(marked\), row\.runtime\?\.shownDraft \|\| null, \{ userId: row\.user_id, platform: dest\.platform, chatId: dest\.chatId \}\)/);
 });
 
 test("a reply that could not read something on a site they are signed out of says where to sign in", () => {

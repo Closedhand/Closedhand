@@ -157,7 +157,7 @@ test("a long reply without marks is split anyway: the answer, then the rest in o
 test("replies and delivered results get the fallback before they are saved or sent", () => {
   assert.match(read("lib/engine.js"), /finalText = require\("\.\/follow-on"\)\.withBreaks\(finalText\);\n[\s\S]{0,300}?finalText = await require\("\.\/draft-review"\)\.withReview\(finalText, madeDraft, [^\n]+\n[\s\S]{0,300}?finalText = require\("\.\/signed-out"\)\.withSignInLine\(finalText, [^\n]+\n[\s\S]{0,160}?finalText = await require\("\.\/signed-out"\)\.withSandboxLink\(finalText\);\n\s*\/\/ A reply in a project starts with its emoji \(lib\/projects\.js\)\.\n\s*const marked = await projects\.markReply\(userId, finalText\);\n[\s\S]{0,200}?finalText = require\("\.\/plain-dashes"\)\.noEmDashes\(marked\.text\);\n\s*conversation\.push/);
   // A delivered result gets the breaks first; a draft the task changed follows as its own part (lib/draft-review.js).
-  assert.match(read("lib/task-delivery.js"), /const shown = marked && report \? await require\("\.\/draft-review"\)\.withReview\(require\("\.\/follow-on"\)\.withBreaks\(marked\), row\.runtime\?\.shownDraft \|\| null, [^\n]+\) : require\("\.\/follow-on"\)\.withBreaks\(marked\);/);
+  assert.match(read("lib/task-delivery.js"), /: require\("\.\/follow-on"\)\.withBreaks\(t\)\);\n\s*const shown = marked && report \? await require\("\.\/draft-review"\)\.withReview\(inParts\(marked\), row\.runtime\?\.shownDraft \|\| null, [^\n]+\) : inParts\(marked\);/);
 });
 
 test("web research in the foreground moves to the background after 40 seconds, other work after 100, once three rounds of tools have run", () => {
