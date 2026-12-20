@@ -833,7 +833,7 @@ test("the Pricing page: approved words, the price and LLM where the person is, o
   const script = read("closedhand-com/public/pricing.js");
   assert.match(script, /fetch\('\/api\/managed-models'/);
   assert.match(read("closedhand-com/lib/plus.js"), /app\.get\('\/api\/managed-models'[\s\S]{0,900}price: \(await prices\(req\.get\('cf-ipcountry'\)\)\)\?\.plus \|\| null,\n\s+longer: await longerPrices\(req\.get\('cf-ipcountry'\)\),\n\s+crypto: ahead \? ahead\.options\(\)\.crypto \|\| \[\] : \[\],\n\s+model: includedAi\?\.current\(\)\?\.name \|\| null,/);
-  assert.match(read("closedhand-com/views/home.html"), /By default Closedhand uses <a href="\/pricing">DeepSeek V4\.1 Flash Abliterated<\/a>, an abliterated LLM running in a TEE so nobody but you can read anything that goes in or comes out\. For those who prefer to bring their own LLM key instead, Closedhand works with any model of your choosing\./, "the home page leads with the uncensored LLM");
+  assert.match(read("closedhand-com/views/home.html"), /By default Closedhand uses <a href="\/pricing">DeepSeek V4\.1 Flash Abliterated<\/a>, an unrestricted LLM running in a TEE so nobody but you can read anything that goes in or comes out\. For those who prefer to bring their own LLM key instead, Closedhand works with any model of your choosing\./, "the home page leads with the uncensored LLM");
   assert.match(read("closedhand-com/public/account.js"), /about\.href = '\/pricing'; about\.textContent = model;/);
   // Subscribe pressed before Closedhand is set up: signed in with no account
   // behind it, the account page says to download Closedhand first, not a loop.
