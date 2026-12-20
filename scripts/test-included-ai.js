@@ -833,7 +833,7 @@ test("the Pricing page: approved words, the price and LLM where the person is, o
   const script = read("closedhand-com/public/pricing.js");
   assert.match(script, /fetch\('\/api\/managed-models'/);
   assert.match(read("closedhand-com/lib/plus.js"), /app\.get\('\/api\/managed-models'[\s\S]{0,900}price: \(await prices\(req\.get\('cf-ipcountry'\)\)\)\?\.plus \|\| null,\n\s+longer: await longerPrices\(req\.get\('cf-ipcountry'\)\),\n\s+crypto: ahead \? ahead\.options\(\)\.crypto \|\| \[\] : \[\],\n\s+model: includedAi\?\.current\(\)\?\.name \|\| null,/);
-  assert.match(read("closedhand-com/views/home.html"), /By default Closedhand uses <a href="\/pricing">DeepSeek V4\.1 Flash Abliterated<\/a>, an unrestricted LLM running in a TEE so nobody but you can read anything that goes in or comes out\. For those who prefer to bring their own LLM key instead, Closedhand works with any model of your choosing\./, "the home page leads with the uncensored LLM");
+  assert.match(read("closedhand-com/views/home.html"), /By default Closedhand uses <a href="\/pricing" data-model>DeepSeek V4\.1 Flash Abliterated<\/a>, an unrestricted LLM running in a TEE so nobody but you can read anything that goes in or comes out\. For those who prefer to bring their own LLM key instead, Closedhand works with any model of your choosing\./, "the home page leads with the uncensored LLM");
   assert.match(read("closedhand-com/public/account.js"), /about\.href = '\/pricing'; about\.textContent = model;/);
   // Subscribe pressed before Closedhand is set up: signed in with no account
   // behind it, the account page says to download Closedhand first, not a loop.
@@ -874,7 +874,7 @@ test("the Terms are agreed once before the personal URL is claimed, and say what
   assert.match(registration, /acceptedTerms: await termsAccepted\(\) \}\)\);/);
   for (const f of ["closedhand-com/views/terms.html"]) {
     const terms = read(f);
-    assert.match(terms, /<h2>12\. The uncensored LLM Closedhand provides<\/h2>\n\s*<p>With the free 7 days, the subscription or a plan paid ahead, your Closedhand assistant uses the uncensored LLM Closedhand provides \(currently DeepSeek V4\.1 Flash Abliterated\)\./, f);
+    assert.match(terms, /<h2>12\. The uncensored LLM Closedhand provides<\/h2>\n\s*<p>With the free 7 days, the subscription or a plan paid ahead, your Closedhand assistant uses the uncensored LLM Closedhand provides \(currently <span data-model>DeepSeek V4\.1 Flash Abliterated<\/span>\)\./, f);
     assert.match(terms, /The LLM operates for you alone, free from corporate content filters or artificial restrictions\. Closedhand reserves the right to switch its default LLM to a different uncensored model within a TEE if testing demonstrates verifiably superior performance\.<\/p>/, "a better one is tested first, and stays uncensored and in a TEE");
     assert.match(terms, /Breaking these ends your access immediately, without a refund\./);
     assert.match(terms, /up to one month's fair-use amount/, "the carry-over, here and nowhere else");

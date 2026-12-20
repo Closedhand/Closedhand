@@ -48,6 +48,15 @@ function fingerprint(rel) {
   return fingerprints.get(rel);
 }
 const pages = new Map();
+// The uncensored LLM Closedhand provides, by the name closedhand.com gives it
+// (INCLUDED_AI_MODEL_NAME): every page names it from that one setting, in an
+// element marked data-model, so changing the model needs no page edits and
+// the name is right before any script runs.
+let modelShown = null;
+function showModel(name) {
+  const shown = String(name || '').replace(/[<>&"]/g, '').trim().slice(0, 80) || null;
+  if (shown !== modelShown) { modelShown = shown; pages.clear(); }
+}
 function render(name) {
   if (!pages.has(name)) {
     // Every page people browse reports their steps (public/visit.js, lib/visits.js).
@@ -58,7 +67,8 @@ function render(name) {
       // A link preview's image, by its full address, versioned the same way:
       // apps keep a preview by its address, so a changed image gets a new one.
       .replace(/(content="https:\/\/closedhand\.com)(\/[^"#?]+\.(?:png|jpg|webp))"/g,
-        (whole, attr, url) => { const v = fingerprint(url.slice(1)); return v ? attr + url + '?v=' + v + '"' : whole; });
+        (whole, attr, url) => { const v = fingerprint(url.slice(1)); return v ? attr + url + '?v=' + v + '"' : whole; })
+      .replace(/(<([a-z][a-z0-9]*)\b[^>]*\sdata-model\b[^>]*>)[^<]*(<\/\2>)/g, (whole, open, tag, close) => (modelShown ? open + modelShown + close : whole));
     pages.set(name, html);
   }
   return pages.get(name);
@@ -177,6 +187,7 @@ function createApp({ db, env = process.env, request = fetch, startMailWorker = r
   // reach the maintainer's own Closedhand through those routes too.
   const notices = require('./lib/operator-notices').create({ db, env, request });
   const includedAi = require('./lib/included-ai').create({ db, env, request, notices });
+  showModel(includedAi.current()?.name);
   const ahead = require('./lib/ahead').create({ db, env, request, includedAi, notices, baseUrl });
   const plus = require('./lib/plus').create({ db, env, request, includedAi, ahead, notices, baseUrl });
   const capacity = require('./lib/capacity').create({ db, env, notices, includedAi, baseUrl });
