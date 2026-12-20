@@ -142,9 +142,10 @@ test('a reply handed to the background carries on as the chat\'s own request, wi
   assert.deepEqual([...announcedNames(later.messages)], ['umcp_office_rooms_book'], 'one a background job may not use is not announced');
 
   const engine = read('lib/engine.js'), agents = read('lib/agents.js');
-  assert.match(engine, /if \(lastSent\) snapshot\.chat = \{ system: lastSent\.system, tools: lastSent\.tools, messages: lastSent\.place\(messages\) \};/);
+  assert.match(engine, /if \(lastSent\) snapshot\.chat = \{ system: lastSent\.system, tools: lastSent\.tools, messages: lastSent\.place\(messages\)(?:, \.\.\.\(waitMet === THOUGHT \? \{ note: THOUGHT_NOTE \} : \{\}\))? \};/);
   assert.match(agents, /const carried = resumeState\?\.runtime\?\.request\?\.chat \|\| null;\n(?:\s+\/\/[^\n]*\n)*\s+let shownDraft = [^\n]+\n\s+const systemPrompt = carried \? carried\.system/);
-  assert.match(agents, /\.\.\.\(carried \? require\("\.\/task-evidence"\)\.carriedRequest\(carried, toolScope, messages\) : toolScope\.request\(messages\)\),/);
+  assert.match(agents, /const request = \(m\) => \(carried \? require\("\.\/task-evidence"\)\.carriedRequest\(carried, toolScope, m\) : toolScope\.request\(m\)\);/);
+  assert.match(agents, /system: systemPrompt,\n\s+\.\.\.request\(messages\),\n\s+\}, provider\);/, "every step of the task asks that way");
 });
 
 test('a message that follows the last reply closely carries on from what that reply sent and read', () => {
@@ -193,6 +194,6 @@ test('a task set for a moment a few minutes on starts from what the conversation
   assert.equal(lastRequest('u3', null, [{ role: 'assistant', content: 'Asked both.' }], t0 + 1000), null, 'nothing to start from without the request as it was sent');
   const scheduling = read('lib/scheduling.js');
   assert.match(scheduling, /require\("\.\/engine"\)\.lastRequest\(targetUserId, schedule\._threadId \|\| null, require\("\.\/conversation"\)\.getConversation\(targetUserId\)\)/);
-  assert.match(scheduling, /startAgent\(targetUserId, deliverPlatform, targetChatId, schedule\.prompt, from \? \[String\(schedule\.name \|\| schedule\.prompt\)\.slice\(0, 200\)\] : null, from\);/);
+  assert.match(scheduling, /startAgent\(targetUserId, deliverPlatform, targetChatId, schedule\.prompt, from \? \[String\(schedule\.name \|\| schedule\.prompt\)\.slice\(0, 200\)\] : null, from, \{ light: true \}\);/);
   assert.match(read('lib/tools/handlers.js'), /_threadId: ctx\.activeThreadId \|\| null,/);
 });

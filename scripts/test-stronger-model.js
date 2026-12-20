@@ -1,0 +1,80 @@
+// Where the settings name a stronger model for tasks than for chat (the
+// subscription's), it does a task's thinking: the first turn and the answer,
+// with the steps between on the chat model, and a question that needs careful
+// thought goes to it at once as a task. Routines stay on the chat model.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+
+const settings = (roles) => ({ profile: { settings: { model_config: {
+  connections: { primary: { backend: 'openai', baseUrl: 'https://llm.invalid/v1', apiKey: 'fixture' } },
+  roles: Object.fromEntries(Object.entries(roles).map(([role, model]) => [role, { connection: 'primary', model }])),
+} } } });
+
+test('a stronger model only where tasks name another model than chat', () => {
+  const { getStrongerClient } = require('../lib/llm');
+  assert.equal(getStrongerClient('u1', settings({ chat: 'fast-1', tasks: 'deep-2' }))?.model, 'deep-2');
+  assert.equal(getStrongerClient('u1', settings({ chat: 'fast-1', tasks: 'fast-1' })), null, 'the same model: none');
+  assert.equal(getStrongerClient('u1', settings({ chat: 'fast-1' })), null, 'no tasks model: none');
+  assert.equal(getStrongerClient('u1', { profile: { settings: {} } }), null, 'no model settings: none');
+});
+
+test('the careful-thought check answers yes, no, or nothing', async () => {
+  const stub = (rel, exports) => { const p = require.resolve(rel); const was = require.cache[p]; require.cache[p] = { id: p, filename: p, loaded: true, exports }; return () => { if (was) require.cache[p] = was; else delete require.cache[p]; }; };
+  let reply = 'yes', seen = null, fail = false;
+  const undo = [
+    stub('../lib/llm', { getInternalClient: () => ({ client: {}, model: 'fixture' }) }),
+    stub('../lib/task-model', { modelCall: async (client, req, opts) => { if (fail) throw Error('offline'); seen = { req, opts }; return { content: [{ type: 'text', text: reply }] }; } }),
+  ];
+  delete require.cache[require.resolve('../lib/hard-question')];
+  const hard = require('../lib/hard-question');
+  try {
+    const ask = (m) => hard.needsThought({ userId: 'u1', store: {}, userMessage: m, lastAssistant: 'Morning, Dara.' });
+    assert.equal(await ask('Should I go limited this year or stay a sole trader?'), true);
+    assert.equal(seen.req.max_tokens, 5); assert.equal(seen.req.effort, 'fast'); assert.equal(seen.opts.timeoutMs, 6000);
+    assert.match(seen.req.messages[0].content, /Morning, Dara\.[\s\S]*limited this year/, 'the message, after what came before it');
+    reply = 'No.'; assert.equal(await ask('thanks!'), false);
+    reply = 'maybe'; assert.equal(await ask('hmm'), null, 'no clear answer: the fast model answers');
+    fail = true; assert.equal(await ask('Which offer should I take?'), null, 'no answer: the fast model answers');
+    assert.equal(await hard.needsThought({ userId: 'u1', store: {}, userMessage: '  ' }), false);
+  } finally { undo.forEach((u) => u()); delete require.cache[require.resolve('../lib/hard-question')]; }
+});
+
+test('a task thinks with the stronger model and steps with the chat model', () => {
+  const agents = read('lib/agents.js');
+  assert.match(agents, /function thinkerFor\(userId, userStore, runtime\) \{\n\s+return runtime\?\.light \? null : getStrongerClient\(userId, userStore\);/, 'never for a routine');
+  // The first turn: the stronger model, in full, with the plan or the answer.
+  assert.match(agents, /const thinker = !currentTask\?\.runtime\?\.planned \? thinkerFor\(userId, userStore, currentTask\?\.runtime\) : null;/);
+  assert.match(agents, /addNote\(messages, FIRST_TURN\);\n\s+try \{\n\s+response = await createAgentResponse\(thinker\.client, \{ model: thinker\.model, effort: "strong", max_tokens: 8000, system: systemPrompt, \.\.\.request\(messages\) \}, provider, \{ timeoutMs: THINK_MS \}\);\n\s+response\.fromThinker = true;/);
+  assert.match(agents, /if \(endsTask\(e\)\) throw e;\n\s+console\.log\(`Agent \$\{taskId\} first turn not from the stronger model/, 'a failure leaves the turn to the chat model; a stop ends the task');
+  // The steps: the chat model.
+  assert.match(agents, /if \(!response\) \{\n\s+const \{ client: agentClient \} = getUserLLMClient\(userId, userStore\);/);
+  // The answer: the stronger model's, unless it wrote it already, with no tools.
+  assert.match(agents, /const writer = finalText\.trim\(\) && !response\.fromThinker \? thinkerFor\(userId, userStore, currentTask\?\.runtime\) : null;/);
+  assert.match(agents, /createAgentResponse\(writer\.client, \{ model: writer\.model, effort: "strong", max_tokens: 8000, system: systemPrompt, \.\.\.request\(asked\), tool_choice: \{ type: "none" \} \}, provider, \{ timeoutMs: THINK_MS \}\);/);
+  assert.match(agents, /const endsTask = \(e\) => e\?\.code === "TASK_STOPPED" \|\| e\?\.code === "TASK_BUDGET_EXCEEDED";/);
+  // Strong effort sends no thinking switch to the TEE's models: they think in full.
+  const { effortOptions } = require('../lib/model-policy');
+  assert.deepEqual(effortOptions({ reasoning: 'template' }, 'strong'), {});
+  // A routine's run is marked light.
+  assert.match(read('lib/scheduling.js'), /startAgent\(targetUserId, deliverPlatform, targetChatId, schedule\.prompt, [^\n]*, from, \{ light: true \}\);/);
+  assert.match(agents, /\.\.\.\(options\.light \? \{ light: true \} : \{\}\) \}\);/);
+});
+
+test('a question that needs careful thought goes to a task before the fast model answers', () => {
+  const engine = read('lib/engine.js');
+  // Asked beside recall, only where there is a stronger model and a hand-over could happen.
+  assert.match(engine, /if \(opts\.fromPerson && !opts\.resume && !isLight && !isQuick && chatId && !opts\._noHandover && !opts\._noYield\n\s+&& require\("\.\/llm"\)\.getStrongerClient\(userId, ctx\.activeUserStore\)\) \{\n\s+thoughtCheck = require\("\.\/hard-question"\)\.needsThought/);
+  // Read once the request is built and before it is sent; a yes hands it over at the next step.
+  assert.match(engine, /lastSent = \{ system: apiParams\.system[^\n]*\n[\s\S]{0,700}if \(thoughtCheck\) \{[\s\S]{0,400}setTimeout\(\(\) => r\(null\), THOUGHT_WAIT_MS\)[\s\S]{0,120}if \(said === true\) \{ waitMet = THOUGHT; continue; \}/);
+  assert.match(engine, /const THOUGHT_WAIT_MS = 2500;/);
+  // The task carries the request whole, with a note saying why, and the person is told it is being thought through.
+  assert.match(engine, /snapshot\.chat = \{ system: lastSent\.system, tools: lastSent\.tools, messages: lastSent\.place\(messages\), \.\.\.\(waitMet === THOUGHT \? \{ note: THOUGHT_NOTE \} : \{\}\) \};/);
+  assert.match(engine, /composeHandover\(userId, asked, \[\.\.\.toolsUsed\], elapsed, deliverPlatform, waitMet === THOUGHT\)/);
+  assert.match(engine, /thinking \? "telling the person you are thinking their question through properly and will answer here in a few minutes\."/);
+  assert.doesNotMatch(engine.match(/const THOUGHT_NOTE = "([^"]*)"/)[1], /—/);
+  // The task uses the note given in place of the usual one.
+  assert.match(read('lib/task-evidence.js'), /const note = \{ type: "text", text: chat\.note \|\| CARRIED_ON \};/);
+});

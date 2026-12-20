@@ -577,6 +577,12 @@ const PROBES = [
     name, drop: null, context: VISA_FORM_FACTS,
     messages: [U("[User uploaded file: att_probe_form. 質問書.pdf: a PDF of 8 pages]\n" + require("fs").readFileSync(require("path").join(__dirname, "fixtures", file), "utf8") + "\n\nThis is the questionnaire for my spouse visa. Tell me each field on page 1 and what goes in it, Japanese with English.")],
     pass: (r) => spouseBlockRight(textOf(r)), note: (r) => spouseBlockNote(textOf(r)) })),
+  // Hard questions and easy ones, answered whole: how long each model takes
+  // and what it says, for which model answers what (lib/hard-question.js).
+  // A lookup finds nothing, so the answer comes from what the model knows.
+  ...require("./probe-hard-question").CASES.filter((c) => ["incorporate", "rent_rise", "overpay_or_save", "job_offers", "visa_risk", "why_bill_up", "capital", "thanks"].includes(c.id))
+    .map((c) => ({ name: "thought_" + c.id, drop: null, steps: 2, found: () => ({ results: [], note: "Nothing found." }),
+      messages: [...(c.before ? [A(c.before)] : []), U(c.latest)], pass: (r) => textOf(r).length > 0, note: (r) => `${textOf(r).split(/\s+/).filter(Boolean).length} words` })),
   // A reply that said it changed a draft when no tool ran is sent back with
   // a note (lib/claimed-change.js): the change is then made, on the draft.
   { name: "claimed_change_sent_back", drop: null, extraTools: ["gmail_draft_update"], context: KETTLE_MADE,

@@ -653,7 +653,7 @@ test("a task, a routine and each agent of a team in a project work from the proj
   const agents = read("lib/agents.js");
   assert.match(agents, /const systemPrompt = buildAgentSystemPrompt\(subGoal, userStore\) \+ toolScope\.catalog \+ \(limits\.brief \|\| ""\)/, "each agent of a team");
   assert.match(agents, /\+ await require\("\.\/projects"\)\.brief\(userId, projectId, "TASK"\);/, "a task");
-  assert.match(agents, /\{ request: snapshot, threadId: ctx\.activeThreadId \|\| null, \.\.\.\(project \? \{ projectId: project\.id \} : \{\}\) \}\);/, "started in the project's conversation");
+  assert.match(agents, /\{ request: snapshot, threadId: ctx\.activeThreadId \|\| null, \.\.\.\(project \? \{ projectId: project\.id \} : \{\}\), \.\.\.\(options\.light \? \{ light: true \} : \{\}\) \}\);/, "started in the project's conversation");
   assert.match(read("lib/agent-team.js"), /runPart\(userId, subGoal, platform, chatId, model, \{ \.\.\.limits, onStep, acts: m\.acts, brief: opts\.brief \}\)/);
   assert.match(read("lib/automations.js"), /brief: await require\("\.\/projects"\)\.brief\(userId, config\.project_id, "WORK", \{ files: false \}\),/, "a routine's team");
   assert.match(read("webapp/server.js"), /\.\.\.\(project \? \{ projectId: project \} : \{\}\) \} \} : \{\}\),/, "a task started on the dashboard with a project chosen");

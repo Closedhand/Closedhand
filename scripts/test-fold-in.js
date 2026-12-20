@@ -178,7 +178,7 @@ test("a follow-up taken in is acknowledged at once, and a reply handed to the ba
   assert.match(engine, /takenIn\.push\(\.\.\.got\.map\(\(e, i\) => \(read\[i\] \? read\[i\]\.turn\.content : e\.text\)\)\);/, "a file taken in is carried as what it is");
   assert.match(engine, /const TAKEN_IN = "Got what you added, working it in";/);
   assert.match(engine, /const asked = \[userMessage, \.\.\.takenIn\]\.join\("\\n\\n"\);\n\s+const started = await startAgent\(userId, deliverPlatform, chatId, asked, null, snapshot\);/, "the task's goal holds it");
-  assert.match(engine, /const handover = lineShows && deliverPlatform !== "web" \? null : await composeHandover\(userId, asked, \[\.\.\.toolsUsed\], elapsed, deliverPlatform\);/, "and the line saying what carries on, in the web chat and where no live line says it");
+  assert.match(engine, /const handover = lineShows && deliverPlatform !== "web" \? null : await composeHandover\(userId, asked, \[\.\.\.toolsUsed\], elapsed, deliverPlatform, waitMet === THOUGHT\);/, "and the line saying what carries on, in the web chat and where no live line says it");
   assert.match(engine, /Their request: \$\{String\(userMessage \|\| ""\)\.slice\(0, 1200\)\}/);
   assert.doesNotMatch(read("lib/status-feed.js"), /"taken_in"/, "a step every platform shows");
 });

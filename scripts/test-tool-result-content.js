@@ -47,6 +47,7 @@ test('chat, background tasks, routines and Pulse all give a tool answer the same
   // cannot read one, so handing it over is safe whatever the person chose.
   // A background task's own model (the tasks role) routes them the same way.
   assert.match(read('lib/llm.js'), /const seeing = role === "chat" \|\| role === "tasks";[\s\S]{0,400}routeImages: seeing && \(!vision \|\| pick\.capabilities\?\.vision !== true\)/);
-  assert.match(read('lib/agents.js'), /getTasksClient\(/, "a background task uses the tasks client, which routes pictures");
+  assert.match(read('lib/agents.js'), /getUserLLMClient\(userId, userStore\)/, "a background task's steps use the chat's LLM client");
+  assert.match(read('lib/llm.js'), /const tasks = getConfiguredRole\("tasks", userStore\);/, "and its thinking the tasks role, which routes pictures too");
   assert.match(read('lib/pulse.js'), /getUserLLMClient\(/, "Pulse uses the chat's LLM client");
 });

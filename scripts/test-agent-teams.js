@@ -403,7 +403,7 @@ test("the task pauses, says so once, waits for as long as it takes, and asks bef
 });
 
 test("carrying on after a pause uses the LLM chosen now, and keeps the parts already done, whatever LLM did them", async () => {
-  assert.match(read("lib/agents.js"), /model = task\.runtime\?\.allowance \|\| prepared\.tier \? getTasksClient\(userId, userStore\)\.model : task\.model;/, "the tasks model chosen now");
+  assert.match(read("lib/agents.js"), /model = task\.runtime\?\.allowance \? resolveUserModel\(userId, task\.runtime\?\.modelTier \|\| "default", userStore\)/);
   assert.match(read("lib/agents.js"), /runPart: runMapSub,\n\s+previous: task\.team,/);
   capacity.reset();
   db.tables.agent_tasks.push({ id: "task-switch", user_id: "u-team", progress: [] });

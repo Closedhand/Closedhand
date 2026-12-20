@@ -1045,12 +1045,9 @@ test("a tasks model closedhand.com names is checked and used for background task
   const roles = fs.readFileSync(path.join(__dirname, "../closedhand-com/lib/included-ai.js"), "utf8");
   assert.match(roles, /tasks: models\[2\] \|\| models\[0\]/);
 
-  // The bot's tasks client: the tasks role where there is one, else chat, with pictures described for a model that can't see them.
+  // The bot's tasks role: pictures described for a model that can't see them.
   const llm = fs.readFileSync(path.join(__dirname, "../lib/llm.js"), "utf8");
-  assert.match(llm, /return getConfiguredRole\("tasks", userStore\) \|\| getUserLLMClient\(userId, userStore\);/);
   assert.match(llm, /const seeing = role === "chat" \|\| role === "tasks";[\s\S]{0,400}routeImages: seeing && \(!vision \|\| pick\.capabilities\?\.vision !== true\)/);
   assert.match(llm, /role === "tasks" \? "tasks" : "chat"/, "its use counted on its own");
-  const agents = fs.readFileSync(path.join(__dirname, "../lib/agents.js"), "utf8");
-  assert.match(agents, /const \{ client: agentClient \} = getTasksClient\(userId, userStore\);/, "a task's steps run on it");
-  assert.match(agents, /const model = getTasksClient\(userId, store\)\.model;/, "and its model goes with its client");
+  // How tasks use it: scripts/test-stronger-model.js.
 });
