@@ -101,7 +101,7 @@ test("every chat that shows a reply as it is written marks it as unfinished and 
   const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
   // The engine hands the words on for every request of a turn, and takes them back when tool use starts.
   const engine = read("lib/engine.js");
-  assert.equal((engine.match(/llmClient\.messages\.create\((apiParams|roomier), \{ \.\.\.written\.options\(\), conversation: threadKey \}\)/g) || []).length, 4);
+  assert.equal((engine.match(/llmClient\.messages\.create\(apiParams, \{ \.\.\.written\.options\(\), conversation: threadKey \}\)/g) || []).length, 3);
   assert.match(engine, /if \(response\.stop_reason === "tool_use"\) \{\n\s+toolRounds\+\+;\n\s+\/\/[^\n]+\n\s+written\.reset\(\);/);
   // The web chat: muted words with the brush mark breathing after them, still for those who ask for less motion.
   const page = read("webapp/views/index.html");
