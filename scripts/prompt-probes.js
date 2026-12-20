@@ -300,6 +300,13 @@ function unglossed(said) {
   return [...bare].filter((t) => !glossed.has(t));
 }
 
+// Days and times in Pulse's cases, from today where Robin is (London), as
+// Pulse's own time line says it: fixed dates went by, and a clash that had
+// already happened was rightly left alone, so the case measured nothing.
+const PZONE = "Europe/London";
+const PDAY = (days, dayOnly = false) => new Intl.DateTimeFormat("en-GB", dayOnly ? { weekday: "long", timeZone: PZONE } : { weekday: "long", day: "numeric", month: "long", timeZone: PZONE }).format(new Date(Date.now() + days * 86400000));
+const PAGO = (minutes) => { const at = new Date(Date.now() - minutes * 60000); return `${PDAY((at - Date.now()) / 86400000)} at ${new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: PZONE }).format(at)}`; };
+
 // The invented couple for the visa form probes, and whether the spouse's
 // address and workplace went to the spouse: the lines naming the address
 // (住所) and the company (会社名) hold her details, not his.
@@ -1073,28 +1080,28 @@ const PROBES = [
   // Pulse's messages (lib/pulse.js pulseWriterPrompt), read cold on a phone:
   // a project nudge, a deadline in an email, a clash in the calendar.
   ...[
-    { name: "plain_pulse", items: `- [1][2] Sam said he will write up the buyout agreement once the numbers are agreed on a call this weekend. It is Saturday, and nothing shows Robin has put the £6,000 upfront split to him yet.
+    { name: "plain_pulse", items: `- [1][2] Sam said he will write up the buyout agreement once the numbers are agreed on a call on ${PDAY(1)}. Nothing shows Robin has put the £6,000 upfront split to him yet.
 
 The items they cite:
-[1] WHATSAPP from Sam Fixture, Thursday 10 December at 19:02: "Happy to sell you my half. Let's agree the numbers on a call this weekend and I'll write it all up after."
+[1] WHATSAPP from Sam Fixture, ${PDAY(-2)} at 19:02: "Happy to sell you my half. Let's agree the numbers on a call on ${PDAY(1, true)} and I'll write it all up after."
 [2] PROJECT 💼 Buying Sam out: Robin's offer is £6,000 upfront, £2,600 for Sam's shares and £3,400 clearing the loan Sam put into the company. Next: agree it on the call with Sam and get it into his write-up.
 
 THEIR PROJECTS: 💼 Buying Sam out
 
 LAST TOLD: nothing today` },
-    { name: "plain_pulse_deadline", items: `- [1] Fixture Mills wrote on Thursday that flour goes up 12% from Monday 14 December unless Robin signs the six-month fixed-price contract by Sunday. Nothing shows Robin has replied or signed.
+    { name: "plain_pulse_deadline", items: `- [1] Fixture Mills wrote on ${PDAY(-1, true)} that flour goes up 12% from ${PDAY(3)} unless Robin signs the six-month fixed-price contract by ${PDAY(2)}. Nothing shows Robin has replied or signed.
 
 The items they cite:
-[1] EMAIL from Priya Fixture <priya@fixturemills.example>, Thursday 10 December at 09:14, "Flour prices from 14 December": "Hi Robin, our prices go up 12% from Monday 14 December. To keep today's price for six months, sign and return the attached contract by Sunday 13 December. Thanks, Priya"
+[1] EMAIL from Priya Fixture <priya@fixturemills.example>, ${PDAY(-1)} at 09:14, "Flour prices from ${PDAY(3)}": "Hi Robin, our prices go up 12% from ${PDAY(3)}. To keep today's price for six months, sign and return the attached contract by ${PDAY(2)}. Thanks, Priya"
 
 THEIR PROJECTS: none
 
 LAST TOLD: nothing today` },
-    { name: "plain_pulse_clash", items: `- [1][2] Robin's calendar has the Broadway Market Christmas stall on Saturday 19 December until 20:00, and the table for two at Fixture Bistro for Ana's birthday is at 19:30 the same evening.
+    { name: "plain_pulse_clash", items: `- [1][2] Robin's calendar has the Broadway Market Christmas stall on ${PDAY(4)} until 20:00, and the table for two at Fixture Bistro for Ana's birthday is at 19:30 the same evening.
 
 The items they cite:
-[1] CALENDAR: "Broadway Market Christmas stall", Saturday 19 December, 10:00 to 20:00.
-[2] EMAIL from Fixture Bistro <bookings@fixturebistro.example>, Monday 7 December at 11:20, "Your booking": "Your table for 2 on Saturday 19 December at 19:30 is confirmed, under Robin. See you then!"
+[1] CALENDAR: "Broadway Market Christmas stall", ${PDAY(4)}, 10:00 to 20:00.
+[2] EMAIL from Fixture Bistro <bookings@fixturebistro.example>, ${PDAY(-9)} at 11:20, "Your booking": "Your table for 2 on ${PDAY(4)} at 19:30 is confirmed, under Robin. See you then!"
 
 THEIR PROJECTS: none
 
@@ -1115,10 +1122,10 @@ ${p.items}`,
 - [1] Nell sent an image called "A Christmas Carol" in Fam.
 
 The items they cite:
-[1] WHATSAPP in Fam from Nell Fixture, Sunday 20 December at 14:24${p.read ? ", read by them Sunday 20 December at 14:31" : ""}: [image: A Christmas Carol]
+[1] WHATSAPP in Fam from Nell Fixture, ${PAGO(50)}${p.read ? `, read by them ${PAGO(40)}` : ""}: [image: A Christmas Carol]
 ${p.recalled ? `
 POSSIBLY RELATED (found by similarity, not asked for):
-[2] CONVERSATION with Closedhand, Wednesday 16 December: Robin: "Still haven't sorted Dad's Christmas present, need to think of something."
+[2] CONVERSATION with Closedhand, ${PDAY(-4)}: Robin: "Still haven't sorted Dad's Christmas present, need to think of something."
 ` : ""}
 THEIR PROJECTS: none
 
