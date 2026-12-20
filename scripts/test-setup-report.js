@@ -35,19 +35,17 @@ test("each change is sent once, with where setup waits and who the person is onc
 });
 
 test("a request setup makes that fails is sent with what the page was told", async () => {
-  const express = require("express");
-  const app = express();
-  report.watch(app);
-  app.post("/api/model-config/check", (req, res) => res.status(400).json({ error: "That key was refused by the provider." }));
-  app.get("/api/unrelated", (req, res) => res.status(500).json({ error: "not setup's" }));
-  const server = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const real = global.fetch;
-  try {
-    const call = (p, m) => require("node:http").request(base + p, { method: m }).end();
-    call("/api/model-config/check", "POST"); call("/api/unrelated", "GET");
-    await new Promise((r) => setTimeout(r, 300));
-  } finally { server.close(); global.fetch = real; }
+  let watcher;
+  report.watch({ use: (fn) => { watcher = fn; } });
+  const ask = (p, status, body) => {
+    const res = { statusCode: status, json: () => res };
+    watcher({ path: p }, res, () => {});
+    res.json(body);
+  };
+  ask("/api/model-config/check", 400, { error: "That key was refused by the provider." });
+  ask("/api/unrelated", 500, { error: "not setup's" });
+  ask("/api/setup/status", 200, { ready: false });
+  await new Promise((r) => setTimeout(r, 100));
   const problems = sent.filter((s) => s.body.event === "problem");
   assert.equal(problems.length, 1);
   assert.equal(problems[0].body.said, "That key was refused by the provider.");
