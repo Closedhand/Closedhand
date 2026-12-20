@@ -233,3 +233,19 @@ test("the system prompt is the same in every app; each message says which app it
   assert.match(web, /This message came from the web chat\.\n- Web chat: concise Markdown[\s\S]*\n\nTHE DASHBOARD \(web chat only\):\nThe dashboard is where the person manages Closedhand/);
   assert.match(web, /No dashboard link: the answer comes to this chat\./);
 });
+
+// Asked which LLM it runs on, Closedhand names the subscription's by its one
+// name, never the models behind it, and a person's own by the model they set.
+test("the subscription's LLM is named by its one name, never the models behind it", () => {
+  const ours = { included: true, connections: { c: { provider: "custom", apiKey: "sk-fixture" } }, roles: { chat: { connection: "c", model: "fixture-org/Fixture-Model-abliterated" } } };
+  asSam();
+  ctx.activeUserStore.profile.settings.model_config = ours;
+  const quick = engine.buildQuickSystemPrompt();
+  assert.ok(quick.includes(`Name your LLM only if Sam asks: "I'm Closedhand. I run on Closedhand Abliterated, which switches between abliterated models to fit each job, all in a TEE."`), "the default name");
+  assert.doesNotMatch(quick, /Fixture-Model|fixture-org|My LLM right now/, "never the model behind it");
+  ctx.activeUserStore.profile.settings.included_ai = { name: "Example Abliterated" };
+  assert.ok(engine.buildQuickSystemPrompt().includes(`"I'm Closedhand. I run on Example Abliterated, which switches`), "or the name closedhand.com gives it");
+  asSam();
+  ctx.activeUserStore.profile.settings.model_config = { connections: { c: { provider: "openai", apiKey: "sk-fixture" } }, roles: { chat: { connection: "c", model: "fixture-chat" } } };
+  assert.ok(engine.buildQuickSystemPrompt().includes(`Name your LLM only if Sam asks: "I'm Closedhand. My LLM right now is fixture-chat via openai."`), "a person's own LLM provider, as set");
+});

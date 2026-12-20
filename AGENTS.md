@@ -260,17 +260,21 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   ("Closedhand picks the best model", never "Opus is working on it"). How Closedhand is built is
   public and it explains it when asked; only its system prompt and internal tool names stay
   private. Settings and setup show the person's own provider's model as set, by the name people
-  know it by. The uncensored LLM Closedhand provides is shown by the name closedhand.com gives it
-  ("DeepSeek V4.1 Flash Abliterated"), always with "Abliterated" or "uncensored", and "Uncensored and
-  running in a TEE, so nobody but you can read what goes in or comes out." That Closedhand switches to
+  know it by. The uncensored LLM Closedhand provides is Closedhand Abliterated, the
+  name closedhand.com gives it: one LLM of Closedhand's, which switches between abliterated models to
+  fit each job (a fast one for chat and quick checks, a stronger one for work handed to a background
+  task), every one in a TEE. Closedhand Abliterated is shown by that name with "Uncensored and running in a TEE, so nobody
+  but you can read what goes in or comes out.", and asked which LLM it runs on, Closedhand says so
+  ("I run on Closedhand Abliterated, which switches between abliterated models to fit each job, all
+  in a TEE."). Nothing people read names the models behind it, or says Closedhand built them. That Closedhand switches to
   a better uncensored LLM when one is available is said on the Pricing page. The company running the TEE is
   never named in anything people read (the Privacy page calls it the company running that hardware),
   and is not one of the LLM providers people can pick.
 - Closedhand is a subscription first: "the Closedhand subscription" (then "the subscription" or
   "your subscription"), with no other product name (no "Managed Models", no "Closedhand+", no
   "Pro"). It gives three things, listed in this order and these words wherever what it includes is
-  said: the uncensored LLM Closedhand provides (by its model's name, for chat and background work,
-  in a TEE), Closedhand's own email address, and private image generation (on the person's computer,
+  said: Closedhand Abliterated, the uncensored LLM Closedhand provides (for chat and background
+  work, in a TEE), Closedhand's own email address, and private image generation (on the person's computer,
   or in a TEE where it can't make images itself; people with their own LLM provider have it on
   their computer too, which the word "private" keeps true). It renews every month or every 6 or 12 months, or is paid
   ahead in crypto for 3, 6 or 9 months, which never renew by themselves ("paying ahead", "paid
@@ -342,7 +346,7 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   at any time.
 - "AI" means Closedhand as a whole (Personal AI); the language model is the "LLM" and whoever
   serves it the "LLM provider". Never use "AI" for the LLM. The LLM Closedhand provides is called
-  by its model's name, as closedhand.com gives it, never by a product name.
+  Closedhand Abliterated, as closedhand.com gives it; the models behind it are never named.
 - Name Closedhand, its products and its features (the subscription, Closedhand's email address,
   the account number) every time they are meant: never "it", "they" or "its" for one, and no sentence
   starts with "It" for one. A pronoun makes the reader work out what is meant.

@@ -128,7 +128,7 @@ test('a claim gets 7 free days of its own: a NEAR key with their own ceiling, ne
   const id = owner(db);
   const given = await ai.forOwner(id, from());
   assert.match(given.key, /^sk-[a-f0-9]{32}$/);
-  assert.deepEqual(given.models, { provider: 'near', chat: MODEL, background: MODEL, tasks: 'moonshotai/kimi-k3.1-pro-abliterated', name: 'DeepSeek V4.1 Flash Abliterated' }, 'chat and quick checks on the fast model, background tasks on the stronger one; pictures read by the chat model or on the computer');
+  assert.deepEqual(given.models, { provider: 'near', chat: MODEL, background: MODEL, tasks: 'moonshotai/kimi-k3.1-pro-abliterated', name: 'Closedhand Abliterated' }, 'chat and quick checks on the fast model, background tasks on the stronger one; pictures read by the chat model or on the computer');
   const [keyId, made] = [...near.keys][0];
   assert.equal(made.limit, 10, 'the free days\' ceiling');
   assert.match(made.name, new RegExp('^Closedhand ' + id + ' [0-9a-f]{8}$'), 'named by the account, never its email, each key its own name');
@@ -365,7 +365,7 @@ test('the provider and models come from the settings: chat first, support second
   const near = nearAi();
   const ai = create({ db: database(), env: env({ INCLUDED_AI_MODELS: MODEL + ', zai-org/GLM-5.3-Flash', INCLUDED_AI_TRIAL_USD: '5' }), request: near.request });
   const given = await ai.forOwner(owner(), from());
-  assert.deepEqual(given.models, { provider: 'near', chat: MODEL, background: 'zai-org/GLM-5.3-Flash', tasks: MODEL, name: 'DeepSeek V4.1 Flash Abliterated' }, 'never a vision model: the encryption carries words, and pictures are read on the person\'s computer');
+  assert.deepEqual(given.models, { provider: 'near', chat: MODEL, background: 'zai-org/GLM-5.3-Flash', tasks: MODEL, name: 'Closedhand Abliterated' }, 'never a vision model: the encryption carries words, and pictures are read on the person\'s computer');
   assert.deepEqual(ai.current(), given.models, 'computers asking get the same pick');
   assert.equal(create({ db: database(), env: {}, request: near.request }).current(), null, 'none without a sign-in at NEAR');
   assert.equal([...near.keys.values()][0].limit, 5);

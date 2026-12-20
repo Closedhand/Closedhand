@@ -123,13 +123,13 @@ test("a skill is installed only past the safety scan, its warnings put to the pe
 });
 
 test("usage names the uncensored LLM without a cost, and prices the person's own LLM provider as the dashboard does", async () => {
-  ctx.activeUserStore = { profile: { settings: { included_ai: { name: "DeepSeek V4.1 Flash Abliterated" } } } };
+  ctx.activeUserStore = { profile: { settings: { included_ai: { name: "Closedhand Abliterated" } } } };
   answers = { "GET /api/usage/summary": { days: 7, rows: [
     { model: "managed", feature: "chat", calls: 40, tokens_in: 90000, tokens_out: 9000 },
     { model: "own-model-1", feature: "chat", calls: 10, tokens_in: 1000000, tokens_out: 100000, tokens_cached: 0, costed_calls: 0, cost_usd: 0 },
   ], prices: { "own-model-1": { in: 1, out: 4 } }, listed: {} } };
   const u = await tool("usage_summary", { days: 7 });
-  const ours = u.models.find((m) => m.model === "DeepSeek V4.1 Flash Abliterated");
+  const ours = u.models.find((m) => m.model === "Closedhand Abliterated");
   assert.equal(ours.calls, 40);
   assert.equal("cost_usd" in ours, false, "never a cost for the uncensored LLM");
   assert.equal(u.models.find((m) => m.model === "own-model-1").cost_usd, 1.4);

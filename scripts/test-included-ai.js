@@ -239,18 +239,18 @@ test("what Closedhand says about Managed Models follows the plan, keeping them f
   // With its price, as closedhand.com shows it where they are (2026-12-10).
   assert.match(included.endingText({ ...first, email: true, price: "£6" }, link, false, "Europe/London"), /For me to carry on after that, subscribe for £6 a month at closedhand\.com\/subscribe, which also keeps Closedhand's own email address, or connect/);
   assert.equal(included.nearlyUsedText(first, link, false),
-    "You've used most of the fair use of DeepSeek V4.1 Flash Abliterated. To carry on without a break, keep it with a subscription at closedhand.com/subscribe, or connect your own LLM provider in the dashboard (https://alex.closedhand.ai/dashboard#settings) (free ones work too).");
+    "You've used most of the fair use of Closedhand Abliterated. To carry on without a break, keep it with a subscription at closedhand.com/subscribe, or connect your own LLM provider in the dashboard (https://alex.closedhand.ai/dashboard#settings) (free ones work too).");
   assert.equal(included.nearlyUsedText({ name: "plus" }, "/dashboard#settings", true),
-    "You've used most of this month's fair use of DeepSeek V4.1 Flash Abliterated. To carry on without a break, [carry on to the end of the month](https://closedhand.com/carry-on), or connect your own LLM provider in the [dashboard](/dashboard#settings).");
+    "You've used most of this month's fair use of Closedhand Abliterated. To carry on without a break, [carry on to the end of the month](https://closedhand.com/carry-on), or connect your own LLM provider in the [dashboard](/dashboard#settings).");
   assert.doesNotMatch(included.nearlyUsedText({ name: "plus", extended: true }, link, false), /end of the month at/, "never offered twice in a month");
   assert.equal(included.usedUpText(first, link, false, "Europe/London"),
-    "You've reached the fair use of DeepSeek V4.1 Flash Abliterated, so I can't reply for now. Keep it with a subscription at closedhand.com/subscribe and I'll carry on, or connect your own LLM provider in the dashboard (https://alex.closedhand.ai/dashboard#settings) (free ones work too).");
+    "You've reached the fair use of Closedhand Abliterated, so I can't reply for now. Keep it with a subscription at closedhand.com/subscribe and I'll carry on, or connect your own LLM provider in the dashboard (https://alex.closedhand.ai/dashboard#settings) (free ones work too).");
   assert.equal(included.usedUpText({ name: "plus", renews_at: "2026-12-15T00:00:00.000Z", fair_use_renews_at: "2026-12-15T00:00:00.000Z" }, link, false, "Europe/London"),
-    "You've reached this month's fair use of DeepSeek V4.1 Flash Abliterated, so I can't reply until 15 December. Carry on to the end of the month at closedhand.com/carry-on, or connect your own LLM provider in the dashboard (https://alex.closedhand.ai/dashboard#settings).", "back on the day it renews, not the 1st");
+    "You've reached this month's fair use of Closedhand Abliterated, so I can't reply until 15 December. Carry on to the end of the month at closedhand.com/carry-on, or connect your own LLM provider in the dashboard (https://alex.closedhand.ai/dashboard#settings).", "back on the day it renews, not the 1st");
   assert.equal(included.usedUpText({ name: "plus", ends_at: "2026-12-15T00:00:00.000Z", extended: true }, link, false, "Europe/London"),
-    "You've reached this month's fair use of DeepSeek V4.1 Flash Abliterated, so I can't reply for now. Connect your own LLM provider in the dashboard (https://alex.closedhand.ai/dashboard#settings) to carry on.", "cancelled, still in its paid month: the same words, with no renewal to name");
+    "You've reached this month's fair use of Closedhand Abliterated, so I can't reply for now. Connect your own LLM provider in the dashboard (https://alex.closedhand.ai/dashboard#settings) to carry on.", "cancelled, still in its paid month: the same words, with no renewal to name");
   assert.equal(included.usedUpText({ name: "plus", ends_at: "2026-12-15T00:00:00.000Z" }, link, false, "Europe/London"),
-    "You've reached this month's fair use of DeepSeek V4.1 Flash Abliterated, so I can't reply for now. Carry on to the end of the month at closedhand.com/carry-on, or connect your own LLM provider in the dashboard (https://alex.closedhand.ai/dashboard#settings).");
+    "You've reached this month's fair use of Closedhand Abliterated, so I can't reply for now. Carry on to the end of the month at closedhand.com/carry-on, or connect your own LLM provider in the dashboard (https://alex.closedhand.ai/dashboard#settings).");
   assert.match(included.usedUpText({ name: "plus", renews_at: "2026-12-15T00:00:00.000Z", fair_use_renews_at: "2026-12-15T00:00:00.000Z", extended: true }, link, false, "Europe/London"), /until 15 December\. .* to carry on before then\.$/);
   // Every 6 months: back when this month's fair use renews, months before the subscription does.
   assert.match(included.usedUpText({ name: "plus", every: 6, renews_at: "2027-04-15T00:00:00.000Z", fair_use_renews_at: "2026-12-15T00:00:00.000Z" }, link, false, "Europe/London"), /so I can't reply until 15 December\. Carry on to the end of the month at closedhand\.com\/carry-on/);
@@ -307,7 +307,7 @@ test("the free 7 days: most of the fair use is said once, and their end once, in
   assert.equal(await job.check(), 0, "70% used, ten days left: nothing said");
   usage.now = 16.5;
   assert.equal(await job.check(), 1);
-  assert.match(told[0], /^You've used most of the fair use of DeepSeek V4.1 Flash Abliterated\./);
+  assert.match(told[0], /^You've used most of the fair use of Closedhand Abliterated\./);
   assert.equal(await job.check(), 0, "said once");
   store.box.settings.included_ai.plan.ends_at = new Date(Date.now() + 4 * 86400000).toISOString();
   store.box.settings.included_told.nearly = "first-month:" + store.box.settings.included_ai.plan.ends_at;
@@ -325,7 +325,7 @@ test("a subscription: most of the fair use is said once a month, and again after
   const usage = { now: 17 };
   const { job, told } = messages(store, usage);
   assert.equal(await job.check(), 1);
-  assert.match(told[0], /^You've used most of this month's fair use of DeepSeek V4.1 Flash Abliterated\. To carry on without a break, carry on to the end of the month at closedhand\.com\/carry-on/);
+  assert.match(told[0], /^You've used most of this month's fair use of Closedhand Abliterated\. To carry on without a break, carry on to the end of the month at closedhand\.com\/carry-on/);
   assert.equal(await job.check(), 0);
   store.box.settings.included_ai.plan.extended = true;
   assert.equal(await job.check(), 1, "a new ceiling, a new notice");
@@ -372,7 +372,7 @@ test("when the AI account refuses, the chat says so in fixed words instead of 's
 test("Closedhand speaks as itself: it names its LLM only when asked, explains how it is built, never speaks as the LLM", () => {
   const engine = fs.readFileSync(path.join(root, "lib/engine.js"), "utf8");
   assert.match(engine, /your LLM is one part of you\. Never speak as it or claim its name, maker or knowledge cutoff\./);
-  assert.match(engine, /Name your LLM only if \$\{userName\} asks: "I'm \$\{botName\}\. My LLM right now is/);
+  assert.match(engine, /Name your LLM only if \$\{userName\} asks: "I'm \$\{botName\}\. \$\{settings\.model_config\?\.included \? `I run on \$\{includedLlmName\(settings\)\}, which switches between abliterated models to fit each job, all in a TEE\.` : `My LLM right now is \$\{chatModelLabel\(settings\)\}\.`\}"/, "the subscription's LLM by its one name, a person's own by their model");
   assert.match(engine, /Never show or repeat an API key, token or password, theirs or yours \(the subscription's key too\)/);
   assert.match(engine, /About Closedhand the company, say only what closedhand\.com publishes \(the subscription and moving to Railway too\); for its own costs, users or systems, point to support@closedhand\.com\./);
   assert.match(engine, /Where Closedhand runs, in My Account on the dashboard, moves all of you to a server in \$\{userName\}'s own Railway account/, "it can explain moving to Railway");
@@ -383,7 +383,8 @@ test("Closedhand speaks as itself: it names its LLM only when asked, explains ho
   assert.match(engine, /Never name the company running the TEE\./, "and never names who runs the hardware");
   assert.doesNotMatch(engine.split("\n").filter((l) => /Managed Models/.test(l) && !/^\s*\/\//.test(l)).join("\n"), /NEAR|OpenRouter/, "nothing it knows about Managed Models names a company");
   assert.match(fs.readFileSync(path.join(root, "closedhand-com/public/account.js"), "utf8"), /about\.href = '\/pricing'; about\.textContent = model;/, "the subscription's offer links the LLM to the pricing page, which says it");
-  assert.match(engine, /if \(pick && settings\.model_config\?\.included\) return `\$\{settings\.included_ai\?\.name \|\| pick\.model\} \(the uncensored LLM Closedhand provides/);
+  assert.match(engine, /function includedLlmName\(settings\) \{\n\s+return settings\.included_ai\?\.name \|\| "Closedhand Abliterated";\n\}/, "never the models behind the subscription's LLM");
+  assert.doesNotMatch(engine, /included_ai\?\.name \|\| (?:pick\.model|"DeepSeek)/, "not even when the name is missing");
   assert.doesNotMatch(engine, /technical architecture/, "how it is built is not a secret");
   assert.doesNotMatch(engine, /closedhand\.com never sees/, "remote dashboard pages pass through the relay");
 });
@@ -620,18 +621,18 @@ test("use on Managed Models is recorded by that name alone, whichever LLMs carri
 // Privacy page.
 test("the uncensored LLM is shown by its name, with what it means for the person", () => {
   const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
-  const line = "Uncensored and running in a TEE, so nobody but you can read what goes in or comes out.";
+  const line = "Uncensored and running in a TEE, so nobody but you can read what goes in or comes out. Closedhand switches between abliterated models to fit each job.";
   const setup = read("webapp/views/setup.html"), dash = read("webapp/views/dashboard.html");
-  assert.ok(setup.includes('<strong id="model-included-name">DeepSeek V4.1 Flash Abliterated</strong>') && setup.includes(`<p class="note">${line}</p>`), "setup");
-  assert.ok(dash.includes('<h3 id="llm-managed-name"><span data-llm-name>DeepSeek V4.1 Flash Abliterated</span></h3>'), "Settings names it");
+  assert.ok(setup.includes('<strong id="model-included-name">Closedhand Abliterated</strong>') && setup.includes(`<p class="note">${line}</p>`), "setup");
+  assert.ok(dash.includes('<h3 id="llm-managed-name"><span data-llm-name>Closedhand Abliterated</span></h3>'), "Settings names it");
   assert.ok(dash.includes(`<p class="account-action-desc">${line}</p>\n                  <!-- Where the person stands`), "Settings says what the LLM is, then where the person stands");
   assert.doesNotMatch(dash.slice(dash.indexOf('id="llm-managed"'), dash.indexOf('id="included-ai-use"')), /closedhand\.com\/pricing/, "one link on the card, My Account");
   for (const page of [setup, dash]) assert.doesNotMatch(page, /llmHint\(|Managed Models<|sealed hardware/, "no hover naming the LLM, and no old name");
   assert.match(read("webapp/setup-state.js"), /modelIncludedName: settings\.included_ai\?\.name \|\| null/, "setup shows the name closedhand.com gave");
   assert.match(read("webapp/server.js"), /name: settings\.included_ai\?\.name \|\| null/, "and so does Settings");
   assert.match(read("closedhand-com/lib/included-ai.js"), /INCLUDED_AI_MODEL_NAME \|\| keys\.defaults\.name/);
-  assert.match(read("closedhand-com/lib/included-ai-near.js"), /name: 'DeepSeek V4\.1 Flash Abliterated'/, "NEAR's, by default");
-  assert.match(read("lib/engine.js"), /\(the uncensored LLM Closedhand provides\)/, "chat names the LLM when asked");
+  assert.match(read("closedhand-com/lib/included-ai-near.js"), /name: 'Closedhand Abliterated'/, "NEAR's, by default");
+  assert.match(read("lib/engine.js"), /I run on \$\{includedLlmName\(settings\)\}, which switches between abliterated models to fit each job, all in a TEE\./, "chat names the LLM when asked");
   // The company running the sealed hardware is named nowhere people read,
   // the Privacy page included, and is not a provider people can pick.
   for (const f of ["webapp/views/setup.html", "webapp/views/dashboard.html", "closedhand-com/public/account.js", "closedhand-com/views/home.html"]) {
@@ -728,7 +729,7 @@ test("a few days on Managed Models never hides a month of the person's own LLM p
       usageDays: 30, usageRows: [], usagePrices: {}, usageListed: {},
       document: { getElementById: (id) => (els[id] = els[id] || { style: {}, textContent: "" }) },
       fetch: async (url) => ({ json: async () => (url.startsWith("/api/usage/summary") ? { rows } : { state: inUse ? "in-use" : "available" }) }),
-      llmName: () => "DeepSeek V4.1 Flash Abliterated",
+      llmName: () => "Closedhand Abliterated",
       usageCost: (rs) => (rs.some((r) => r.model === "managed") ? NaN : rs.reduce((n, r) => n + r.tokens_in / 1e6, 0)),
       renderUsage: (rs) => rendered.push(rs.map((r) => r.model)),
       renderUsagePrices: () => {},
@@ -741,7 +742,7 @@ test("a few days on Managed Models never hides a month of the person's own LLM p
   const mixed = await run([day("deepseek-flash", 900, 25_000_000), day("managed", 50, 138_000)], false);
   assert.equal(mixed.managed, false, "tokens and spend, not a count of calls");
   assert.deepEqual(mixed.rendered, ["deepseek-flash"], "the chart and tiles are their own provider's");
-  assert.equal(mixed.sub, "About $25.00 with your LLM provider over these 30 days, and 50 calls on DeepSeek V4.1 Flash Abliterated.");
+  assert.equal(mixed.sub, "About $25.00 with your LLM provider over these 30 days, and 50 calls on Closedhand Abliterated.");
   const onManaged = await run([day("deepseek-flash", 900, 25_000_000), day("managed", 50, 138_000)], true);
   assert.equal(onManaged.managed, true, "on Managed Models now, how often");
   assert.equal(onManaged.sub, "What Closedhand has been doing.");
@@ -802,19 +803,19 @@ test("Usage exports its rows as CSV: tokens and cost for their own LLM provider,
   const ctx = vm.createContext({
     usageCost: (rs) => (rs[0].model === "deepseek-flash" ? rs[0].tokens_in * 0.3 / 1e6 : null),
     usageFeatureMeta: (f) => ({ label: { chat: "Chat", recall: "Recall" }[f] || "Other" }),
-    modelLabel: (m) => (m === "managed" ? "DeepSeek V4.1 Flash Abliterated" : m),
+    modelLabel: (m) => (m === "managed" ? "Closedhand Abliterated" : m),
   });
   vm.runInContext(code + "\nthis.csv = exportUsageCsv;", ctx);
   const row = (day, feature, model, calls, tin) => ({ day, feature, model, calls, tokens_in: tin, tokens_out: 1000 });
   const mixed = ctx.csv([row("2026-10-20", "chat", "deepseek-flash", 900, 2_000_000), row("2026-10-27", "chat", "managed", 30, 90_000), row("2026-10-20", "recall", "deepseek-flash", 300, 400_000)], false);
   assert.equal(mixed, [
     "Day,Kind of work,Model,Calls,Tokens in,Tokens out,Cost in USD (about)",
-    "2026-10-27,Chat,DeepSeek V4.1 Flash Abliterated,30,,,",
+    "2026-10-27,Chat,Closedhand Abliterated,30,,,",
     "2026-10-20,Chat,deepseek-flash,900,2000000,1000,0.6000",
     "2026-10-20,Recall,deepseek-flash,300,400000,1000,0.1200",
     "",
   ].join("\r\n"), "Managed Models rows carry no tokens or cost");
-  assert.equal(ctx.csv([row("2026-10-27", "chat", "managed", 30, 90_000)], true), "Day,Kind of work,Model,Calls\r\n2026-10-27,Chat,DeepSeek V4.1 Flash Abliterated,30\r\n");
+  assert.equal(ctx.csv([row("2026-10-27", "chat", "managed", 30, 90_000)], true), "Day,Kind of work,Model,Calls\r\n2026-10-27,Chat,Closedhand Abliterated,30\r\n");
   assert.match(page, /new Blob\(\[exportUsageCsv\(usageAll, usageManaged\)\]/, "the whole window, Managed Models days too, though the page shows their own provider's");
 });
 
@@ -833,7 +834,7 @@ test("the Pricing page: approved words, the price and LLM where the person is, o
   const script = read("closedhand-com/public/pricing.js");
   assert.match(script, /fetch\('\/api\/managed-models'/);
   assert.match(read("closedhand-com/lib/plus.js"), /app\.get\('\/api\/managed-models'[\s\S]{0,900}price: \(await prices\(req\.get\('cf-ipcountry'\)\)\)\?\.plus \|\| null,\n\s+longer: await longerPrices\(req\.get\('cf-ipcountry'\)\),\n\s+crypto: ahead \? ahead\.options\(\)\.crypto \|\| \[\] : \[\],\n\s+model: includedAi\?\.current\(\)\?\.name \|\| null,/);
-  assert.match(read("closedhand-com/views/home.html"), /By default Closedhand uses <a href="\/pricing" data-model>DeepSeek V4\.1 Flash Abliterated<\/a>, an unrestricted LLM running in a TEE so nobody but you can read anything that goes in or comes out\. For those who prefer to bring their own LLM key instead, Closedhand works with any model of your choosing\./, "the home page leads with the uncensored LLM");
+  assert.match(read("closedhand-com/views/home.html"), /By default the LLM is <a href="\/pricing" data-model>Closedhand Abliterated<\/a>, which switches between unrestricted models to fit each job, running in a TEE so nobody but you can read anything that goes in or comes out\. For those who prefer to bring their own LLM key instead, Closedhand works with any model of your choosing\./, "the home page leads with the uncensored LLM");
   assert.match(read("closedhand-com/public/account.js"), /about\.href = '\/pricing'; about\.textContent = model;/);
   // Subscribe pressed before Closedhand is set up: signed in with no account
   // behind it, the account page says to download Closedhand first, not a loop.
@@ -874,7 +875,7 @@ test("the Terms are agreed once before the personal URL is claimed, and say what
   assert.match(registration, /acceptedTerms: await termsAccepted\(\) \}\)\);/);
   for (const f of ["closedhand-com/views/terms.html"]) {
     const terms = read(f);
-    assert.match(terms, /<h2>12\. The uncensored LLM Closedhand provides<\/h2>\n\s*<p>With the free 7 days, the subscription or a plan paid ahead, your Closedhand assistant uses the uncensored LLM Closedhand provides \(currently <span data-model>DeepSeek V4\.1 Flash Abliterated<\/span>\)\./, f);
+    assert.match(terms, /<h2>12\. The uncensored LLM Closedhand provides<\/h2>\n\s*<p>With the free 7 days, the subscription or a plan paid ahead, your Closedhand assistant uses the uncensored LLM Closedhand provides, <span data-model>Closedhand Abliterated<\/span>\./, f);
     assert.match(terms, /The LLM operates for you alone, free from corporate content filters or artificial restrictions\. Closedhand reserves the right to switch its default LLM to a different uncensored model within a TEE if testing demonstrates verifiably superior performance\.<\/p>/, "a better one is tested first, and stays uncensored and in a TEE");
     assert.match(terms, /Breaking these ends your access immediately, without a refund\./);
     assert.match(terms, /up to one month's fair-use amount/, "the carry-over, here and nowhere else");
@@ -891,13 +892,13 @@ test("the maintainer's plan: kept by the computer, told about fair use like a su
   const plan = { name: "maintainer", renews_at: "2026-12-01T00:00:00.000Z", fair_use_renews_at: "2026-12-01T00:00:00.000Z", email: true };
   assert.equal(included.period(plan), "maintainer:2026-12-01T00:00:00.000Z", "most of the fair use is said once a month");
   const nearly = included.nearlyUsedText(plan, null, false), usedUp = included.usedUpText(plan, null, false, "UTC");
-  assert.equal(nearly, "You've used most of this month's fair use of DeepSeek V4.1 Flash Abliterated. To carry on without a break, connect your own LLM provider in the dashboard's Settings.");
-  assert.equal(usedUp, "You've reached this month's fair use of DeepSeek V4.1 Flash Abliterated, so I can't reply until 1 December. Connect your own LLM provider in the dashboard's Settings to carry on before then.");
+  assert.equal(nearly, "You've used most of this month's fair use of Closedhand Abliterated. To carry on without a break, connect your own LLM provider in the dashboard's Settings.");
+  assert.equal(usedUp, "You've reached this month's fair use of Closedhand Abliterated, so I can't reply until 1 December. Connect your own LLM provider in the dashboard's Settings to carry on before then.");
   for (const text of [nearly, usedUp]) assert.doesNotMatch(text, /subscri|carry-on|carry on to the end/, "nothing to pay for");
   const store = settingsStore({ included_api_key: policy.sealKey(KEY), model_config: { included: true }, included_ai: { models: MODELS, plan } });
   const { job, told } = messages(store, { now: 17 });
   assert.equal(await job.check(), 1);
-  assert.match(told[0], /^You've used most of this month's fair use of DeepSeek V4.1 Flash Abliterated\. To carry on without a break, connect your own LLM provider in the dashboard/);
+  assert.match(told[0], /^You've used most of this month's fair use of Closedhand Abliterated\. To carry on without a break, connect your own LLM provider in the dashboard/);
   assert.equal(await job.check(), 0, "once a month");
   const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   assert.match(read("webapp/included-ai-setup.js"), /const PLANS = \["first-month", "plus", "ended", "none", "maintainer", "ahead"\];/);

@@ -335,7 +335,7 @@ test("the home page's first screen notes the Gaia2 result quietly, linked to the
 
 test("the architecture page names the uncensored LLM in its TEE, makes pictures on the computer first, and names every way through closedhand.com", () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'closedhand-com/views/architecture.html'), 'utf8');
-  assert.match(page, /With the Closedhand subscription your LLM is <span data-model>DeepSeek V4\.1 Flash Abliterated<\/span>, uncensored and running in a TEE, and each message is encrypted for that sealed hardware before it leaves your computer\./);
+  assert.match(page, /With the Closedhand subscription your LLM is <span data-model>Closedhand Abliterated<\/span>, uncensored and running in a TEE, and each message is encrypted for that sealed hardware before it leaves your computer\./);
   assert.match(page, /only if you choose your own LLM provider does that provider see what it works on\./);
   assert.match(page, /Pictures are made on your computer, or in a TEE where that computer can’t\./, "the TEE only where the computer can't");
   assert.match(page, /closedhand\.com never sees[^<]*Closedhand’s own email address pass through sealed, and a question in the home page’s box is encrypted in your browser/, "the full never names the email address and the ask box");
@@ -426,13 +426,15 @@ test('every page that names the LLM Closedhand provides takes the name from the 
   const box = { fs, path, __dirname: path.join(__dirname, '../closedhand-com'), fingerprint: () => null };
   require('node:vm').runInNewContext(piece + 'this.render = render; this.showModel = showModel;', box);
   assert.match(src, /const includedAi = require\('\.\/lib\/included-ai'\)\.create\(\{ db, env, request, notices \}\);\n  showModel\(includedAi\.current\(\)\?\.name\);/);
-  box.showModel('Kimi K3.1 Pro Abliterated');
+  box.showModel('Example Abliterated');
   for (const name of ['home.html', 'pricing.html', 'architecture.html', 'terms.html']) {
     const html = box.render(name);
-    assert.match(html, /data-model>Kimi K3\.1 Pro Abliterated</, name);
-    assert.doesNotMatch(html, /DeepSeek V4\.1 Flash Abliterated/, name + ' names no other model');
+    assert.match(html, /data-model>Example Abliterated</, name);
+    assert.doesNotMatch(html, /Closedhand Abliterated/, name + ' names no other');
   }
   assert.match(box.render('benchmark.html'), /DeepSeek V4\.1 Flash Abliterated for all three/, 'the benchmark says the model it ran on');
   box.showModel(null);
-  assert.match(box.render('home.html'), /data-model>DeepSeek V4\.1 Flash Abliterated</, 'without a name, the page as written');
+  assert.match(box.render('home.html'), /data-model>Closedhand Abliterated</, 'without a name, the page as written');
+  // The subscription's LLM is one name: the models behind it are never named.
+  for (const name of ['home.html', 'pricing.html', 'architecture.html', 'terms.html']) assert.doesNotMatch(box.render(name), /DeepSeek|Kimi|Moonshot|NEAR/, name + ' names no model behind it');
 });

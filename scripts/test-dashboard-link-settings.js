@@ -253,7 +253,7 @@ test("the maintainer's My Account shows what real accounts see, greyed out, each
     plus: { available: true, active: false, nearly: false, extended: false, prices: { plus: "$39", extend: "$20" }, longer: [{ months: 6, price: "$210", monthly: "$35" }] } } } });
   await page.state.loadMyAccount();
   const el = page.el;
-  assert.equal(el("my-plan-state").textContent, "DeepSeek V4.1 Flash Abliterated is free for you as Closedhand's creator. This month's fair use renews on 1 January.");
+  assert.equal(el("my-plan-state").textContent, "Closedhand Abliterated is free for you as Closedhand's creator. This month's fair use renews on 1 January.");
   assert.equal(el("my-plan-status").textContent, "Free");
   // The offer to someone without the subscription, and a subscriber's card,
   // cancelling and payments: all shown. Carrying on is only for someone who
@@ -261,11 +261,11 @@ test("the maintainer's My Account shows what real accounts see, greyed out, each
   for (const id of ["my-plus-about", "my-plus-get", "my-plus-ways", "my-ahead", "my-agree", "my-card-row", "action-plus-cancel", "my-payments"]) assert.equal(el(id).hidden, false, id);
   assert.equal(el("my-plus-extend").hidden, true, "no Carry on beside Subscribe");
   assert.equal(el("action-plus-keep").hidden, true);
-  assert.match(el("my-plus-about").textContent, /^Subscribe for DeepSeek V4\.1 Flash Abliterated/);
+  assert.match(el("my-plus-about").textContent, /^Subscribe for Closedhand Abliterated/);
   assert.equal(el("my-plus-get").textContent, "Subscribe \u00b7 $39 a month");
   // Greyed, each saying why.
   for (const b of el("my-plan").querySelectorAll("button")) assert.equal(b.disabled, true, b.id || b.textContent);
-  assert.equal(el("my-plus-fine").textContent, "What people without the subscription see, greyed out because DeepSeek V4.1 Flash Abliterated is free for you.");
+  assert.equal(el("my-plus-fine").textContent, "What people without the subscription see, greyed out because Closedhand Abliterated is free for you.");
   assert.equal(el("my-card-desc").textContent, "Subscribers see the card they pay with here. You pay nothing, so there is none.");
   assert.equal(el("my-cancel-desc").textContent, "Subscribers cancel here. You pay nothing, so there is nothing to cancel.");
   assert.equal(el("my-payments-list").textContent, "None, as you pay nothing.");
@@ -286,7 +286,7 @@ test("My Account shows the Closedhand account whole, and Delete account says exa
   await withAccount.state.loadMyAccount();
   assert.equal(withAccount.el("my-account-facts").textContent, "Sign in withGoogle: a@example.com \u00b7 Microsoft: b@example.com", "the personal URL is in Closedhand addresses just below, not said twice");
   assert.equal(withAccount.el("my-plan").hidden, false);
-  assert.equal(withAccount.el("my-plan-state").textContent, "Your subscription gives you DeepSeek V4.1 Flash Abliterated and renews on 15 December.");
+  assert.equal(withAccount.el("my-plan-state").textContent, "Your subscription gives you Closedhand Abliterated and renews on 15 December.");
   assert.deepEqual([withAccount.el("my-plan-status").textContent, withAccount.el("my-plan-status").className], ["Active", "plan-status on"]);
   assert.equal(withAccount.el("my-plus-about").hidden, true, "a subscriber is not sold it again");
   assert.equal(withAccount.el("my-fair-use").hidden, false);
@@ -331,7 +331,7 @@ test("My Account shows the Closedhand account whole, and Delete account says exa
     plus: { available: true, active: false, prices: { plus: "$10" } } } } }));
   await own.state.loadMyAccount();
   assert.equal(own.el("my-plan-state").hidden, true, "nothing said about a plan they don't have");
-  assert.equal(own.el("my-plus-about").textContent, "Subscribe for DeepSeek V4.1 Flash Abliterated and private image generation.");
+  assert.equal(own.el("my-plus-about").textContent, "Subscribe for Closedhand Abliterated and private image generation.");
   assert.equal(own.el("my-plus-fine").textContent, "Cancel any time.");
   assert.equal(own.el("my-fair-use").hidden, true);
   assert.equal(own.el("my-plus-get").textContent, "Subscribe \u00b7 $10 a month");
@@ -347,7 +347,7 @@ test("My Account shows the Closedhand account whole, and Delete account says exa
     plus: { available: true, active: false, nearly: true, ahead_until: "2027-05-06T09:00:00.000Z", crypto, crypto_extend: "$30", prices: { plus: "$30", extend: "$30" } } } } });
   await paid.state.loadMyAccount();
   assert.deepEqual([paid.el("my-plan-status").textContent, paid.el("my-plan-status").className], ["Paid ahead", "plan-status on"]);
-  assert.equal(paid.el("my-plan-state").textContent, "DeepSeek V4.1 Flash Abliterated is paid until 6 May 2027. You've used most of this month's fair use.");
+  assert.equal(paid.el("my-plan-state").textContent, "Closedhand Abliterated is paid until 6 May 2027. You've used most of this month's fair use.");
   assert.equal(paid.el("my-fair-use").hidden, false, "this month's fair use, as one bar");
   assert.equal(paid.el("my-fair-use-renews").textContent, "This month's fair use renews in 6 days (" + soonDay + ").", "most of it used: in how many days it renews");
   assert.equal(paid.el("my-plus-get").hidden, true, "no subscription by card beside a plan paid in crypto");
@@ -399,7 +399,7 @@ test("My Account shows the Closedhand account whole, and Delete account says exa
   const six = accountPage(() => ({ body: { account: { provider: "google", url: "https://amber-fox-42.closedhand.ai", plan: { name: "plus", every: 6, renews_at: "2027-05-06T09:00:00.000Z", fair_use_renews_at: soon }, used: 0.3,
     plus: { available: true, active: true, every: 6, renews_at: "2027-05-06T09:00:00.000Z", longer, crypto, prices: { plus: "$30", extend: "$30", every: "$162" } } } } }));
   await six.state.loadMyAccount();
-  assert.equal(six.el("my-plan-state").textContent, "Your subscription gives you DeepSeek V4.1 Flash Abliterated and renews every 6 months, next on 6 May 2027.");
+  assert.equal(six.el("my-plan-state").textContent, "Your subscription gives you Closedhand Abliterated and renews every 6 months, next on 6 May 2027.");
   assert.equal(six.el("my-fair-use-renews").hidden, true, "not before most is used");
   assert.equal(six.el("my-ahead").hidden, true, "the other ways are for an account without a subscription");
   assert.equal(six.el("my-keep-desc").textContent, "Your subscription will carry on past the time you've paid for and renew every 6 months.");
@@ -642,8 +642,8 @@ test("Polar's own forms open over the whole window in a frame, and only Polar's 
   assert.equal(celebrated, 1, "subscribing is celebrated");
   assert.deepEqual(asked.at(-1), ["POST", "/api/plus/welcome"], "and Closedhand moves onto it at once");
   assert.equal(els["plus-welcome"].hidden, false);
-  assert.equal(els["plus-welcome-what"].textContent, "DeepSeek V4.1 Flash Abliterated is yours every month, and so is Closedhand's own email address.");
-  assert.equal(els["plus-welcome-state"].textContent, "Closedhand now runs on DeepSeek V4.1 Flash Abliterated. Your own LLM provider stays in Settings, under Models.");
+  assert.equal(els["plus-welcome-what"].textContent, "Closedhand Abliterated is yours every month, and so is Closedhand's own email address.");
+  assert.equal(els["plus-welcome-state"].textContent, "Now running on Closedhand Abliterated. Your own LLM provider stays in Settings, under Models.");
   assert.match(html, /<h3 id="llm-own-name">Your own LLM provider<\/h3>/, "and the way back to it is right there");
 
   // The frame itself (polar-form.js), the same in the web chat and the dashboard.
@@ -832,7 +832,7 @@ test("Models: a card for each way Closedhand can run, their own LLM provider fir
   assert.equal(els["included-ai-plan"].textContent, "Resume it in My Account.", "then one sentence; the plan itself is in My Account");
   box.llmStepTo("managed");
   assert.deepEqual([els["included-ai-use"].hidden, els["included-ai-confirm"].hidden, look().own], [true, false, "In use (plan-status on)"], "looking is not switching");
-  assert.equal(els["included-ai-confirm-text"].textContent, "Closedhand will run on DeepSeek V4.1 Flash Abliterated from now on. Switch back before 27 November to keep Closedhand replying. DeepSeek stays saved above, so you can switch back in one click.");
+  assert.equal(els["included-ai-confirm-text"].textContent, "Running on Closedhand Abliterated from now on. Switch back before 27 November to keep Closedhand replying. DeepSeek stays saved above, so you can switch back in one click.");
 
   // Managed Models in use, their own kept: theirs not in use, back in one click, named.
   box.state({ state: "in-use", plan: { name: "plus" }, ownKept: true, own: ["DeepSeek", "OpenAI"] });
@@ -853,7 +853,7 @@ test("Models: a card for each way Closedhand can run, their own LLM provider fir
   assert.match(html, /<button type="button" class="cta" id="own-ai-setup" onclick="llmStepTo\('own'\)">Set up your own LLM provider<\/button>/, "with none kept, setting one up is the main action");
   box.llmStepTo("own");
   assert.deepEqual([els["byok-panel"].style.display, els["byok-panel"].classList.contains("setting-up"), els["own-ai-setup"].hidden, els["own-ai-cancel"].hidden], ["", true, true, false]);
-  assert.equal(els["own-ai-line"].textContent, "Closedhand stays on DeepSeek V4.1 Flash Abliterated. What you save waits here until you choose to use it.");
+  assert.equal(els["own-ai-line"].textContent, "Staying on Closedhand Abliterated. What you save waits here until you choose to use it.");
 
   // Managed Models not theirs: no cards, just their own models.
   box.state(null);
@@ -932,7 +932,7 @@ test("the dashboard's later claim offers using Closedhand anonymously: the same 
     `<div id="url-anon-way" data-claim-way><button class="anon-go" id="url-anonymous" type="button">Or use Closedhand anonymously<span class="anon-arrow" aria-hidden="true">→</span></button><p>Subscription required, paid in crypto. No email needed. You will be given an account number that can't be recovered if lost.</p></div>`,
     '<h3>Use Closedhand anonymously<span data-info="No email means no recovery: if you lose your account number, nobody can get you back in." data-info-label="Before you choose"></span></h3>',
     '<p>Paid once in crypto and never renewed.</p>',
-    '<p class="anon-label">Includes <span data-llm-name>DeepSeek V4.1 Flash Abliterated</span>, Closedhand\'s own email address and private image generation. Prices in US dollars:</p>',
+    '<p class="anon-label">Includes <span data-llm-name>Closedhand Abliterated</span>, Closedhand\'s own email address and private image generation. Prices in US dollars:</p>',
     `<p id="url-anon-agree">By paying, you agree it starts straight away. If you change your mind, you keep what you paid for until it ends, instead of a refund.</p>`,
     'id="url-anon-go" type="button">Pay and continue anonymously</button>', '<button class="quiet-link" id="url-anon-back" type="button">Back</button>',
     "Closedhand uses abliterated LLMs by default. No company restricts what your assistant can say or do, and nobody but you can read anything that goes in or comes out. All we ask is that you use Closedhand within the law.",

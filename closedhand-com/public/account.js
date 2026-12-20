@@ -85,7 +85,7 @@
   function plus() {
     const p = data.plus || {}, prices = p.prices || {}, plan = data.plan || {};
     // The uncensored LLM Closedhand provides, by the name closedhand.com gives it.
-    const model = data.model || 'DeepSeek V4.1 Flash Abliterated';
+    const model = data.model || 'Closedhand Abliterated';
     const state = [];
     $('ahead').hidden = true; $('agree').hidden = true;
     const email = data.plan?.email;
@@ -219,7 +219,7 @@
   $('plus-manage').addEventListener('click', () => goTo('/api/plus/manage', $('plus-manage')));
   // Back from Polar's checkout.
   const back = new URLSearchParams(location.search).get('plus');
-  const welcome = back === 'welcome' ? 'Your Closedhand subscription has started. Your Closedhand moves onto ' + (data?.model || 'DeepSeek V4.1 Flash Abliterated') + ' within the hour.'
+  const welcome = back === 'welcome' ? 'Your Closedhand subscription has started. ' + (data?.model || 'Closedhand Abliterated') + ' takes over within the hour.'
     : back === 'extended' ? 'Done: you can carry on to the end of the month.'
     : back === 'ahead' ? 'Thank you. Your account is paid ahead once the payment is confirmed, usually within the hour.'
     : back === 'carrying' ? 'Thank you. You can carry on to the end of the month once the payment is confirmed, usually within the hour.' : '';

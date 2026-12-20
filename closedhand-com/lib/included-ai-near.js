@@ -118,7 +118,7 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
     // named here; NEAR's encryption carries pictures (near-private.js).
     // Chat and quick checks on the fast model; work handed to a background
     // task on the stronger, slower one (included-ai.js roles).
-    defaults: { models: 'deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated,deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated,moonshotai/kimi-k3.1-pro-abliterated', name: 'DeepSeek V4.1 Flash Abliterated' },
+    defaults: { models: 'deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated,deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated,moonshotai/kimi-k3.1-pro-abliterated', name: 'Closedhand Abliterated' },
     configured: () => session.configured(),
     // The sign-in, renewed as closedhand.com starts and each hour, and the
     // account it is for, so one NEAR stopped taking, or one for another
