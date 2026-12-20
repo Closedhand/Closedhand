@@ -177,7 +177,7 @@ test("a follow-up taken in is acknowledged at once, and a reply handed to the ba
   assert.match(engine, /opts\.onStatusEvent\(\{ type: "tool_start", toolName: "taken_in", description: TAKEN_IN, refs: got\.filter\(\(e\) => !e\.answered \|\| e\.alsoWork\)\.flatMap\(\(e\) => \[\]\.concat\(e\.ref \|\| \[\]\)\) \}\);\n\s+opts\.onStatusEvent\(\{ type: "tool_end", toolName: "taken_in", success: true, description: TAKEN_IN \}\);/);
   assert.match(engine, /takenIn\.push\(\.\.\.got\.map\(\(e, i\) => \(read\[i\] \? read\[i\]\.turn\.content : e\.text\)\)\);/, "a file taken in is carried as what it is");
   assert.match(engine, /const TAKEN_IN = "Got what you added, working it in";/);
-  assert.match(engine, /const asked = \[userMessage, \.\.\.takenIn\]\.join\("\\n\\n"\);\n\s+const started = await startAgent\(userId, deliverPlatform, chatId, asked, null, snapshot\);/, "the task's goal holds it");
+  assert.match(engine, /const asked = \[userMessage, \.\.\.takenIn\]\.join\("\\n\\n"\);\n\s+const started = await startAgent\(userId, deliverPlatform, chatId, asked, null, snapshot, waitMet === THOUGHT \? \{ thought: true \} : \{\}\);/, "the task's goal holds it");
   assert.match(engine, /const handover = lineShows && deliverPlatform !== "web" \? null : await composeHandover\(userId, asked, \[\.\.\.toolsUsed\], elapsed, deliverPlatform, waitMet === THOUGHT\);/, "and the line saying what carries on, in the web chat and where no live line says it");
   assert.match(engine, /Their request: \$\{String\(userMessage \|\| ""\)\.slice\(0, 1200\)\}/);
   assert.doesNotMatch(read("lib/status-feed.js"), /"taken_in"/, "a step every platform shows");

@@ -42,25 +42,25 @@ test('the careful-thought check answers yes, no, or nothing', async () => {
   } finally { undo.forEach((u) => u()); delete require.cache[require.resolve('../lib/hard-question')]; }
 });
 
-test('a task thinks with the stronger model and steps with the chat model', () => {
+test('a task steps with the chat model and the stronger model writes its answer', () => {
   const agents = read('lib/agents.js');
   assert.match(agents, /function thinkerFor\(userId, userStore, runtime\) \{\n\s+return runtime\?\.light \? null : getStrongerClient\(userId, userStore\);/, 'never for a routine');
-  // The first turn: the stronger model, in full, with the plan or the answer.
-  assert.match(agents, /const thinker = !currentTask\?\.runtime\?\.planned \? thinkerFor\(userId, userStore, currentTask\?\.runtime\) : null;/);
-  assert.match(agents, /addNote\(messages, FIRST_TURN\);\n\s+try \{\n\s+response = await createAgentResponse\(thinker\.client, \{ model: thinker\.model, effort: "strong", max_tokens: 8000, system: systemPrompt, \.\.\.request\(messages\) \}, provider, \{ timeoutMs: THINK_MS \}\);\n\s+response\.fromThinker = true;/);
-  assert.match(agents, /if \(endsTask\(e\)\) throw e;\n\s+console\.log\(`Agent \$\{taskId\} first turn not from the stronger model/, 'a failure leaves the turn to the chat model; a stop ends the task');
-  // The steps: the chat model.
-  assert.match(agents, /if \(!response\) \{\n\s+const \{ client: agentClient \} = getUserLLMClient\(userId, userStore\);/);
-  // The answer: the stronger model's, unless it wrote it already, with no tools.
-  assert.match(agents, /const writer = finalText\.trim\(\) && !response\.fromThinker \? thinkerFor\(userId, userStore, currentTask\?\.runtime\) : null;/);
+  // The steps: the chat model, quick for a question handed over for careful thought.
+  assert.match(agents, /const quickSteps = currentTask\?\.runtime\?\.thought && thinkerFor\(userId, userStore, currentTask\?\.runtime\);\n\s+const \{ client: agentClient \} = getUserLLMClient\(userId, userStore\);/);
+  assert.match(agents, /effort: quickSteps \? "fast" : currentTask\?\.runtime\?\.modelTier \|\| "default",/);
+  assert.doesNotMatch(agents, /FIRST_TURN|runtime\?\.planned/, 'no planning turn: it took minutes and made a team of a question');
+  // The answer: the stronger model's, thinking in full, with no tools.
+  assert.match(agents, /const writer = finalText\.trim\(\) \? thinkerFor\(userId, userStore, currentTask\?\.runtime\) : null;/);
   assert.match(agents, /createAgentResponse\(writer\.client, \{ model: writer\.model, effort: "strong", max_tokens: 8000, system: systemPrompt, \.\.\.request\(asked\), tool_choice: \{ type: "none" \} \}, provider, \{ timeoutMs: THINK_MS \}\);/);
+  assert.match(agents, /if \(endsTask\(e\)\) throw e;\n\s+console\.log\(`Agent \$\{taskId\} answer not from the stronger model/, "a failure leaves the steps' own answer; a stop ends the task");
   assert.match(agents, /const endsTask = \(e\) => e\?\.code === "TASK_STOPPED" \|\| e\?\.code === "TASK_BUDGET_EXCEEDED";/);
   // Strong effort sends no thinking switch to the TEE's models: they think in full.
   const { effortOptions } = require('../lib/model-policy');
   assert.deepEqual(effortOptions({ reasoning: 'template' }, 'strong'), {});
-  // A routine's run is marked light.
+  assert.deepEqual(effortOptions({ reasoning: 'template' }, 'fast'), { chat_template_kwargs: { enable_thinking: false } }, 'quick steps think not at all');
+  // A routine's run is marked light, a question's thought.
   assert.match(read('lib/scheduling.js'), /startAgent\(targetUserId, deliverPlatform, targetChatId, schedule\.prompt, [^\n]*, from, \{ light: true \}\);/);
-  assert.match(agents, /\.\.\.\(options\.light \? \{ light: true \} : \{\}\) \}\);/);
+  assert.match(agents, /\.\.\.\(options\.light \? \{ light: true \} : \{\}\), \.\.\.\(options\.thought \? \{ thought: true \} : \{\}\) \}\);/);
 });
 
 test('a question that needs careful thought goes to a task before the fast model answers', () => {

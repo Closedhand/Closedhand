@@ -1,5 +1,5 @@
 // A question that needs careful thought, where a stronger model exists, goes
-// to a task at once: the fast model writes nothing, the task carries the
+// to a task at once: the fast model writes nothing here, the task carries the
 // request as it would have been sent, with a note saying why, and the person
 // is told it is being thought through. With no stronger model, or a no from
 // the check, the fast model answers as before. Runs the real ask() for an
@@ -72,7 +72,8 @@ test("a question that needs careful thought is handed to a task before the fast 
   assert.equal(seen.checked, 1, "checked once");
   assert.equal(seen.fast, 0, "the fast model wrote nothing");
   assert.ok(seen.started, "a task was started");
-  const [userId, platform, chatId, goal, criteria, snapshot] = seen.started;
+  const [userId, platform, chatId, goal, criteria, snapshot, options] = seen.started;
+  assert.deepEqual(options, { thought: true }, "its steps quick, the stronger model writing its answer");
   assert.deepEqual([userId, platform, chatId, goal, criteria], ["u-test", "web", "chat-1", QUESTION, null]);
   assert.ok(Array.isArray(snapshot.chat.messages) && snapshot.chat.messages.length, "the request carried as it would have been sent");
   assert.ok(snapshot.chat.system, "with its system prompt");
