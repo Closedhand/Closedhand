@@ -838,7 +838,7 @@ test("the Pricing page: approved words, the price and LLM where the person is, o
   // Subscribe pressed before Closedhand is set up: signed in with no account
   // behind it, the account page says to download Closedhand first, not a loop.
   assert.match(read("closedhand-com/lib/plus.js"), /if \(!ownerId\) return res\.redirect\(302, '\/account\?then=subscribe' \+ \(none \? '&none=' \+ none : ''\)\);/);
-  assert.match(read("closedhand-com/public/account.js"), /window\.closedhandNoAccount\(\$\('none-note'\), none, path === '\/subscribe' \? 'Your free 7 days start in setup, and you can subscribe from there\.' : ''\);/);
+  assert.match(read("closedhand-com/public/account.js"), /window\.closedhandNoAccount\(\$\('none-note'\), none, path === '\/subscribe' \? 'Setup starts your free 7 days and lets you subscribe\.' : ''\);/);
   // Closedhand's own address comes with Managed Models: locked, with Unlock to what they include.
   const card = read("webapp/public/assistant-email.js");
   assert.match(card, /const locked = state\.entitled === false;\n\s+if \(locked\) \{[\s\S]{0,200}setAttribute\('class', 'assistant-email-lock'\)/, "a lock by the title");

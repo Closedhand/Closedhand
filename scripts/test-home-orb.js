@@ -264,7 +264,7 @@ test("signing in to find a Closedhand never makes an account: the other provider
       return { text: text(note), way: way && (way.href || way.attrs['data-send-link'] !== undefined && 'send-link'), hidden: note.hidden };
     };
     const phone = say('Mozilla/5.0 (iPhone)', true, null), mac = say('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', false, null), pc = say('Mozilla/5.0 (Windows NT 10.0)', false, null), back = say('Mozilla/5.0 (Macintosh)', false, 'https://sample.closedhand.ai');
-    assert.equal(phone.text, 'No Closedhand account uses this Google sign-in yetYour Closedhand assistant runs on a computer, and setting it up there makes your account.Send yourself the link');
+    assert.equal(phone.text, 'No Closedhand account uses this Google sign-in yetYour Closedhand assistant runs on a computer and needs to be set up there to create your account.Send yourself the link');
     assert.equal(phone.way, 'send-link');
     assert.equal(mac.way, '/download/mac');
     assert.match(mac.text, /Download free for Mac$/);

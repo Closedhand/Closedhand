@@ -48,7 +48,7 @@
     note.replaceChildren();
     note.append(el('strong', 'none-title', 'No Closedhand account uses this ' + name + ' sign-in' + (known ? '' : ' yet')));
     if (known) note.append(el('p', 'none-other', 'Set Closedhand up with ' + other + '? Sign in with ' + other + ' below.'));
-    else note.append(el('p', 'none-lead', 'Your Closedhand assistant runs on a computer, and setting it up there makes your account.' + (then ? ' ' + then : '')), way());
+    else note.append(el('p', 'none-lead', 'Your Closedhand assistant runs on a computer and needs to be set up there to create your account.' + (then ? ' ' + then : '')), way());
     note.hidden = false;
   };
 })();

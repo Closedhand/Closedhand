@@ -40,7 +40,7 @@
       // From Subscribe on the Pricing page, before Closedhand is set up, the
       // subscription belongs to the account setup makes, so it says so.
       if (none === 'google' || none === 'microsoft') {
-        window.closedhandNoAccount($('none-note'), none, path === '/subscribe' ? 'Your free 7 days start in setup, and you can subscribe from there.' : '');
+        window.closedhandNoAccount($('none-note'), none, path === '/subscribe' ? 'Setup starts your free 7 days and lets you subscribe.' : '');
       }
       return show('signed-out');
     }
