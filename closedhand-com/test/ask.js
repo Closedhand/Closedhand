@@ -400,7 +400,14 @@ test('the page: the box and its script are on the home page, and what it says is
   assert.match(script, /unlock\.textContent = handheld \? PHONE_UNLOCKS : UNLOCKS;/);
   assert.match(script, /var PHONE_UNLOCKS = 'Download to keep chatting, with images and actions';/, 'on one line on a phone, narrow ones too');
   assert.match(script, /var ways = byId\(handheld \? 'firstSteps' : 'ways'\)/, "a phone's goes to the card that says to download on a computer");
-  assert.match(script, /go\.insertAdjacentHTML\('beforeend', SHARE \+ '<span class="ask-share-words">Send yourself the link<\/span>'\);/, 'the button after the last question has the same sign');
+  // A phone's way on is the card's one "Send yourself the link" (send-link.js), sharing
+  // closedhand.com to open on a computer; the box points to it as a computer's points to Download.
+  const sendLink = fs.readFileSync(path.join(__dirname, '..', 'public', 'send-link.js'), 'utf8');
+  assert.match(home, /<div class="first-steps handheld-only" id="firstSteps">[\s\S]*?<button type="button" class="send-link" data-send-link>[\s\S]*?<span class="send-link-words">Send yourself the link<\/span><\/button>\n    <\/div>/);
+  assert.equal((home.match(/Send yourself the link/g) || []).length, 1, 'one such button on the page');
+  assert.match(sendLink, /if \(navigator\.share\) return navigator\.share\(\{ title: 'Closedhand', url: HERE \}\)/);
+  assert.match(sendLink, /document\.dispatchEvent\(new CustomEvent\('ch-send-link'\)\);/);
+  assert.match(script, /document\.addEventListener\('ch-send-link', went\);/, 'sending the link counts as going on to the download');
   assert.match(script, /unlock\.addEventListener\('click', down\);/);
   assert.doesNotMatch(home + script, /ask-chip/);
   // How many messages are left: a mark for each and the same in words, never a zero. "Here" keeps
@@ -409,7 +416,7 @@ test('the page: the box and its script are on the home page, and what it says is
   // Used up, phone and computer say the same: the download, and that it needs no card.
   assert.match(script, /say\(null, 'Download Closedhand below to carry on' \+ \(state\.turns\.length \? ': this conversation will be waiting in the web chat\. ' : '\. '\) \+ NO_CARD\);/);
   assert.match(script, /if \(!\(state\.left > 0\)\) \{ note\.hidden = true; return; \}/);
-  assert.match(script, /next = document\.createElement\(handheld \? 'div' : 'button'\);/);
+  assert.match(script, /next = document\.createElement\('button'\);[\s\S]*?next\.addEventListener\('click', down\);/);
   // Accuracy and honesty come first: nothing invented, "I don't know" said plainly, working shown and
   // mistakes put right. Then it answers as asked, unkind questions too, and gives its own pick, well
   // known or obscure. Rules for kinds of question, never for one question, and none that push it to

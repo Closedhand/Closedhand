@@ -136,13 +136,10 @@
   }
 
   function went() { if (state.turns.length) fetch('/api/ask/went', { method: 'POST' }).catch(function () {}); }
-  // Where a conversation leads: Closedhand itself. A computer has the
-  // download just below, so the whole piece is the way there; a phone can
-  // send its owner the link.
+  // Where a conversation leads: Closedhand itself. The whole piece is the way
+  // to the download just below, or on a phone to the card that sends its
+  // owner the link.
   var DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
-  // The phone's own sign for sharing, on the button that sends yourself the
-  // link after the last question.
-  var SHARE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-8"/></svg>';
   function down() {
     // On a phone, the card that says to download on a computer.
     var ways = byId(handheld ? 'firstSteps' : 'ways'), dl = byId('macAppLink');
@@ -150,12 +147,8 @@
     if (dl) dl.focus({ preventScroll: true });
     call();
   }
-  function sendLink(e) {
-    went();
-    var here = 'https://closedhand.com/', b = e.currentTarget, words = b.querySelector('.ask-share-words') || b;
-    if (navigator.share) return navigator.share({ title: 'Closedhand', url: here }).catch(function () {});
-    if (navigator.clipboard) navigator.clipboard.writeText(here).then(function () { words.textContent = 'Link copied'; }, function () {});
-  }
+  // The card under the box sends a phone's owner the link (send-link.js).
+  document.addEventListener('ch-send-link', went);
   // After an answer, what Closedhand itself adds, as one quiet line in the
   // box's foot beside the questions left: the way to the download just below.
   // Downloading is how to carry on past the questions here, and what it adds.
@@ -177,7 +170,8 @@
   }
   function say(lead, words) {
     if (next) next.remove();
-    next = document.createElement(handheld ? 'div' : 'button');
+    next = document.createElement('button');
+    next.type = 'button';
     next.className = 'ask-next';
     next.id = 'askNext';
     var line = document.createElement('span');
@@ -185,17 +179,8 @@
     if (lead) { var strong = document.createElement('strong'); strong.textContent = lead; line.appendChild(strong); }
     line.appendChild(document.createTextNode(words));
     next.appendChild(line);
-    if (handheld) {
-      var go = document.createElement('button');
-      go.type = 'button'; go.className = 'ask-next-go';
-      go.insertAdjacentHTML('beforeend', SHARE + '<span class="ask-share-words">Send yourself the link</span>');
-      go.addEventListener('click', sendLink);
-      next.appendChild(go);
-    } else {
-      next.type = 'button';
-      next.insertAdjacentHTML('beforeend', '<span class="ask-next-go">' + DOWN + '</span>');
-      next.addEventListener('click', down);
-    }
+    next.insertAdjacentHTML('beforeend', '<span class="ask-next-go">' + DOWN + '</span>');
+    next.addEventListener('click', down);
     slot.appendChild(next);
   }
   function hush(yes) { if (next) next.hidden = yes; if (unlock) unlock.hidden = yes; }

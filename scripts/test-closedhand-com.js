@@ -327,6 +327,10 @@ test("the home page's two lines about Closedhand link to the ethos, with a line 
 test("the home page's first screen notes the Gaia2 result quietly, linked to the benchmark page", () => {
   const home = fs.readFileSync(path.join(__dirname, '..', 'closedhand-com/views/home.html'), 'utf8');
   assert.match(home, /<a class="hero-proof" href="\/benchmark">[\s\S]*?Beats Hermes and OpenClaw[\s\S]*?on <span class="proof-long">Meta’s <\/span>Gaia2<span class="proof-long"> benchmark<\/span>[\s\S]*?<\/a>/);
+  // On a phone it is a line in the page under the ethos, never pinned over the words.
+  assert.match(home, /<span class="hero-ethos-door">Read our ethos[\s\S]*?<\/a>\n      <!--[\s\S]*?-->\n      <a class="hero-proof hero-proof-flow" href="\/benchmark">[\s\S]*?Beats Hermes and OpenClaw/);
+  assert.match(home, /@media \(max-width: 600px\) \{\n  \.hero-proof:not\(\.hero-proof-flow\) \{ display: none; \}\n  \.hero-proof-flow \{ display: flex; position: static;/);
+  assert.doesNotMatch(home, /\.hero-proof \{ position: absolute;/);
 });
 
 test("the architecture page names the uncensored LLM in its TEE, makes pictures on the computer first, and names every way through closedhand.com", () => {
