@@ -189,6 +189,61 @@ test('a page left open while the computer changed network still ends with the vi
   } finally { server.close(); }
 });
 
+test("a computer's setup joins the visitor who downloaded it, keeps who they are and where it stopped, whatever address it reports from", async () => {
+  await db.query('TRUNCATE visits');
+  await db.query('TRUNCATE setup_installs');
+  const v = visits.create({ db, env: { TOKEN_ENCRYPTION_KEY: 'k'.repeat(64) } });
+  const browser = request('198.51.100.80', MAC_CHROME);
+  await v.record(browser, 'page', { path: '/' });
+  await v.record(browser, 'arrive', { path: '/', detail: 'America/Denver, en-US, 1512x982 screen' });
+  await v.record(browser, 'download', { path: '/download/mac' });
+  const app = express();
+  app.set('trust proxy', true);
+  app.use(express.json());
+  v.register(app);
+  const server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (ip, body) => fetch(base + '/api/setup-progress', { method: 'POST', headers: { 'User-Agent': 'node', 'X-Forwarded-For': ip, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const install = 'ab12'.repeat(6);
+  const computer = { kind: 'Mac', model: 'Mac14,2', chip: 'Apple M2', memoryGb: 8, os: 'macOS 15.2', freeDiskGb: 41 };
+  try {
+    await post('198.51.100.80', { install, event: 'opened', done: ['Database'], next: 'Models', version: '1.0.9', desktop: true, computer });
+    await new Promise(r => setTimeout(r, 50));
+    await post('198.51.100.81', { install, event: 'step', done: ['Database', 'Models', 'Password'], next: 'Email and calendar', llm: 'api.example-llm.com' });
+    await new Promise(r => setTimeout(r, 50));
+    await post('198.51.100.82', { install, event: 'step', done: ['Database', 'Models', 'Password', 'Email and calendar'], next: 'Personal URL', name: 'Ines Okafor', email: 'ines.okafor@example.com' });
+    await new Promise(r => setTimeout(r, 50));
+    await post('198.51.100.82', { install, event: 'problem', where: '/api/setup/claim', said: 'closedhand.com did not answer', next: 'Personal URL' });
+    await post('198.51.100.82', { install: 'not-an-install', event: 'opened' });
+    await new Promise(r => setTimeout(r, 200));
+    const { people } = await v.recent(14);
+    assert.equal(people.length, 1, 'one person, from the download to the last step of setup');
+    const [them] = people;
+    assert.deepEqual(them.steps.filter(s => s.kind === 'setup').map(s => s.detail), [
+      'Opened setup, at Models',
+      'Done Models, Password, now at Email and calendar',
+      'Done Email and calendar, now at Personal URL',
+      'Hit a problem at Personal URL: closedhand.com did not answer',
+    ]);
+    assert.equal(them.setup.name, 'Ines Okafor');
+    assert.equal(them.setup.email, 'ines.okafor@example.com');
+    assert.equal(them.setup.next, 'Personal URL');
+    assert.equal(them.setup.finished, false);
+    assert.equal(them.setup.computer.model, 'Mac14,2');
+    assert.equal(them.setup.llm, 'api.example-llm.com');
+  } finally { server.close(); }
+});
+
+test("a setup that never came from the site is a person of its own", async () => {
+  await db.query('TRUNCATE visits');
+  await db.query('TRUNCATE setup_installs');
+  const v = visits.create({ db, env: { TOKEN_ENCRYPTION_KEY: 'k'.repeat(64) } });
+  await v.record(request('203.0.113.90', 'node'), 'setup', { detail: 'Opened setup', app: true, install: 'cd34'.repeat(6) });
+  const { people, automated } = await v.recent(14);
+  assert.equal(people.length, 1);
+  assert.equal(automated, 0);
+});
+
 test("Cloudflare's place names keep their accents", () => {
   const req = { get: h => ({ 'cf-ipcity': Buffer.from('Yèbles').toString('latin1'), 'cf-region': Buffer.from('Île-de-France').toString('latin1') })[h] };
   assert.equal(visits.areaOf(req), 'Yèbles, Île-de-France');

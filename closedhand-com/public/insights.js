@@ -426,7 +426,7 @@
   // Each visitor lately: where they are, their device and where they came
   // from, what they reached (download, sign-up), then every step in order.
   const STEP = { page: 'Opened', click: 'Pressed', leave: 'Left', download: 'Downloaded the Mac app', install: 'Fetched the install command',
-    ask: 'Asked the question box', message: 'Sent a message', 'signin-start': 'Started signing in', signin: 'Signed in', signup: 'Signed up' };
+    ask: 'Asked the question box', message: 'Sent a message', 'signin-start': 'Started signing in', signin: 'Signed in', signup: 'Signed up', setup: 'Setup' };
   const clock = v => new Date(v).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   let regions = null;
   try { regions = new Intl.DisplayNames(['en-GB'], { type: 'region' }); } catch (_) {}
@@ -446,10 +446,20 @@
       const head = el('p', 'chips');
       head.append(el('span', 'report-day', when(v.first)));
       const kinds = new Set(v.steps.map(s => s.kind));
+      // How far they got: signed up, or where setup or the download left them.
+      const s = v.setup;
       if (kinds.has('signup')) head.append(el('span', 'pill good', 'Signed up'));
-      // Stopped between the download and a sign-up: the one to look at.
+      else if (s && !s.finished) head.append(el('span', 'pill warn', s.next ? 'Stopped at ' + s.next : 'In setup'));
       else if (kinds.has('download')) head.append(el('span', 'pill warn', 'Downloaded, no sign-up'));
-      if (v.email) head.append(el('span', 'chip', v.email));
+      if (s && s.name) head.append(el('span', 'chip', s.name));
+      if (v.email || (s && s.email)) head.append(el('span', 'chip', v.email || s.email));
+      if (s) {
+        const c = s.computer || {};
+        const pc = [c.model || c.kind, c.chip, c.memoryGb ? c.memoryGb + ' GB' : null, c.os, c.freeDiskGb != null ? c.freeDiskGb + ' GB free' : null].filter(Boolean).join(', ');
+        if (pc) head.append(el('span', 'chip', pc));
+        if (s.version) head.append(el('span', 'chip', 'Closedhand ' + s.version + (s.desktop ? '' : ', Docker')));
+        if (s.llm) head.append(el('span', 'chip', s.llm));
+      }
       if (v.hostname) head.append(el('span', 'chip', v.hostname));
       const where = [v.area, countryName(v.country)].filter(Boolean).join(', ');
       if (where) head.append(el('span', 'chip', where));

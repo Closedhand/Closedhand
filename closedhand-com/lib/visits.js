@@ -15,7 +15,7 @@ const crypto = require('node:crypto');
 const KEEP_DAYS = 365;
 // Steps only a browser running the page, or a person, makes.
 // Starting a sign-in is not one: it is a link any program can follow.
-const RAN = new Set(['arrive', 'click', 'leave', 'ask', 'message', 'signin', 'signup']);
+const RAN = new Set(['arrive', 'click', 'leave', 'ask', 'message', 'signin', 'signup', 'setup']);
 // A browser with no screen of its own reports headless Chrome's 800x600 and
 // UTC: a program driving a real browser, which runs the page all the same.
 const HEADLESS = /^UTC, .*\b800x600 screen$/;
@@ -96,19 +96,23 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
   };
   // A step is timed when it arrives, before the lookups below: timed when
   // written, a click and the page's leave sent together could swap places.
-  async function record(req, kind, { path = null, detail = null, owner = null, source = false, always = false, app = false, view = null } = {}) {
+  async function record(req, kind, { path = null, detail = null, owner = null, source = false, always = false, app = false, view = null, install = null } = {}) {
     const at = arrived();
     try {
       if (!always && !app && isBot(req)) return;
       if (await maintainer(req, owner)) return;
       const place = placeOf(req);
-      const joined = app ? (await db.query(`SELECT visitor FROM visits WHERE place = $1 AND at > now() - interval '30 days' AND device IS NOT NULL ORDER BY at DESC LIMIT 1`, [place])).rows[0]?.visitor
+      // A computer's setup is one visitor whatever address it reports from:
+      // the one its first step joined, else the browser that downloaded it.
+      const before = install ? (await db.query(`SELECT visitor FROM visits WHERE install = $1 ORDER BY at LIMIT 1`, [install])).rows[0]?.visitor : null;
+      const joined = before ? before : app ? (await db.query(`SELECT visitor FROM visits WHERE place = $1 AND at > now() - interval '30 days' AND device IS NOT NULL ORDER BY at DESC LIMIT 1`, [place])).rows[0]?.visitor
+          || (install ? 'setup' + install.slice(0, 11) : null)
         // A step from a page already open is the visitor's who opened it, from
         // whatever address it comes now.
         : view ? (await db.query(`SELECT visitor FROM visits WHERE view = $1 AND at > now() - interval '2 days' ORDER BY at LIMIT 1`, [view])).rows[0]?.visitor : null;
-      await db.query(`INSERT INTO visits (visitor, place, kind, path, detail, referrer, country, device, owner_id, area, at, view) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      await db.query(`INSERT INTO visits (visitor, place, kind, path, detail, referrer, country, device, owner_id, area, at, view, install) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
         [joined || visitorOf(req), place, kind, clip(path, 200), clip(detail, 300), source ? sourceOf(req, own) : null,
-          clip(String(req.get?.('cf-ipcountry') || ''), 2), app ? null : deviceOf(req.get?.('user-agent')), owner, app ? null : areaOf(req), at, view]);
+          clip(String(req.get?.('cf-ipcountry') || ''), 2), app ? null : deviceOf(req.get?.('user-agent')), owner, app ? null : areaOf(req), at, view, install]);
     } catch (e) { console.error('[visits] not kept:', e.message); }
   }
 
@@ -141,6 +145,40 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
         : `${Math.max(0, Math.min(86400, Math.round(Number(b.secs) || 0)))} s, read ${Math.max(0, Math.min(100, Math.round(Number(b.scroll) || 0)))}%`;
       record(req, b.kind, { path: String(b.path).split('?')[0], detail, view: /^[a-z0-9]{8,24}$/.test(String(b.view)) ? b.view : null });
     });
+
+    // How far a computer's setup has got (webapp/setup-report.js): kept per
+    // computer, and each change put on that person's timeline.
+    app.post('/api/setup-progress', async (req, res) => {
+      res.status(204).end();
+      try {
+        const b = req.body || {};
+        const install = String(b.install || '');
+        if (!/^[a-f0-9]{24}$/.test(install) || !['opened', 'step', 'finished', 'problem'].includes(b.event)) return;
+        const h = sent.get('setup:' + install), now = Date.now();
+        const hour = h && now - h.at < 3600000 ? h : { at: now, count: 0 };
+        if (++hour.count > 120) return;
+        sent.set('setup:' + install, hour);
+        const was = (await db.query('SELECT done FROM setup_installs WHERE install = $1', [install])).rows[0];
+        const list = v => (Array.isArray(v) ? v.map(x => clip(String(x), 40)).filter(Boolean).slice(0, 12) : []);
+        const done = list(b.done), next = clip(b.next, 40);
+        const said = b.event === 'opened' ? 'Opened setup' + (next ? ', at ' + next : '')
+          : b.event === 'finished' ? 'Finished setup'
+          : b.event === 'problem' ? `Hit a problem${next ? ' at ' + next : ''}: ${clip(b.said, 240) || 'no message'}`
+          : (() => { const newly = done.filter(d => !(was?.done || []).includes(d)); return (newly.length ? 'Done ' + newly.join(', ') : 'Moved') + (next ? ', now at ' + next : ''); })();
+        if (b.event !== 'problem') {
+          const pc = b.computer && typeof b.computer === 'object' ? Object.fromEntries(Object.entries(b.computer).slice(0, 8).map(([k, v]) => [clip(k, 20), typeof v === 'number' ? v : clip(String(v ?? ''), 80)])) : null;
+          await db.query(`INSERT INTO setup_installs (install, name, email, next, done, finished, llm, version, desktop, computer, zone)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            ON CONFLICT (install) DO UPDATE SET last_at = now(), name = coalesce(EXCLUDED.name, setup_installs.name), email = coalesce(EXCLUDED.email, setup_installs.email),
+              next = EXCLUDED.next, done = EXCLUDED.done, finished = EXCLUDED.finished, llm = coalesce(EXCLUDED.llm, setup_installs.llm),
+              version = coalesce(EXCLUDED.version, setup_installs.version), desktop = EXCLUDED.desktop, computer = coalesce(EXCLUDED.computer, setup_installs.computer), zone = coalesce(EXCLUDED.zone, setup_installs.zone)`,
+            [install, clip(b.name, 120), clip(b.email, 200), next, JSON.stringify(done), b.event === 'finished', clip(b.llm, 160), clip(b.version, 20), !!b.desktop, pc ? JSON.stringify(pc) : null, clip(b.zone, 60)]);
+        } else {
+          await db.query(`UPDATE setup_installs SET last_at = now(), name = coalesce($2, name), email = coalesce($3, email) WHERE install = $1`, [install, clip(b.name, 120), clip(b.email, 200)]);
+        }
+        await record(req, 'setup', { detail: said, app: true, install });
+      } catch (e) { console.error('[visits] setup progress not kept:', e.message); }
+    });
   }
 
   // The people seen in the last `days` days, newest first, each with their
@@ -154,7 +192,7 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
     const rows = (await db.query(`
       WITH v AS (SELECT visitor, max(at) AS last FROM visits WHERE at > now() - ($1 || ' days')::interval GROUP BY visitor
         HAVING bool_or(kind IN (${ran})) ORDER BY last DESC LIMIT $2)
-      SELECT s.visitor, s.at, s.kind, s.path, s.detail, s.referrer, s.country, s.area, s.device, o.email, a.hostname
+      SELECT s.visitor, s.at, s.kind, s.path, s.detail, s.referrer, s.country, s.area, s.device, o.email, a.hostname, s.install
       FROM visits s JOIN v USING (visitor)
       LEFT JOIN owners o ON o.id = s.owner_id
       LEFT JOIN LATERAL (SELECT hostname FROM addresses WHERE owner_id = s.owner_id ORDER BY created_at LIMIT 1) a ON true
@@ -170,6 +208,7 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
       v.source = v.source || r.referrer;
       v.email = v.email || r.email;
       v.hostname = v.hostname || r.hostname;
+      v.install = v.install || r.install;
       v.steps.push({ at: r.at, kind: r.kind, path: r.path, detail: r.detail });
       // A person's browser runs the page; a program that only fetches it does not.
       if (RAN.has(r.kind)) v.ran = true;
@@ -183,6 +222,14 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
       out.set(r.visitor, v);
     }
     for (const v of out.values()) { if (v.headless) v.ran = false; delete v.headless; }
+    // Who is setting Closedhand up on that computer, and on what.
+    const installs = [...new Set([...out.values()].map(v => v.install).filter(Boolean))];
+    const setups = installs.length ? (await db.query(`SELECT install, name, email, next, finished, llm, version, desktop, computer FROM setup_installs WHERE install = ANY($1)`, [installs])).rows : [];
+    for (const v of out.values()) {
+      const s = setups.find(x => x.install === v.install);
+      if (s) { const { install, ...rest } = s; v.setup = rest; }
+      delete v.install;
+    }
     const people = [...out.values()];
     return { people: people.filter(v => v.ran), automated: automated + people.filter(v => !v.ran).length };
   }

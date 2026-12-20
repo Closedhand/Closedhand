@@ -42,6 +42,9 @@ const phoneZone = require("./phone-zone");
 const bridgeToken = require("./bridge-token");
 
 const app = express();
+// What setup's own requests fail on, told to closedhand.com while setup is
+// unfinished (setup-report.js).
+require("./setup-report").watch(app);
 // Headers every response carries: no guessing a file's type from its
 // contents, no address sent to other sites, and no framing by other sites
 // (Telegram's web client frames the pages it opens). Routes that need a
@@ -393,6 +396,7 @@ app.get("/api/setup/status", async (req, res) => {
   try {
     res.set("Cache-Control", "no-store");
     const state = await require("./setup-state").getSetupState();
+    require("./setup-report").progress(state);
     if (state.includedKeyMissing && Date.now() - noKeyAskedAt > 60 * 1000) {
       noKeyAskedAt = Date.now();
       require("./included-ai-setup").refresh().catch((e) => console.error("[included ai] could not check with closedhand.com:", e.message));
