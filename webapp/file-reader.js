@@ -121,6 +121,9 @@ function xmlText(xml) {
     .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
 }
 const tidy = (s) => String(s || "").replace(/\r\n?/g, "\n").replace(/[ \t\u00a0]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+// A page laid out as printed keeps the spaces before its first word: they
+// say where on the page it stands.
+const tidyKeep = (s, laid) => (laid ? String(s || "").replace(/\r\n?/g, "\n").replace(/[ \t\u00a0]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+|\s+$/g, "") : tidy(s));
 
 function htmlText(html) {
   const cheerio = require("cheerio");
@@ -199,15 +202,84 @@ async function openPdf(buffer) {
     cMapUrl: path.join(dist, "cmaps") + path.sep, cMapPacked: true, standardFontDataUrl: path.join(dist, "standard_fonts") + path.sep,
   }).promise;
 }
+// A form's page as it is printed: rows from the top, each word at its place
+// across the row. Read in the order the PDF stores it, a form's table came out
+// as a run of words with the labels printed down its side scattered between
+// the rows: a visa questionnaire's 配偶者 (spouse), printed top to bottom
+// beside the spouse's address, phone and workplace, came out as three loose
+// characters, and the spouse's rows were filled in as the applicant's
+// (2026-12-20). Laid out, the label reads down its column beside the rows it
+// names, as on paper. Only pages set out as a form are laid out: a page of
+// two columns of prose read across would mix its columns.
+const ONE_CJK = /^[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]$/;
+const TICK_BOXES = /[\u25a1\u2610\u2611\u2612]/g;
+const WIDE_CHAR = /[\u1100-\u115f\u2e80-\u303f\u3040-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/;
+function placed(items) {
+  const seen = new Set(), out = [];
+  for (const i of items || []) {
+    const s = String((i && i.str) || "");
+    if (!s.trim() || !Array.isArray(i.transform)) continue;
+    const it = { s, x: i.transform[4], y: i.transform[5], w: Number(i.width) || 0, h: Math.hypot(i.transform[2], i.transform[3]) || Number(i.height) || 10 };
+    // The same words printed twice over (a bold made by printing again) once.
+    const key = `${s}|${Math.round(it.x)}|${Math.round(it.y)}`;
+    if (!seen.has(key)) { seen.add(key); out.push(it); }
+  }
+  return out;
+}
+const middle = (xs) => { const v = xs.slice().sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : 0; };
+// Boxes to tick, or a label printed top to bottom down a side: one character
+// standing alone on its row above another at the same place across, with
+// rows of the form between them. Text stored a character at a time has its
+// characters touching, so it is never taken for one.
+function formLike(items) {
+  const xs = placed(items);
+  if (xs.reduce((n, i) => n + (i.s.match(TICK_BOXES) || []).length, 0) >= 3) return true;
+  const h = middle(xs.map((i) => i.h)) || 10;
+  const alone = (a) => !xs.some((b) => b !== a && Math.abs(b.y - a.y) < h * 0.45 && b.x < a.x + a.w + h * 0.5 && b.x + b.w > a.x - h * 0.5);
+  const ones = xs.filter((i) => ONE_CJK.test(i.s.trim()) && alone(i)).sort((a, b) => a.x - b.x || b.y - a.y);
+  for (let k = 0; k < ones.length; k++) {
+    for (let m = k + 1; m < ones.length && ones[m].x - ones[k].x < h * 0.25; m++) {
+      const [a, b] = ones[k].y > ones[m].y ? [ones[k], ones[m]] : [ones[m], ones[k]];
+      const gap = a.y - b.y;
+      if (gap >= 2.5 * h && gap <= 12 * h && xs.some((c) => c.y < a.y - h * 0.5 && c.y > b.y + h * 0.5 && c.x > a.x + h)) return true;
+    }
+  }
+  return false;
+}
+function laidOut(items) {
+  const xs = placed(items);
+  if (!xs.length) return "";
+  const h = middle(xs.map((i) => i.h)) || 10;
+  const rows = [];
+  for (const it of xs.slice().sort((a, b) => b.y - a.y || a.x - b.x)) {
+    const row = rows.find((r) => Math.abs(r.y - it.y) <= h * 0.45);
+    if (row) row.items.push(it); else rows.push({ y: it.y, items: [it] });
+  }
+  const left = Math.min(...xs.map((i) => i.x)), unit = h / 2;
+  const width = (t) => [...t].reduce((n, c) => n + (WIDE_CHAR.test(c) ? 2 : 1), 0);
+  return rows.map((r) => {
+    let line = "", before = null;
+    for (const it of r.items.sort((a, b) => a.x - b.x)) {
+      const at = width(line), want = Math.round((it.x - left) / unit);
+      // Words touching on the page touch here; apart, they keep their place.
+      const touching = before && it.x - (before.x + before.w) < h * 0.25;
+      line += (touching ? "" : want > at ? " ".repeat(want - at) : line ? " " : "") + it.s;
+      before = it;
+    }
+    return line.replace(/\s+$/, "");
+  }).join("\n");
+}
+
 async function pdfRead(buffer, opts) {
   const doc = await openPdf(buffer);
   // One string per page, so a scanned page among typed ones is found.
-  const pages = [];
+  const pages = [], forms = new Set();
   try {
     for (let p = 1; p <= doc.numPages; p++) {
       const page = await doc.getPage(p);
       const content = await page.getTextContent();
-      pages.push(content.items.map((item) => (item.str || "") + (item.hasEOL ? "\n" : "")).join("").replace(/[ \t]+\n/g, "\n"));
+      if (formLike(content.items)) { forms.add(p - 1); pages.push(laidOut(content.items)); }
+      else pages.push(content.items.map((item) => (item.str || "") + (item.hasEOL ? "\n" : "")).join("").replace(/[ \t]+\n/g, "\n"));
       page.cleanup();
     }
   } finally { doc.destroy(); }
@@ -216,13 +288,16 @@ async function pdfRead(buffer, opts) {
   const blank = [];
   for (let p = 0; p < count; p++) if (String(pages[p] || "").replace(/\s/g, "").length < 20) blank.push(p);
   let used = false;
+  const ocrRead = new Set();
   if (blank.length && opts.ocr) {
     const read = await ocrPdfPages(buffer, blank.slice(0, MAX_OCR_PAGES));
-    for (const r of read || []) if (r.text && r.text.trim()) { pages[r.page] = r.text; used = true; }
+    for (const r of read || []) if (r.text && r.text.trim()) { pages[r.page] = r.text; used = true; ocrRead.add(r.page); }
   }
+  // A page laid out as printed says so, so its spacing is read as places on the page.
+  const asPrinted = (p) => (forms.has(p) && !(ocrRead || new Set()).has(p) ? ", laid out as printed" : "");
   const text = count > 1
-    ? Array.from({ length: count }, (_, p) => (pages[p] || "").trim() ? `[Page ${p + 1}]\n${tidy(pages[p])}` : "").filter(Boolean).join("\n\n")
-    : tidy(pages[0] || data.text);
+    ? Array.from({ length: count }, (_, p) => (pages[p] || "").trim() ? `[Page ${p + 1}${asPrinted(p)}]\n${tidyKeep(pages[p], forms.has(p))}` : "").filter(Boolean).join("\n\n")
+    : (forms.has(0) && (pages[0] || "").trim() ? `[Laid out as printed]\n${tidyKeep(pages[0], true)}` : tidy(pages[0] || data.text));
   const unread = blank.filter((p) => !String(pages[p] || "").trim()).length;
   const note = !text ? (opts.ocr ? "This PDF has no text Closedhand could read, and no words were found on its pages." : "This PDF has no text layer.")
     : unread ? `${unread} of ${count} pages had no text Closedhand could read.` : undefined;
@@ -736,4 +811,4 @@ function textPart(text, part = 1, contextWindow = 200000, most = 100000) {
 // about parts.
 const RESULT_PART = 32000;
 
-module.exports = { htmlText, sureText, readFile, kindOf, toJpeg, ocrImage, pdfPicture, closeOcr, textPart, RESULT_PART, looksLikeText, rtfText, snappy, iwaTexts };
+module.exports = { formLike, laidOut, htmlText, sureText, readFile, kindOf, toJpeg, ocrImage, pdfPicture, closeOcr, textPart, RESULT_PART, looksLikeText, rtfText, snappy, iwaTexts };

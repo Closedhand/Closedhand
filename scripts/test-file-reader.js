@@ -319,3 +319,46 @@ test('an engine that never starts is given up too, and the next read starts a ne
   engines[0].pages.shift()();
   assert.equal(await next, 'Rent is due on the first', 'read by a new engine');
 });
+
+// A form's page is laid out as printed: a label printed top to bottom down
+// its side reads down its column beside the rows it names. Read in stored
+// order, a visa questionnaire's 配偶者 (spouse) came out as loose characters
+// between the rows, and the spouse's rows were filled in as the applicant's.
+// The positions are that page's own; the words are the printed form's.
+test('a form page is laid out as printed, and prose is read as before', () => {
+  const { formLike, laidOut } = require('../lib/file-reader');
+  const at = (str, x, y, h = 12) => ({ str, transform: [h, 0, 0, h, x, y], width: [...str].length * h, height: h });
+  const form = [
+    at('国籍・地域', 206, 431), at('氏', 286, 431), at('名', 311, 431), at('男', 508, 431),
+    at('申', 104, 410), at('請', 129, 410), at('人', 154, 410), at('女', 508, 389),
+    at('氏', 123, 347), at('名', 160, 347), at('フリガナ', 194, 347, 8), at('国籍・', 385, 347), at('地域', 391, 326),
+    at('住', 141, 305), at('所', 166, 305), at('配', 86, 284), at('自', 111, 284),
+    at('電', 141, 263), at('話', 166, 263), at('自宅', 194, 263), at('携帯', 354, 263),
+    at('偶', 86, 221), at('宅', 111, 221), at('同居者の有無', 135, 221, 8), at('□無', 194, 221), at('□有', 231, 221),
+    at('□自己所有', 132, 200), at('□借家', 219, 200), at('家賃', 280, 200),
+    at('会社名', 141, 179), at('職務内容', 391, 179), at('者', 86, 158), at('職', 111, 158),
+    at('所在地', 141, 137), at('場', 111, 116), at('電', 141, 116), at('話', 166, 116), at('就職年月日', 314, 116),
+  ];
+  assert.equal(formLike(form), true);
+  const lines = laidOut(form).split('\n');
+  const col = (ch) => lines.find((l) => l.trimStart().startsWith(ch)).indexOf(ch);
+  assert.equal(col('配'), col('偶'), 'the side label reads down one column');
+  assert.equal(col('偶'), col('者'));
+  assert.ok(lines.findIndex((l) => l.includes('住')) < lines.findIndex((l) => l.includes('配')) + 1, 'the spouse block begins at its address');
+  assert.match(lines.find((l) => l.includes('偶')), /^\s*偶\s+宅\s+同居者の有無 □無 □有$/, 'beside the rows it names');
+  assert.match(lines.find((l) => l.includes('申')), /申\s+請\s+人/, "the applicant's block keeps its own label");
+  assert.ok(lines.findIndex((l) => l.includes('申')) < lines.findIndex((l) => l.includes('配')), 'the applicant is above the spouse');
+  // Printed twice over (a bold made by printing again): once.
+  assert.equal(laidOut([at('円', 391, 200), at('円', 391.2, 200)]), '円');
+
+  // Prose stored a character at a time: the characters touch, nothing is a label.
+  const prose = [];
+  ['この質問書は申請の審査のために答えていただくものであり重要な参考資料となります', '回答に当たっては各質問について該当するものにチェックしてください', 'その他記入部分についてはできるだけ具体的にかつ詳しく記載してください', '事実に反する記入をしたことが判明した場合には不利益な扱いを受けます']
+    .forEach((line, row) => [...line].forEach((ch, k) => prose.push(at(ch, 77 + k * 12, 700 - row * 21))));
+  assert.equal(formLike(prose), false, 'Japanese prose a character at a time is read as before');
+  // Two columns of prose read in stored order, never across.
+  const columns = [];
+  for (let row = 0; row < 30; row++) { columns.push(at('The tenant pays rent monthly in advance', 72, 700 - row * 14, 10), at('Repairs are the landlord responsibility', 320, 700 - row * 14, 10)); }
+  assert.equal(formLike(columns), false);
+  assert.equal(formLike([at('□ Yes', 72, 700), at('□ No', 140, 700), at('□ Not sure', 200, 700)]), true, 'boxes to tick make a form');
+});
