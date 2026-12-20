@@ -2,11 +2,15 @@
 // link or button they press, with its words and where it leads, and leaving
 // the page, with the seconds spent on it and how far down they read, and
 // arriving, with the browser's time zone, language and screen size. Nothing
-// is stored in the browser; closedhand.com knows the visitor by their request.
+// is stored in the browser; closedhand.com knows the visitor by their request,
+// and each step names the page view it came from, a number made when the page
+// opens and kept only while it is open: a page left open while the computer
+// changed network still ends with the visitor who opened it.
 (() => {
   const path = location.pathname;
+  const view = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
   const send = body => {
-    const data = new Blob([JSON.stringify({ path, ...body })], { type: 'application/json' });
+    const data = new Blob([JSON.stringify({ path, view, ...body })], { type: 'application/json' });
     if (!(navigator.sendBeacon && navigator.sendBeacon('/api/visit', data))) {
       fetch('/api/visit', { method: 'POST', body: data, keepalive: true, headers: { 'Content-Type': 'application/json' } }).catch(() => {});
     }

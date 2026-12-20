@@ -432,9 +432,9 @@
   try { regions = new Intl.DisplayNames(['en-GB'], { type: 'region' }); } catch (_) {}
   const countryName = c => (c === 'T1' ? 'Tor' : c === 'XX' || !c ? null : (regions && regions.of(c)) || c);
   function drawVisitors(d) {
-    const all = d.visitors || [];
-    // A visitor whose browser never ran the page is almost always a program.
-    const list = all.filter(v => v.ran), bots = all.length - list.length;
+    // A visitor whose browser never ran the page is almost always a program:
+    // counted, not listed (lib/visits.js recent).
+    const list = d.visitors?.people || [], bots = d.visitors?.automated || 0;
     const did = k => list.filter(v => v.steps.some(s => s.kind === k)).length;
     $('visitors-title').textContent = list.length ? `Visitors (${n(list.length)})` : 'Visitors';
     $('visit-tiles').replaceChildren(
@@ -447,7 +447,8 @@
       head.append(el('span', 'report-day', when(v.first)));
       const kinds = new Set(v.steps.map(s => s.kind));
       if (kinds.has('signup')) head.append(el('span', 'pill good', 'Signed up'));
-      else if (kinds.has('download')) head.append(el('span', 'pill', 'Downloaded, no sign-up'));
+      // Stopped between the download and a sign-up: the one to look at.
+      else if (kinds.has('download')) head.append(el('span', 'pill warn', 'Downloaded, no sign-up'));
       if (v.email) head.append(el('span', 'chip', v.email));
       if (v.hostname) head.append(el('span', 'chip', v.hostname));
       const where = [v.area, countryName(v.country)].filter(Boolean).join(', ');

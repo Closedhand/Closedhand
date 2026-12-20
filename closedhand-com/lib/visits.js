@@ -96,16 +96,19 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
   };
   // A step is timed when it arrives, before the lookups below: timed when
   // written, a click and the page's leave sent together could swap places.
-  async function record(req, kind, { path = null, detail = null, owner = null, source = false, always = false, app = false } = {}) {
+  async function record(req, kind, { path = null, detail = null, owner = null, source = false, always = false, app = false, view = null } = {}) {
     const at = arrived();
     try {
       if (!always && !app && isBot(req)) return;
       if (await maintainer(req, owner)) return;
       const place = placeOf(req);
-      const joined = app ? (await db.query(`SELECT visitor FROM visits WHERE place = $1 AND at > now() - interval '30 days' AND device IS NOT NULL ORDER BY at DESC LIMIT 1`, [place])).rows[0]?.visitor : null;
-      await db.query(`INSERT INTO visits (visitor, place, kind, path, detail, referrer, country, device, owner_id, area, at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+      const joined = app ? (await db.query(`SELECT visitor FROM visits WHERE place = $1 AND at > now() - interval '30 days' AND device IS NOT NULL ORDER BY at DESC LIMIT 1`, [place])).rows[0]?.visitor
+        // A step from a page already open is the visitor's who opened it, from
+        // whatever address it comes now.
+        : view ? (await db.query(`SELECT visitor FROM visits WHERE view = $1 AND at > now() - interval '2 days' ORDER BY at LIMIT 1`, [view])).rows[0]?.visitor : null;
+      await db.query(`INSERT INTO visits (visitor, place, kind, path, detail, referrer, country, device, owner_id, area, at, view) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
         [joined || visitorOf(req), place, kind, clip(path, 200), clip(detail, 300), source ? sourceOf(req, own) : null,
-          clip(String(req.get?.('cf-ipcountry') || ''), 2), app ? null : deviceOf(req.get?.('user-agent')), owner, app ? null : areaOf(req), at]);
+          clip(String(req.get?.('cf-ipcountry') || ''), 2), app ? null : deviceOf(req.get?.('user-agent')), owner, app ? null : areaOf(req), at, view]);
     } catch (e) { console.error('[visits] not kept:', e.message); }
   }
 
@@ -136,15 +139,21 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
         : b.kind === 'click'
         ? [clip(b.text, 80), clip(b.href, 200)].filter(Boolean).join(' → ')
         : `${Math.max(0, Math.min(86400, Math.round(Number(b.secs) || 0)))} s, read ${Math.max(0, Math.min(100, Math.round(Number(b.scroll) || 0)))}%`;
-      record(req, b.kind, { path: String(b.path).split('?')[0], detail });
+      record(req, b.kind, { path: String(b.path).split('?')[0], detail, view: /^[a-z0-9]{8,24}$/.test(String(b.view)) ? b.view : null });
     });
   }
 
-  // The visitors seen in the last `days` days, newest first, each with their
-  // steps in order and the account a sign-in tied them to.
-  async function recent(days = 14, limit = 200) {
+  // The people seen in the last `days` days, newest first, each with their
+  // steps in order and the account a sign-in tied them to, and how many more
+  // only fetched pages: those are counted, not listed, so the programs that
+  // outnumber people never push a person out of the list.
+  async function recent(days = 14, limit = 500) {
+    const ran = [...RAN].map(k => `'${k}'`).join(', ');
+    const automated = (await db.query(`SELECT count(DISTINCT visitor)::int AS n FROM visits WHERE at > now() - ($1 || ' days')::interval
+      AND visitor NOT IN (SELECT visitor FROM visits WHERE kind IN (${ran}) AND at > now() - ($1 || ' days')::interval)`, [String(days)])).rows[0].n;
     const rows = (await db.query(`
-      WITH v AS (SELECT visitor, max(at) AS last FROM visits WHERE at > now() - ($1 || ' days')::interval GROUP BY visitor ORDER BY last DESC LIMIT $2)
+      WITH v AS (SELECT visitor, max(at) AS last FROM visits WHERE at > now() - ($1 || ' days')::interval GROUP BY visitor
+        HAVING bool_or(kind IN (${ran})) ORDER BY last DESC LIMIT $2)
       SELECT s.visitor, s.at, s.kind, s.path, s.detail, s.referrer, s.country, s.area, s.device, o.email, a.hostname
       FROM visits s JOIN v USING (visitor)
       LEFT JOIN owners o ON o.id = s.owner_id
@@ -174,7 +183,8 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
       out.set(r.visitor, v);
     }
     for (const v of out.values()) { if (v.headless) v.ran = false; delete v.headless; }
-    return [...out.values()];
+    const people = [...out.values()];
+    return { people: people.filter(v => v.ran), automated: automated + people.filter(v => !v.ran).length };
   }
 
   async function sweep() {

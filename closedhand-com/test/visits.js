@@ -43,7 +43,7 @@ test('pages, the download and a sign-up from the Mac app make one visitor, tied 
   await db.query(`INSERT INTO addresses (id, owner_id, secret_hash, hostname) VALUES (gen_random_uuid(), $1, $2, 'ana.closedhand.example')`, [id, 'a'.repeat(64)]);
   // The Mac app asks from the same internet address with no browser of its own.
   await v.record(request('198.51.100.7', 'node'), 'signup', { detail: 'ana.closedhand.example', owner: id, app: true });
-  const [one, ...rest] = await v.recent(14);
+  const { people: [one, ...rest] } = await v.recent(14);
   assert.equal(rest.length, 0);
   assert.deepEqual(one.steps.map(s => s.kind), ['page', 'download', 'signup']);
   assert.equal(one.email, 'ana.lindqvist@example.com');
@@ -60,12 +60,14 @@ test('a downloader who never signs up stays one visitor with the download as the
   const v = visits.create({ db, env: { TOKEN_ENCRYPTION_KEY: 'k'.repeat(64) } });
   const phone = request('203.0.113.20', SAFARI, { query: { ref: 'reddit' } });
   await v.record(phone, 'page', { path: '/pricing', source: true });
+  await v.record(phone, 'arrive', { path: '/pricing', detail: 'Pacific/Auckland, en-NZ, 390x844 screen' });
   await v.record(phone, 'download', { path: '/download/mac' });
   const other = request('203.0.113.21', SAFARI);
   await v.record(other, 'page', { path: '/', source: true });
-  const list = await v.recent(14);
-  assert.equal(list.length, 2);
-  const them = list.find(x => x.steps.length === 2);
+  const { people: list, automated } = await v.recent(14);
+  assert.equal(list.length, 1, 'a visitor that only fetched a page is counted, not listed');
+  assert.equal(automated, 1);
+  const [them] = list;
   assert.equal(them.source, 'ref: reddit');
   assert.equal(them.device, 'iPhone, Safari');
   assert.equal(them.steps.at(-1).kind, 'download');
@@ -102,7 +104,7 @@ test("a page's clicks and leaving arrive through /api/visit, and anything else s
     await post({ path: '/', kind: 'delete', text: 'x' });
     await post({ path: '/not-a-page', kind: 'click', text: 'x' });
     await new Promise(r => setTimeout(r, 200));
-    const [them] = await v.recent(14);
+    const { people: [them] } = await v.recent(14);
     assert.deepEqual(them.steps.map(s => [s.kind, s.path, s.detail]), [
       ['page', '/', null],
       ['click', '/', 'Download free for Mac → /download/mac'],
@@ -130,12 +132,12 @@ test("arriving brings the browser's place and screen, Cloudflare's city comes wi
     await fetch(base + '/api/visit', { method: 'POST', headers: person, body: JSON.stringify({ path: '/', kind: 'arrive', zone: 'x', lang: 'y', screen: '<b>' }) });
     await fetch(base + '/', { headers: program });
     await new Promise(r => setTimeout(r, 200));
-    const list = await v.recent(14);
-    const them = list.find(x => x.ran), it = list.find(x => !x.ran);
+    const { people, automated } = await v.recent(14);
+    const [them] = people;
+    assert.equal(people.length, 1);
     assert.equal(them.area, 'Leeds, England');
     assert.deepEqual(them.steps.filter(s => s.kind === 'arrive').map(s => s.detail).sort(), ['Europe/London, en-GB, 390x844 screen', 'x, y'], 'a screen that is not one is left out');
-    assert.ok(it, 'a visitor that only fetched the page is kept, marked as not having run it');
-    assert.equal(it.area, null);
+    assert.equal(automated, 1, 'a visitor that only fetched the page is counted as most likely a program');
   } finally { server.close(); }
 });
 
@@ -153,13 +155,38 @@ test('a program is told apart when it only starts a sign-in or runs the page in 
   await v.record(desktopSite, 'arrive', { path: '/', detail: 'Asia/Kolkata, en-US, 393x852 screen' });
   const mac = request('192.0.2.13', MAC_CHROME);
   await v.record(mac, 'arrive', { path: '/', detail: 'Asia/Tokyo, en-US, 2560x1440 screen' });
-  const list = await v.recent(14);
+  const { people: list, automated } = await v.recent(14);
   const by = ip => list.find(x => x.id === v.visitorOf(request(ip, ip === '192.0.2.11' ? headless.get('user-agent') : ip === '192.0.2.12' ? desktopSite.get('user-agent') : MAC_CHROME)));
-  assert.equal(by('192.0.2.10').ran, false, 'starting a sign-in alone is a link followed');
-  assert.equal(by('192.0.2.11').ran, false, 'headless Chrome ran the page but is still a program');
-  assert.equal(by('192.0.2.12').ran, true);
+  assert.equal(by('192.0.2.10'), undefined, 'starting a sign-in alone is a link followed');
+  assert.equal(by('192.0.2.11'), undefined, 'headless Chrome ran the page but is still a program');
+  assert.equal(automated, 2);
+  assert.ok(by('192.0.2.12'));
   assert.equal(by('192.0.2.12').device, 'iPhone, Safari');
   assert.equal(by('192.0.2.13').device, 'Mac, Chrome');
+});
+
+test('a page left open while the computer changed network still ends with the visitor who opened it', async () => {
+  await db.query('TRUNCATE visits');
+  const v = visits.create({ db, env: { TOKEN_ENCRYPTION_KEY: 'k'.repeat(64) } });
+  const app = express();
+  app.set('trust proxy', true);
+  app.use(express.json());
+  v.register(app);
+  const server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const from = ip => ({ 'User-Agent': MAC_CHROME, 'X-Forwarded-For': ip, 'Content-Type': 'application/json' });
+  const post = (ip, body) => fetch(base + '/api/visit', { method: 'POST', headers: from(ip), body: JSON.stringify(body) });
+  try {
+    await post('198.51.100.60', { path: '/', view: 'k3x9q2m7a1', kind: 'arrive', zone: 'America/Denver', lang: 'en-US', screen: '1512x982' });
+    await new Promise(r => setTimeout(r, 100));
+    await post('198.51.100.61', { path: '/', view: 'k3x9q2m7a1', kind: 'leave', secs: 7800, scroll: 0 });
+    await post('198.51.100.62', { path: '/', view: '<script>', kind: 'click', text: 'x' });
+    await new Promise(r => setTimeout(r, 200));
+    const { people } = await v.recent(14);
+    const opener = people.find(x => x.steps.some(s => s.kind === 'arrive'));
+    assert.deepEqual(opener.steps.map(s => s.kind), ['arrive', 'leave'], 'one visitor, not two');
+    assert.equal(people.length, 2, 'a view that is not one the page makes joins nobody');
+  } finally { server.close(); }
 });
 
 test("Cloudflare's place names keep their accents", () => {

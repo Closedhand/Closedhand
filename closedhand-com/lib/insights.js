@@ -290,7 +290,7 @@ function register(app, { db, sessions, render, env = process.env, request = fetc
     // Questions asked from the home page's box, by day (lib/ask.js).
     const asks = ask ? await ask.days(7).catch(() => []) : [];
     // Each visitor's steps on the site lately (lib/visits.js).
-    const visitors = visits ? await visits.recent(14).catch(e => { console.error('[insights] visitors:', e.message); return []; }) : [];
+    const visitors = visits ? await visits.recent(14).catch(e => { console.error('[insights] visitors:', e.message); return { people: [], automated: 0 }; }) : { people: [], automated: 0 };
     const [near, h, github] = await Promise.all([fromNear(mine), healthOf(mine), githubCounts()]);
     const managed = { ...firstMonths, plus, ahead, you: { ...firstMonths.you, plus: plusYou }, ...near };
     const urlsOut = { ...urls, limit };
