@@ -436,5 +436,6 @@ test('every page that names the LLM Closedhand provides takes the name from the 
   box.showModel(null);
   assert.match(box.render('home.html'), /data-model>Closedhand Abliterated</, 'without a name, the page as written');
   // The subscription's LLM is one name: the models behind it are never named.
-  for (const name of ['home.html', 'pricing.html', 'architecture.html', 'terms.html']) assert.doesNotMatch(box.render(name), /DeepSeek|Kimi|Moonshot|NEAR/, name + ' names no model behind it');
+  for (const name of ['home.html', 'pricing.html', 'architecture.html', 'terms.html', 'privacy.html']) assert.doesNotMatch(box.render(name), /DeepSeek|Kimi|Moonshot|NEAR/, name + ' names no model behind it');
+  assert.match(box.render('privacy.html'), /runs in a TEE \(AMD SEV-SNP or Intel TDX, with NVIDIA confidential computing\)/, 'the hardware of every model behind it');
 });
