@@ -58,5 +58,5 @@ test("every way Closedhand writes to the person goes through it", () => {
   assert.match(messaging, /sentElsewhere\(userId, platform, require\("\.\/stock-phrases"\)\.noStockPhrases\(/, "the web chat's copy of a message sent elsewhere");
   assert.match(messaging, /message = require\("\.\/chat-tables"\)\.flatten\(require\("\.\/stock-phrases"\)\.noStockPhrases\(/, "background answers, Pulse and reminders");
   assert.match(read("lib/pulse.js"), /text = require\("\.\/stock-phrases"\)\.noStockPhrases\(require\("\.\/plain-dashes"\)\.noEmDashes\(text\)\);/, "Pulse's kept copy");
-  assert.match(read("lib/tools/handlers.js"), /const content = require\("\.\.\/stock-phrases"\)\.noStockPhrases\(noEmDashes\(/, "pages");
+  assert.match(read("lib/tools/handlers.js"), /const content = await require\("\.\.\/term-meanings"\)\.withMeanings\(require\("\.\.\/stock-phrases"\)\.noStockPhrases\(noEmDashes\(/, "pages");
 });

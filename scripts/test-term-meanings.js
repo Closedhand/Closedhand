@@ -56,3 +56,28 @@ test("a unit on a number is no term, and a meaning goes after the whole term onl
   assert.match(out, /名 \(counter for people\) alone/);
   assert.match(out, /2024年5月23日/);
 });
+
+// A page reads as a reply does: a form filled in on one had its field names
+// in Japanese only. Meanings already there in the shapes a page uses count:
+// past bold marks, after the sentence a term is part of, in the next table
+// cell. A line written in Japanese, to be copied as it is, is not glossed word
+// by word.
+test("a page's terms: meanings it already has count, a Japanese line is left whole", () => {
+  const { bare } = require("../lib/term-meanings");
+  const page = [
+    "**（１）① 初めて会った時期** (when you first met), **場所** (where):",
+    "| Field | Meaning | Answer |",
+    "|---|---|---|",
+    "| 国籍・地域 | nationality and region | 英国 (United Kingdom) |",
+    "| （３）申請人の日本語の理解 | how well: □難しい＝通訳が必要 (hard, interpreter needed) | Kit |",
+    "| （５）方法 | how | 独学で勉強しています。来日後に学校 (on my own; school after arriving) |",
+    "> 2023年7月にHingeで知り合い、同年8月に初めて会いました。",
+    "> (We met on Hinge in July 2023.)",
+    "Circle 姉妹 if your sister came.",
+  ].join("\n");
+  assert.deepEqual(bare(page), ["姉妹"]);
+  const fs = require("node:fs"), path = require("node:path");
+  const handlers = fs.readFileSync(path.join(__dirname, "..", "lib/tools/handlers.js"), "utf8");
+  assert.match(handlers, /const content = await require\("\.\.\/term-meanings"\)\.withMeanings\([^\n]*\{ userId, theirMessage: theirLatest\(userId\), page: true \}\);/, "a page made");
+  assert.match(handlers, /toolInput\.new_content = await require\("\.\.\/term-meanings"\)\.withMeanings\(toolInput\.new_content, \{ userId: reportUserId, theirMessage: theirLatest\(reportUserId\), page: true \}\);/, "and a page revised");
+});

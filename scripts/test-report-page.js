@@ -104,7 +104,7 @@ test("a report is made by judgement, only when it helps beyond the chat answer",
 test("save_report records the reason and the run, and answers with the link", () => {
   const handlers = read("lib/tools/handlers.js");
   const body = handlers.slice(handlers.indexOf('case "save_report": {'), handlers.indexOf('case "agent_report_read":'));
-  assert.match(body, /if \(!title \|\| !content \|\| !reason\) return \{ error:/);
+  assert.match(body, /if \(!title \|\| !String\(toolInput\.content \|\| \"\"\)\.trim\(\) \|\| !reason\) return \{ error:/);
   assert.match(body, /task_id: run\?\.kind === "agent" \? run\.taskId : null/);
   assert.match(body, /The link is added to your answer when it is delivered, so do not add it yourself/, "a background run leaves the link to delivery");
   assert.match(read("migrations/051_reports.sql"), /task_id uuid REFERENCES agent_tasks\(id\) ON DELETE CASCADE,\n\s*title text NOT NULL,\n\s*content text NOT NULL,\n\s*reason text NOT NULL,/);

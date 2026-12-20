@@ -112,7 +112,7 @@ test("an answer only on the dashboard, or too long for a chat, becomes its run's
 
 test("every way an answer reaches a chat app goes through it", () => {
   const engine = read("lib/engine.js");
-  assert.match(engine, /finalText = await require\("\.\/chat-tables"\)\.forChatApp\(\{ userId, platform: deliverPlatform, text: finalText, asked: require\("\.\/one-chat"\)\.theirWords\(userMessage\), madePage: toolsUsed\.has\("save_report"\) \}\);\n(?:\s*\/\/.*\n)*\s*finalText = require\("\.\/page-link"\)\.linkLast\(finalText\);/, "a chat turn, before its page link is placed");
+  assert.match(engine, /finalText = await require\("\.\/chat-tables"\)\.forChatApp\(\{ userId, platform: deliverPlatform, text: finalText, asked: require\("\.\/one-chat"\)\.theirWords\(userMessage\), madePage: toolsUsed\.has\("save_report"\) \}\);\n(?:\s*\/\/.*\n)*\s*finalText = require\("\.\/page-link"\)\.linkLast\(require\("\.\/page-link"\)\.withPageLink\(finalText, messages\.slice\(turnFrom\), deliverPlatform\)\);/, "a chat turn, before its page link is placed");
   assert.match(engine, /wrapText = await require\("\.\/chat-tables"\)\.forChatApp\(/, "the summary of a turn that ran out of time");
   assert.match(read("lib/messaging.js"), /message = require\("\.\/chat-tables"\)\.flatten\([\s\S]{0,140}, platform\);/, "background answers, Pulse and reminders");
   assert.match(read("lib/chat-format.js"), /require\("\.\/chat-tables"\)\.flatten\(String\(text\), "whatsapp_linked"\)/, "WhatsApp, a turn from elsewhere copied into the person's own chat included");
