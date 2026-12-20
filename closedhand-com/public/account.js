@@ -37,17 +37,10 @@
       if (path === '/subscribe') $('signed-out').querySelector('h2').textContent = 'Sign in to subscribe';
       // Signed in with a provider that has no Closedhand account (none=…).
       const none = new URLSearchParams(location.search).get('none');
+      // From Subscribe on the Pricing page, before Closedhand is set up, the
+      // subscription belongs to the account setup makes, so it says so.
       if (none === 'google' || none === 'microsoft') {
-        const other = none === 'microsoft' ? 'Google' : 'Microsoft';
-        $('none-note').textContent = 'No Closedhand account uses this ' + providerName(none) + ' sign-in. If you set up with ' + other + ', sign in with ' + other + ' instead.';
-        // From Subscribe on the Pricing page, before Closedhand is set up:
-        // the subscription belongs to the account setup makes.
-        if (path === '/subscribe') {
-          const get = document.createElement('a');
-          get.href = '/download/mac'; get.textContent = 'Download Closedhand';
-          $('none-note').append(' Not set up yet? ', get, ' first: your free 7 days start in setup, and you can subscribe from there.');
-        }
-        $('none-note').hidden = false;
+        window.closedhandNoAccount($('none-note'), none, path === '/subscribe' ? 'Your free 7 days start in setup, and you can subscribe from there.' : '');
       }
       return show('signed-out');
     }

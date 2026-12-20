@@ -58,7 +58,7 @@
          Closedhand up with. Typing the personal URL shows only when signing
          in can't help (it failed, or addresses can't be looked up). -->
     <section class="card" id="find" hidden>
-      <p class="none-note" id="none-note" hidden></p>
+      <div class="none-note" id="none-note" role="status" hidden></div>
       <p>Sign in with the account you set Closedhand up with.</p>
       <div class="stack">
         <a class="btn btn-primary" id="login-google" href="/auth/google?return_to=%2Fopen"><img src="/logos/google-color.svg" alt="">Continue with Google</a>
@@ -98,6 +98,8 @@
   <footer class="site-foot"><a href="/account">Account</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
   <script src="/entry-navigation.js" defer></script>
   <script src="/number-signin.js" defer></script>
+  <script src="/no-account.js" defer></script>
+  <script src="/send-link.js" defer></script>
   <script src="/open.js" defer></script>
 </body>
 </html>

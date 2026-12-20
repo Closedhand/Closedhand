@@ -126,8 +126,20 @@ html:not(.handheld) .handheld-only, html.handheld .computer-only { display: none
 .have-it { display: block; margin: .25rem auto 0; padding: .5rem .25rem; border: 0; background: none; color: var(--muted); font: 400 .875rem/1.4 var(--font-ui); text-decoration: underline; text-underline-offset: .25rem; text-decoration-color: rgba(var(--fg-rgb),0.25); cursor: pointer; }
 .have-it:hover { color: var(--fg); }
 .have-it[hidden] { display: none; }
-/* A sign-in with no Closedhand account behind it, said before the buttons. */
-.none-note { margin: 0 0 .75rem; color: var(--fg); }
+/* A sign-in with no Closedhand account behind it, said before the buttons
+   (no-account.js): for someone new, how an account is made and the way there
+   from this device; for anyone, the other sign-in. It arrives softly. */
+.none-note { margin: 0 0 1.25rem; padding: 1.125rem 1.125rem 1rem; border-radius: .875rem; border: 1px solid rgba(var(--fg-rgb),0.12); background: rgba(var(--fg-rgb),0.035); color: var(--fg); text-align: left; animation: noneIn .45s cubic-bezier(0.16,1,0.3,1); }
+.none-note[hidden] { display: none; }
+.none-title { display: block; font: 600 1rem/1.35 var(--font-ui); text-wrap: balance; }
+.none-note .none-lead { margin: .375rem 0 .875rem; font-size: .9375rem; line-height: 1.5; color: var(--muted); }
+.none-way svg { width: 1.0625rem; height: 1.0625rem; flex: none; }
+.none-way .icon-filled { fill: currentColor; }
+.none-way .icon-line { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s ease; }
+.none-way:hover .icon-line { transform: translateY(-.0625rem); }
+.none-note .none-other { margin: .375rem 0 0; font-size: .875rem; line-height: 1.45; color: var(--dim); }
+@keyframes noneIn { from { opacity: 0; transform: translateY(.375rem); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .none-note { animation: none; } .none-way .icon-line { transition: none; } }
 .aside { text-align: center; font-size: .875rem; color: var(--dim); margin: 1.5rem 0 0; }
 .aside a { color: var(--muted); text-underline-offset: .1875rem; }
 .site-foot { display: flex; justify-content: center; gap: 1.375rem; padding: 1.75rem 1.25rem 2.5rem; font-size: .8125rem; }

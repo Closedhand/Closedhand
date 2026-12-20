@@ -28,7 +28,7 @@
     <!-- One of these shows (see account.js). -->
     <section class="card" id="signed-out" hidden>
       <h2>Sign in to see your account</h2>
-      <p class="none-note" id="none-note" hidden></p>
+      <div class="none-note" id="none-note" role="status" hidden></div>
       <p>Use the account you set Closedhand up with.</p>
       <div class="stack">
         <a class="btn btn-primary" href="/auth/google?return_to=%2Faccount"><img src="/logos/google-color.svg" alt="">Continue with Google</a>
@@ -106,6 +106,8 @@
   </main>
   <footer class="site-foot"><a aria-current="page" href="/account">Account</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
   <script src="/number-signin.js" defer></script>
+  <script src="/no-account.js" defer></script>
+  <script src="/send-link.js" defer></script>
   <script src="/account.js" defer></script>
 </body>
 </html>

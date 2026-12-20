@@ -148,9 +148,9 @@
       if (screen === 'find') {
         show('find');
         if (none) {
-          const other = none === 'microsoft' ? 'Google' : 'Microsoft';
-          $('none-note').textContent = 'No Closedhand account uses this ' + providerName(none) + ' sign-in. If you set up with ' + other + ', sign in with ' + other + ' instead.';
-          $('none-note').hidden = false;
+          // The note leads newcomers to setup itself, so the quiet line for them goes.
+          window.closedhandNoAccount($('none-note'), none);
+          $('newcomer').hidden = true;
         }
         if (failedSignIn || !data.available) offerTyping();
         if (failedSignIn) say('Sign-in didn’t finish. Try again, or type your personal URL.', true);

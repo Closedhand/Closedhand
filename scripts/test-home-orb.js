@@ -241,8 +241,37 @@ test("signing in to find a Closedhand never makes an account: the other provider
   const nav = require('../closedhand-com/public/entry-navigation');
   assert.equal(nav.noAccount('/open?next=%2Fdashboard', 'microsoft'), '/open?next=%2Fdashboard&none=microsoft');
   assert.equal(nav.noAccount('/account', 'google'), '/account?none=google');
-  for (const f of ['closedhand-com/public/open.js', 'closedhand-com/public/account.js']) {
-    assert.match(read(f), /'No Closedhand account uses this ' \+ providerName\(none\) \+ ' sign-in\. If you set up with ' \+ other \+ ', sign in with ' \+ other \+ ' instead\.'/, f);
+  // Said by one shared piece on both pages. Most who see it are new (they took Sign in for
+  // how to start), so it leads with setting Closedhand up on a computer and the way there from
+  // this device; someone this browser has seen open a personal URL is told the other sign-in.
+  for (const [f, page] of [['closedhand-com/public/open.js', 'closedhand-com/views/open.html'], ['closedhand-com/public/account.js', 'closedhand-com/views/account.html']]) {
+    assert.match(read(f), /window\.closedhandNoAccount\(\$\('none-note'\), none/, f);
+    assert.match(read(page), /<div class="none-note" id="none-note" role="status" hidden><\/div>/, page);
+    assert.match(read(page), /<script src="\/no-account\.js" defer><\/script>\n  <script src="\/send-link\.js" defer><\/script>/, page);
+  }
+  assert.match(read('closedhand-com/public/open.js'), /window\.closedhandNoAccount\(\$\('none-note'\), none\);\n\s*\$\('newcomer'\)\.hidden = true;/, 'one way for newcomers, not two');
+  {
+    const vm = require('node:vm');
+    const say = (ua, handheld, kept) => {
+      const made = [];
+      const node = (tag) => { const n = { tag, className: '', textContent: '', children: [], attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; }, append(...xs) { for (const x of xs) this.children.push(typeof x === 'string' ? { tag: '#text', textContent: x, children: [] } : x); }, appendChild(x) { this.children.push(x); }, replaceChildren() { this.children = []; } }; made.push(n); return n; };
+      const text = (n) => (n.textContent || '') + n.children.map(text).join('');
+      const sandbox = { window: {}, navigator: { userAgent: ua }, localStorage: { getItem: () => kept }, document: { documentElement: { classList: { contains: (c) => c === 'handheld' && handheld } }, createElement: node, createElementNS: (ns, tag) => node(tag), createTextNode: (t) => ({ tag: '#text', textContent: t, children: [] }) } };
+      vm.runInNewContext(read('closedhand-com/public/no-account.js'), sandbox);
+      const note = node('div');
+      sandbox.window.closedhandNoAccount(note, 'google', '');
+      const way = note.children.find((c) => /none-way/.test(c.className));
+      return { text: text(note), way: way && (way.href || way.attrs['data-send-link'] !== undefined && 'send-link'), hidden: note.hidden };
+    };
+    const phone = say('Mozilla/5.0 (iPhone)', true, null), mac = say('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', false, null), pc = say('Mozilla/5.0 (Windows NT 10.0)', false, null), back = say('Mozilla/5.0 (Macintosh)', false, 'https://sample.closedhand.ai');
+    assert.equal(phone.text, 'No Closedhand account uses this Google sign-in yetYour Closedhand assistant runs on a computer, and setting it up there makes your account.Send yourself the link');
+    assert.equal(phone.way, 'send-link');
+    assert.equal(mac.way, '/download/mac');
+    assert.match(mac.text, /Download free for Mac$/);
+    assert.equal(pc.way, '/');
+    assert.equal(back.text, 'No Closedhand account uses this Google sign-inSet Closedhand up with Microsoft? Sign in with Microsoft below.');
+    assert.equal(back.way, undefined, 'someone with Closedhand is not sent to set it up');
+    assert.equal(phone.hidden, false);
   }
   const open = read('closedhand-com/views/open.html');
   assert.match(open, /<p>Sign in with the account you set Closedhand up with\.<\/p>/);
