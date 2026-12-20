@@ -88,7 +88,7 @@ test('a WhatsApp message edited or deleted for everyone after it was stored chan
   // A change it cannot follow says why, by its outline, never its words.
   await assert.rejects(box.changeStored('u1', key, { message: { pollUpdateMessage: { vote: 'x' } } }), /unknown change \(message; pollUpdateMessage\)/);
   await assert.rejects(box.changeStored('u1', key, { message: { editedMessage: { message: { stickerMessage: {} } } } }), /edit has no text \(stickerMessage\)/);
-  assert.match(src, /sock\.ev\.on\("messages\.update"[\s\S]{0,200}_sentIds\.has\(key\?\.id\)[\s\S]{0,200}changeStored\(_ownerUserId, key, update\)/, 'Closedhand\'s own messages, edited as it writes, are left alone');
+  assert.match(src, /sock\.ev\.on\("messages\.update"[\s\S]{0,240}_sentIds\.has\(key\?\.id\)[\s\S]{0,400}changeStored\(_ownerUserId, key, update\)/, 'Closedhand\'s own messages, edited as it writes, are left alone');
 });
 
 // An edit made in WhatsApp's own app comes sealed with the secret its message
@@ -202,4 +202,33 @@ test('a reaction in another chat is kept like a message, naming the message it i
   assert.equal(item.external_id, 'wa-reaction-M6-447700900222@s.whatsapp.net', 'one per person per message, so a change replaces it');
   assert.equal(item.date, new Date(1797500000 * 1000).toISOString());
   assert.match(linked, /if \(!isSelfJid\(jid\)\) await keepReaction\(_ownerUserId, msg, m\.reactionMessage\)/, 'kept for every chat but the person\'s own with Closedhand');
+});
+
+// Read on the phone: the person's own read receipts mark the stored message
+// read, so what is told about it says they have seen it. A family photo
+// already opened was told to them as news (2026-12-20).
+test('a WhatsApp message the person read on their phone is kept as read, and said to be', async () => {
+  const src = fs.readFileSync(path.join(__dirname, '../lib/platforms/whatsapp-linked.js'), 'utf8');
+  const take = (start) => { const at = src.indexOf(start); return src.slice(at, src.indexOf('\n}\n', at) + 3); };
+  const saved = [];
+  const rows = [
+    { data: { external_id: 'wa-A1', id: 'wa-A1', chat: 'fam@g.us', sender: 'Nell', text: '[image: A Christmas Carol]' } },
+    { data: { external_id: 'wa-A2', id: 'wa-A2', chat: 'fam@g.us', sender: 'me', text: 'see you Friday' } },
+    { data: { external_id: 'wa-A3', id: 'wa-A3', chat: 'fam@g.us', sender: 'Mum', text: 'lovely', read_at: '2026-12-20T14:00:00.000Z' } },
+  ];
+  let asked = null;
+  const query = { select: () => query, eq: () => query, in: async (col, ids) => { asked = ids; return { data: rows.filter((r) => ids.includes(r.data.external_id)), error: null }; } };
+  const box = { require: (name) => { if (name === '../services/data-sync') return { upsertCacheItems: async (u, s, t, items) => { saved.push(...items); } }; throw new Error(name); }, supabase: { from: () => query } };
+  vm.runInNewContext(take('async function keepRead(') + '\nthis.keepRead = keepRead;', box);
+  assert.equal(await box.keepRead('u1', ['A1', 'A2', 'A3', 'A1'], new Date('2026-12-20T14:25:00Z')), 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(asked)), ['wa-A1', 'wa-A2', 'wa-A3'], 'each once');
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.map((d) => [d.id, d.read_at]))), [['wa-A1', '2026-12-20T14:25:00.000Z']], "another's message, not theirs and not one already read");
+  assert.equal(await box.keepRead('u1', []), 0);
+  // Wired to both receipts: a chat with one person, and the person's own in a group.
+  assert.match(src, /if \(update\?\.status === READ_STATUS\) read\.push\(key\?\.id\);/);
+  assert.match(src, /sock\.ev\.on\("message-receipt\.update", \(receipts\) => \{[\s\S]{0,300}r\?\.receipt\?\.readTimestamp && mine\(r\.receipt\.userJid\)/);
+  // Said wherever the message is told.
+  const { itemText } = require('../lib/watches');
+  assert.match(itemText({ type: 'message', source: 'whatsapp', data: { chat_name: 'Fam', sender: 'Nell', date: '2026-12-20T13:45:00Z', read_at: '2026-12-20T14:25:00Z', text: 'a photo' } }), /^Message in Fam from Nell, 2026-12-20T13:45:00Z, read by them 2026-12-20T14:25:00Z: a photo$/);
+  assert.doesNotMatch(itemText({ type: 'message', source: 'whatsapp', data: { chat_name: 'Fam', sender: 'Nell', text: 'x' } }), /read by them/);
 });

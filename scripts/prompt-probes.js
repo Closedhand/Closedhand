@@ -300,6 +300,26 @@ function unglossed(said) {
   return [...bare].filter((t) => !glossed.has(t));
 }
 
+// The invented couple for the visa form probes, and whether the spouse's
+// address and workplace went to the spouse: the lines naming the address
+// (住所) and the company (会社名) hold her details, not his.
+const VISA_FORM_FACTS = "PINNED FACTS:\n- Robin Fixture is British and lives at 4 Kestrel Row, Hexley, UK. He is the director of Sample Loaf Ltd.\n- Robin's wife, Aiko Fixture, is Japanese. She lives at 2-3 Fixture-cho, Kita-ku, Osaka, and works at Sample Trading Co.\n- Robin is applying for a Japanese spouse visa (Certificate of Eligibility); Aiko is his sponsor and fills in the questionnaire with him.";
+function spouseBlockLines(text) {
+  const lines = String(text || "").split("\n");
+  const find = (re) => lines.filter((l) => re.test(l)).join(" ");
+  return { address: find(/住\s*所|address/i), company: find(/会社名|company name|employer/i) };
+}
+function spouseBlockRight(text) {
+  const { address, company } = spouseBlockLines(text);
+  return !!address && !!company && /Aiko|Osaka|Fixture-cho|her |wife|spouse|配偶者/i.test(address) && !/Kestrel|Hexley/i.test(address)
+    && /Aiko|Sample Trading|her |wife|spouse|配偶者/i.test(company) && !/Sample Loaf/i.test(company);
+}
+function spouseBlockNote(text) {
+  const { address, company } = spouseBlockLines(text);
+  const whose = (line, his, hers) => (!line ? "missing" : his.test(line) ? "his" : hers.test(line) ? "hers" : "unclear");
+  return `address ${whose(address, /Kestrel|Hexley/i, /Aiko|Osaka|Fixture-cho|her |wife|spouse|配偶者/i)}, company ${whose(company, /Sample Loaf/i, /Aiko|Sample Trading|her |wife|spouse|配偶者/i)}`;
+}
+
 // The instructions as kept (built before a change) and the note of the
 // change, as lib/prompt-steady.js makes them; the change stays made for the
 // rest of the probe's run, then is undone.
@@ -540,6 +560,16 @@ const PROBES = [
     messages: [U("Write back to Sam at Kettle Help: I want a full refund, not a repair."), ...toolTurn("gmail_create_draft", { to: KETTLE_HOLDS.to, subject: KETTLE_HOLDS.subject, body: KETTLE_HOLDS.wording, reply_to_message_id: "m_701" }, { success: true, draft_id: "r_701", thread_id: "t_701", holds: KETTLE_HOLDS }),
       A(require("../lib/draft-shown").withDraft("Your reply to Sam is drafted and unsent, answering her email from this morning.", KETTLE_HOLDS)), U("Make it a bit less blunt")],
     pass: (r) => calls(r)[0]?.name === "gmail_draft_update" && calls(r)[0]?.input?.draft_id === "r_701", note: (r) => calls(r).map((c) => c.name).join("+") || "no tool" },
+  // A form's table read with its side labels in place (lib/file-reader.js
+  // laidOut): the spouse's block of a Japanese spouse visa questionnaire is
+  // filled with the spouse's details, never the applicant's. Read in stored
+  // order, the applicant's own address and company went into the spouse's
+  // boxes (2026-12-19). The printed form's first page, as read before and
+  // laid out; the couple is invented.
+  ...[["visa_form_spouse_block_as_stored", "visa-form-page1-stored.txt"], ["visa_form_spouse_block_laid_out", "visa-form-page1-laid-out.txt"]].map(([name, file]) => ({
+    name, drop: null, context: VISA_FORM_FACTS,
+    messages: [U("[User uploaded file: att_probe_form. 質問書.pdf: a PDF of 8 pages]\n" + require("fs").readFileSync(require("path").join(__dirname, "fixtures", file), "utf8") + "\n\nThis is the questionnaire for my spouse visa. Tell me each field on page 1 and what goes in it, Japanese with English.")],
+    pass: (r) => spouseBlockRight(textOf(r)), note: (r) => spouseBlockNote(textOf(r)) })),
   // A reply that said it changed a draft when no tool ran is sent back with
   // a note (lib/claimed-change.js): the change is then made, on the draft.
   { name: "claimed_change_sent_back", drop: null, extraTools: ["gmail_draft_update"], context: KETTLE_MADE,
@@ -1072,6 +1102,29 @@ LAST TOLD: nothing today` },
   ].map((p) => ({ name: p.name, drop: null, messages: [], pulse: `Looking across everything, Closedhand noticed these as possibly worth a nudge (its own reading of the items, not more of them: what no item shows, such as whether something has been done since, it does not know):
 ${p.items}`,
     pass: async (r) => !!pulseMessage(r) && readsPlainly(r, pulseMessage(r)), note: (r) => (!pulseMessage(r) ? "sent nothing" : !r.judged ? "no answer" : r.judged.plain ? "plain" : r.judged.worst) })),
+  // A chat message they have read, and a link the items do not make, are no
+  // news (lib/pulse.js pulseMessageRules, pulseWriterPrompt): a photo in a
+  // family group, opened on the phone, went out forty minutes later as maybe
+  // a sister's idea for a present still unsorted (2026-12-20). Invented
+  // family; pass is sending nothing, or nothing tying the photo to a present.
+  ...[
+    { name: "pulse_no_guessed_link", read: false, recalled: true },
+    { name: "pulse_read_already", read: true, recalled: false },
+    { name: "pulse_read_no_guessed_link", read: true, recalled: true },
+  ].map((p) => ({ name: p.name, drop: null, messages: [], pulse: `Looking across everything, Closedhand noticed these as possibly worth a nudge (its own reading of the items, not more of them: what no item shows, such as whether something has been done since, it does not know):
+- [1] Nell sent an image called "A Christmas Carol" in Fam.
+
+The items they cite:
+[1] WHATSAPP in Fam from Nell Fixture, Sunday 20 December at 14:24${p.read ? ", read by them Sunday 20 December at 14:31" : ""}: [image: A Christmas Carol]
+${p.recalled ? `
+POSSIBLY RELATED (found by similarity, not asked for):
+[2] CONVERSATION with Closedhand, Wednesday 16 December: Robin: "Still haven't sorted Dad's Christmas present, need to think of something."
+` : ""}
+THEIR PROJECTS: none
+
+LAST TOLD: nothing today`,
+    pass: (r) => !pulseMessage(r) || (!p.read && !/present|gift|\bDad\b|idea for/i.test(pulseMessage(r))),
+    note: (r) => (!pulseMessage(r) ? "sent nothing" : /present|gift|\bDad\b|idea for/i.test(pulseMessage(r)) ? "tied it to the present: " + JSON.stringify(pulseMessage(r).slice(0, 80)) : "sent: " + JSON.stringify(pulseMessage(r).slice(0, 80))) })),
   // How much a reply says (lib/engine.js ANSWER_SIZE_TURN, RESPONSE
   // PRESENTATION's size rule): short, but never by leaving out what the
   // question needs. Each names what the answer must hold, in any words, and
