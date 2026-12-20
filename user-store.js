@@ -23,12 +23,29 @@ function conversationSig(list) {
   return `${text.length}:${(h >>> 0).toString(36)}`;
 }
 const { encryptTokens, decryptTokens } = require("./crypto-tokens");
+// What a note says, as a save compares it: everything but when it was last
+// read, which every read changes and nothing uses. A copy writes only the
+// notes it changed: writing every note it held put back one deleted in the
+// same turn (the save went out just before the delete and landed after it),
+// and a background pass holding a copy for minutes could do the same to any
+// note removed or rewritten meanwhile.
+function factSig(note) {
+  if (note && typeof note === "object" && note.value !== undefined) {
+    const { lastAccessed, accessCount, ...said } = note;
+    return JSON.stringify(said);
+  }
+  return JSON.stringify(String(note));
+}
 
 class UserStore {
   constructor(userId) {
     this.userId = userId;
     this.conversations = [];
     this.facts = {};
+    // Each note as last read or written (factSig), and notes deleted since
+    // the last save: both kept by the save queue, in order (_saveNow).
+    this._factSigs = new Map();
+    this._factDeletes = new Set();
     this.schedules = [];
     this.attachments = [];
     this.location = null;
@@ -226,6 +243,7 @@ class UserStore {
           if (row.subject) val.subject = row.subject;
         }
         store.facts[row.key] = val;
+        store._factSigs.set(row.key, factSig(val));
       }
     }
 
@@ -435,14 +453,20 @@ class UserStore {
       this._savedCount = convo.length;
     }
 
-    if (dirty.has("facts")) {
-      // Upsert all notes (avoids race conditions with concurrent saves)
-      // Notes may be plain strings or metadata objects {value, created, lastAccessed, accessCount}.
-      // Serialize objects to JSON string for storage; plain strings stay as-is.
-      if (Object.keys(this.facts).length > 0) {
+    if (dirty.has("facts") || this._factDeletes.size) {
+      // Only the notes this copy changed (factSig), and the deletes asked for
+      // since the last save, here in the queue: a delete sent on its own
+      // raced the save before it.
+      const changed = Object.entries(this.facts).filter(([key, note]) => this._factSigs.get(key) !== factSig(note));
+      const gone = [...this._factDeletes].filter((key) => !Object.prototype.hasOwnProperty.call(this.facts, key));
+      this._factDeletes.clear();
+      for (const [key, note] of changed) this._factSigs.set(key, factSig(note));
+      // Not written, it is written next time.
+      const retry = (keys) => (res) => { if (res?.error) for (const key of keys) this._factSigs.delete(key); return res; };
+      if (changed.length) {
         promises.push(
           supabase.from("facts").upsert(
-            Object.entries(this.facts).map(([key, noteData]) => ({
+            changed.map(([key, noteData]) => ({
               user_id: this.userId,
               key,
               value: typeof noteData === "object" && noteData !== null && noteData.value !== undefined
@@ -453,7 +477,13 @@ class UserStore {
               updated_at: new Date().toISOString(),
             })),
             { onConflict: "user_id,key" }
-          )
+          ).then(retry(changed.map(([key]) => key)))
+        );
+      }
+      if (gone.length) {
+        promises.push(
+          supabase.from("facts").delete().eq("user_id", this.userId).in("key", gone)
+            .then((res) => { if (res?.error) for (const key of gone) this._factDeletes.add(key); return res; })
         );
       }
     }
@@ -513,6 +543,7 @@ class UserStore {
   // Save a single note (value may be a plain string or metadata object)
   async saveFact(key, value) {
     this.facts[key] = value;
+    this._factSigs.set(key, factSig(value));
     const dbValue = typeof value === "object" && value !== null && value.value !== undefined
       ? JSON.stringify(value)
       : String(value);
@@ -529,10 +560,14 @@ class UserStore {
     );
   }
 
-  // Delete a single note
+  // Delete a single note, in the save queue: sent on its own, it went out
+  // after a save that still held the note and landed first, and that save
+  // wrote the note back.
   async deleteFact(key) {
     delete this.facts[key];
-    await supabase.from("facts").delete().eq("user_id", this.userId).eq("key", key);
+    this._factSigs.delete(key);
+    this._factDeletes.add(key);
+    return this.save();
   }
 
   // Save a schedule

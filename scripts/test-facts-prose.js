@@ -192,8 +192,9 @@ test("facts follow at most once an hour, and are kept through pin_fact", async (
 });
 
 // Everything connected is read, a share at a time, from where the last look
-// stopped: the whole store first, then what is new. Bulk mail, drafts,
-// sign-in codes and the person's chats with Closedhand are passed over.
+// stopped: the whole store first, then what is new. What they said to
+// Closedhand comes first. Bulk mail, drafts, sign-in codes and a chat app's
+// copy of their chats with Closedhand are passed over.
 test("a look reads every connection's items in the order they reached Closedhand, and the next goes on from there", async () => {
   const rows = [
     { source: "gmail", type: "email", external_id: "e1", created_at: "2026-11-01T08:00:00.120Z", received_at: "2026-10-30T09:00:00.000Z", data: { from: "Payroll <pay@freight.example>", subject: "Your payslip", body: "Employer: Example Freight Ltd.", labels: ["INBOX"] } },
@@ -202,6 +203,20 @@ test("a look reads every connection's items in the order they reached Closedhand
     { source: "whatsapp_linked", type: "message", external_id: "w1", created_at: "2026-11-01T08:00:01.000Z", received_at: "2026-10-31T12:00:00.000Z", data: { chat: "bot-chat", chat_name: "Closedhand", sender: "me", text: "remind me tomorrow" } },
     { source: "mcp:notes-1", type: "page", external_id: "p1", created_at: "2026-11-01T08:00:02.000Z", received_at: "2026-10-31T13:00:00.000Z", data: { title: "Allotment", content: "Plot 14 at Harbour Lane allotments, rented since 2019." } },
   ];
+  // What they said to Closedhand itself, in two conversations: read too,
+  // but not a command, nor what a project copied or carried in.
+  const threads = [
+    { updated_at: "2026-11-01T09:00:00.000Z", messages: [
+      { role: "user", content: "[Attached: form.pdf] Dad (Ash) was born 21/07/1950", ts: "2026-11-01T08:30:00.000Z" },
+      { role: "assistant", content: "Noted.", ts: "2026-11-01T08:30:05.000Z" },
+      { role: "user", content: "/bug it forgot my sister", ts: "2026-11-01T08:40:00.000Z" },
+    ] },
+    { updated_at: "2026-11-01T09:00:00.000Z", messages: [
+      { role: "user", content: "Dad (Ash) was born 21/07/1950", ts: "2026-11-01T08:30:00.000Z", copied: true },
+      { role: "user", content: "an old exchange", ts: "2026-11-01T07:00:00.000Z", carried: true },
+      { role: "user", content: [{ type: "text", text: "Ro is short for Rowan" }], ts: "2026-11-01T08:50:00.000Z" },
+    ] },
+  ];
   const queries = [];
   const builder = (table) => {
     const f = { table, gte: null, lt: null, gt: null, eq: {} };
@@ -209,6 +224,7 @@ test("a look reads every connection's items in the order they reached Closedhand
       then(ok, bad) {
         queries.push(f);
         if (table === "chat_links") return Promise.resolve({ data: [{ platform_user_id: "bot-chat" }], error: null }).then(ok, bad);
+        if (table === "conversation_threads") return Promise.resolve({ data: threads.filter((t) => Date.parse(t.updated_at) > Date.parse(f.gt)), error: null }).then(ok, bad);
         const t = (r) => Date.parse(r.created_at);
         const data = rows.filter((r) => (!f.gte || t(r) >= Date.parse(f.gte)) && (!f.lt || t(r) < Date.parse(f.lt)) && (!f.gt || r.external_id > f.gt));
         return Promise.resolve({ data, error: null }).then(ok, bad);
@@ -223,16 +239,17 @@ test("a look reads every connection's items in the order they reached Closedhand
   try {
     const { newItems } = require("../lib/facts-follow");
     const first = await newItems("u1", {});
-    assert.deepEqual(first.items.map((m) => [m.where, m.own]), [["an email from Payroll", false], ["email to Ana", true], ["a page", false]],
-      "mail, the person's own mail and any connection's items; not a promotion, nor their chat with Closedhand");
-    assert.match(first.items[2].text, /Plot 14 at Harbour Lane allotments/);
-    assert.deepEqual(first.cursor, { at: "2026-11-01T08:00:02.000Z", id: "p1" });
+    assert.deepEqual(first.items.map((m) => [m.where, m.own]), [["message to Closedhand", true], ["message to Closedhand", true], ["an email from Payroll", false], ["email to Ana", true], ["a page", false]],
+      "what they said to Closedhand, mail, the person's own mail and any connection's items; not a promotion, nor a chat app's copy of their chat with Closedhand");
+    assert.deepEqual(first.items.slice(0, 2).map((m) => m.text), ["Dad (Ash) was born 21/07/1950", "Ro is short for Rowan"], "their own words, once each, oldest first: no command, nothing a project copied or carried in");
+    assert.match(first.items[4].text, /Plot 14 at Harbour Lane allotments/);
+    assert.deepEqual(first.cursor, { at: "2026-11-01T08:00:02.000Z", id: "p1", chat: "2026-11-01T08:50:00.000Z" });
     assert.equal(first.more, false, "it reached the present");
     const next = await newItems("u1", first.cursor);
     assert.deepEqual(next.items, [], "the next look goes on after where this one stopped");
     // Two items that reached Closedhand in one millisecond: the look that
     // stopped between them goes on with the second.
-    const between = await newItems("u1", { at: "2026-11-01T08:00:00.120Z", id: "e1" });
+    const between = await newItems("u1", { at: "2026-11-01T08:00:00.120Z", id: "e1", chat: "2026-11-01T08:50:00.000Z" });
     assert.deepEqual(between.items.map((m) => m.where), ["email to Ana", "a page"]);
     // More than one share holds: the look stops when it is full, and says so.
     for (let i = 0; i < 60; i++) rows.push({ source: "mcp:notes-1", type: "page", external_id: `q${String(i).padStart(2, "0")}`, created_at: new Date(Date.parse("2026-11-02T08:00:00.000Z") + i * 1000).toISOString(), received_at: "2026-11-02T08:00:00.000Z", data: { title: "Allotment log", content: "Plot 14 watered and weeded. ".repeat(40) } });

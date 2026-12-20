@@ -42,3 +42,17 @@ test("every reply, task result and nudge goes through it", () => {
   assert.match(read("lib/task-delivery.js"), /const said = await require\("\.\/term-meanings"\)\.withMeanings\(/);
   assert.match(read("lib/pulse.js"), /text = await require\("\.\/term-meanings"\)\.withMeanings\(text, \{ userId \}\);/);
 });
+
+// A term is a whole run of the script, never a unit on a number nor part of a
+// longer term: a form's fields came out as 氏名 (counter for people) (full
+// name) and 就職年 (year)月 (month)日 (date of employment).
+test("a unit on a number is no term, and a meaning goes after the whole term only", () => {
+  const { bare, place } = require("../lib/term-meanings");
+  const reply = "**氏名 (full name):** Kit Fixture\n**就職年月日 (date of employment):** 2024年5月23日\nRent: __円, 3名 living there. 名 alone is a counter.";
+  assert.deepEqual(bare(reply), ["名"], "only 名 on its own, not 年 月 日 円 on numbers");
+  const out = place(reply, [["名", "counter for people"]]);
+  assert.match(out, /\*\*氏名 \(full name\):\*\*/, "氏名 untouched");
+  assert.match(out, /3名 living/, "3名 untouched");
+  assert.match(out, /名 \(counter for people\) alone/);
+  assert.match(out, /2024年5月23日/);
+});
