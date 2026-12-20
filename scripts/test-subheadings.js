@@ -44,7 +44,7 @@ test("the line under a page's heading is the heading's typeface, set for reading
     if (/\bch-lede\b/.test(html) && /family=Fraunces:[^"&]*wght,SOFT@9\.\.144,500,/.test(html)) wrong.push(page + ": fetches no regular weight");
   }
   assert.deepEqual(wrong, []);
-  assert.match(read("closedhand-com/views/home.html"), /<div class="hero-heading-sub ch-lede">Uncensored personal AI, with no company in between<\/div>/);
+  assert.match(read("closedhand-com/views/home.html"), /<div class="hero-heading-sub ch-lede">Abliterated personal AI, with no company in between<\/div>/);
   // The app's own pages title in the sans (interface.css), so their lines stay in it.
   assert.match(read("webapp/views/setup.html"), /<h1>Bring Closedhand <em>to life<\/em><\/h1>\n\s+<p data-railway=/);
 });
