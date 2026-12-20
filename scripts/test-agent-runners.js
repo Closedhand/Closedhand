@@ -46,7 +46,7 @@ function harness(options = {}) {
   const ctx={ store:{}, runWithInheritedContext:fn=>fn(), activeUserId:"user", openQuestions:{} };
   const tools=["get_tool_details","search_cache","sandbox_file_download","web_search","sandbox_browse",...(options.tools||[])].map(name=>({name,description:name,input_schema:{type:"object",properties:{}}}));
   const llm={ getUserLLMClient:()=>({client:{messages:{create:async p=>{calls.push(p);return options.model ? options.model(p,calls.length,db) : {stop_reason:"end_turn",content:[{type:"text",text:"The confirmed time is 20:00."}],usage:{input_tokens:100,output_tokens:20}};}}},model:"fixture"}),
-    resolveUserModel:()=>"fixture", getInternalClient:()=>llm.getUserLLMClient() };
+    resolveUserModel:()=>"fixture", getInternalClient:()=>llm.getUserLLMClient(), getTasksClient:()=>({ ...llm.getUserLLMClient(), model:"fixture" }) };
   const stubs={ "context":ctx,"db":{supabase:db},"../user-store":{UserStore:{load:async()=>structuredCloneStore()},supabase:db},
     "user-mutex":{acquireUserMutex:async(id,fn)=>fn()},"storage":{swapToCloudStore:s=>{ctx.activeUserStore=s;ctx.store=s;},syncAdapterBack(){},cleanupUserContext(){}},
     "tools/handlers":{isInternalTool:()=>true,handleInternalTool:async(name,input)=>{sends.push({name,input});return options.tool ? options.tool(name,input) : {success:true,source:"fixture",time:"20:00"};}},

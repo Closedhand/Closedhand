@@ -1016,3 +1016,40 @@ test("carrying on is never offered or sold in a subscription's free 7 days", () 
   assert.match(fs.readFileSync(path.join(root, "closedhand-com/public/account.js"), "utf8"), /\$\('plus-extend'\)\.hidden = !\([^;]*&& !p\.trial\);/);
   assert.match(fs.readFileSync(path.join(root, "webapp/views/dashboard.html"), "utf8"), /\$\("my-plus-extend"\)\.hidden = !\([^;]*&& !p\.trial\);/);
 });
+
+// Background tasks on a model of their own: closedhand.com may name a third
+// model for work handed to a task (where nobody waits on each step); the
+// computer checks it as a chat model and keeps it as the tasks role, and a
+// pick without one keeps tasks on the chat model, as before.
+test("a tasks model closedhand.com names is checked and used for background tasks; without one, tasks stay on the chat model", async () => {
+  const store = settingsStore({});
+  let asked;
+  const ai = setup(store, async (input) => { asked = input; return prepared(input); });
+  assert.equal(await ai.receive({ key: KEY, models: { ...MODELS, tasks: "moonshotai/kimi-k3.1-pro-abliterated" } }), true);
+  await until(() => store.box.settings.model_config);
+  assert.equal(asked.tasksModel, "moonshotai/kimi-k3.1-pro-abliterated", "checked with the models");
+  assert.equal(store.box.settings.included_ai.models.tasks, "moonshotai/kimi-k3.1-pro-abliterated");
+  const plain = settingsStore({});
+  let plainAsked;
+  const old = setup(plain, async (input) => { plainAsked = input; return prepared(input); });
+  assert.equal(await old.receive({ key: KEY, models: MODELS }), true);
+  await until(() => plain.box.settings.model_config);
+  assert.equal(plainAsked.tasksModel, null, "no tasks model to check");
+  assert.equal(plain.box.settings.included_ai.models.tasks, MODELS.chat, "tasks stay on the chat model");
+
+  // The model check keeps it as its own role, its pictures checked, never the role that reads pictures.
+  const src = fs.readFileSync(path.join(__dirname, "../webapp/model-config.js"), "utf8");
+  assert.match(src, /if \(tasksModel && tasksModel !== model\) \{\n\s+const tasks = await checkModel\(connections\.primary, tasksModel, "chat", catalog\);[\s\S]{0,300}roles\.tasks = \{ connection: "primary", model: tasksModel, capabilities: \{ \.\.\.tasks, vision: sees \} \};/);
+  // closedhand.com names it third, and falls back to the chat model.
+  const roles = fs.readFileSync(path.join(__dirname, "../closedhand-com/lib/included-ai.js"), "utf8");
+  assert.match(roles, /tasks: models\[2\] \|\| models\[0\]/);
+
+  // The bot's tasks client: the tasks role where there is one, else chat, with pictures described for a model that can't see them.
+  const llm = fs.readFileSync(path.join(__dirname, "../lib/llm.js"), "utf8");
+  assert.match(llm, /return getConfiguredRole\("tasks", userStore\) \|\| getUserLLMClient\(userId, userStore\);/);
+  assert.match(llm, /const seeing = role === "chat" \|\| role === "tasks";[\s\S]{0,400}routeImages: seeing && \(!vision \|\| pick\.capabilities\?\.vision !== true\)/);
+  assert.match(llm, /role === "tasks" \? "tasks" : "chat"/, "its use counted on its own");
+  const agents = fs.readFileSync(path.join(__dirname, "../lib/agents.js"), "utf8");
+  assert.match(agents, /const \{ client: agentClient \} = getTasksClient\(userId, userStore\);/, "a task's steps run on it");
+  assert.match(agents, /const model = getTasksClient\(userId, store\)\.model;/, "and its model goes with its client");
+});

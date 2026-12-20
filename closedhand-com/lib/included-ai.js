@@ -625,9 +625,13 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
   forAsking.again = () => { askingKey = null; };
 
   // Which provider and models do which job: the person's computer uses these
-  // as given. Pictures are read by the vision language model on that computer.
+  // as given (INCLUDED_AI_MODELS: chat, background, tasks). Chat and quick
+  // checks want a fast model; work handed to a background task, where nobody
+  // waits on each step, gets the stronger one. Pictures are read by the chat
+  // model where it can, else on that computer, and described to a tasks model
+  // that can't.
   function roles() {
-    return { provider: keys.provider, chat: models[0], background: models[1] || models[0], name: modelName };
+    return { provider: keys.provider, chat: models[0], background: models[1] || models[0], tasks: models[2] || models[0], name: modelName };
   }
 
   // Deleting an account deletes its key. Its row goes with the account. Free

@@ -20,10 +20,11 @@ function modelName(models) {
 }
 
 // Which provider and models do which job, as closedhand.com gave them:
-// support falls back to the chat model.
+// support and background tasks fall back to the chat model.
 function pickOf(models) {
   const valid = (id) => MODEL.test(String(id || ""));
-  return { provider: models.provider, chat: models.chat, background: valid(models.background) ? models.background : models.chat, name: modelName(models) };
+  return { provider: models.provider, chat: models.chat, background: valid(models.background) ? models.background : models.chat,
+    tasks: valid(models.tasks) ? models.tasks : models.chat, name: modelName(models) };
 }
 
 // The account's settings. No account (before setup, or once it is deleted)
@@ -74,11 +75,12 @@ async function use({ unlessOwn = false, fresh = false } = {}) {
   // needs is opened now, beside the model list: NEAR AI's is proven before
   // anything is sent (model-wire.js warm), which took most of a check's time.
   const kept = checkedFor(before);
-  if (!kept || fresh) require("./model-wire").warm(require("./model-policy").connection({ provider: models.provider, apiKey: key }), models.chat);
+  if (!kept || fresh) for (const m of new Set([models.chat, models.tasks].filter(Boolean))) require("./model-wire").warm(require("./model-policy").connection({ provider: models.provider, apiKey: key }), m);
   const modelConfig = require("./model-config");
   const input = {
     primary: { provider: models.provider, apiKey: key }, model: models.chat,
     backgroundMode: models.background === models.chat ? "same" : "separate", backgroundModel: models.background,
+    tasksModel: models.tasks && models.tasks !== models.chat ? models.tasks : null,
   };
   // NEAR takes a few seconds to accept a key it has just made (seven to nine
   // when tried): refused then, it is checked again a few times before giving up.
@@ -169,7 +171,7 @@ const NEW_KEY_WAIT = 5000;
 // then. The key is never kept with it, only a fingerprint of it.
 const CHECKED_FOR_MS = 30 * 24 * 60 * 60 * 1000;
 function checkSig(models, key) {
-  return require("crypto").createHash("sha256").update(JSON.stringify([models?.provider, models?.chat, models?.background, String(key || "")])).digest("hex");
+  return require("crypto").createHash("sha256").update(JSON.stringify([models?.provider, models?.chat, models?.background, ...(models?.tasks && models.tasks !== models.chat ? [models.tasks] : []), String(key || "")])).digest("hex");
 }
 // The kept check, still good for these models and this key, or null.
 function checkedFor(settings, now = Date.now()) {
@@ -275,7 +277,7 @@ async function refresh() {
   if (prices && JSON.stringify(prices) !== JSON.stringify(had.prices)) next.prices = prices;
   if (usage && JSON.stringify(usage) !== JSON.stringify(had.usage)) next.usage = usage;
   let switchTo = false;
-  if (before.included_api_key && pick && (had.models?.provider !== pick.provider || had.models?.chat !== pick.chat || had.models?.background !== pick.background || had.name !== pick.name)) {
+  if (before.included_api_key && pick && (had.models?.provider !== pick.provider || had.models?.chat !== pick.chat || had.models?.background !== pick.background || (had.models?.tasks || had.models?.chat) !== pick.tasks || had.name !== pick.name)) {
     next.models = pick;
     next.name = pick.name;
     switchTo = !!before.model_config?.included;

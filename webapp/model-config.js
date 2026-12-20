@@ -156,6 +156,17 @@ async function prepare(input, settings) {
       await useForImages(connectionId, conn, visionModel, visionCap);
     }
   }
+  // Background tasks on a model of their own (tasksModel, on the primary
+  // connection): a stronger one where nobody waits on each step. Checked as a
+  // chat model is, tools and all, and for pictures; one that can't read them
+  // is given descriptions of them (lib/llm.js routeImages), never the pictures.
+  const tasksModel = String(input.tasksModel || "").trim();
+  if (tasksModel && tasksModel !== model) {
+    const tasks = await checkModel(connections.primary, tasksModel, "chat", catalog);
+    await fitsInstructions(connections.primary, tasksModel, tasks);
+    const sees = await readsImages(connections.primary, tasksModel, tasks).catch(() => false);
+    roles.tasks = { connection: "primary", model: tasksModel, capabilities: { ...tasks, vision: sees } };
+  }
   // Video is checked with a made-up clip that turns from red to blue, for each
   // model that claims it and each image model whose provider doesn't say:
   // most providers never list what a model takes, and an omni model behind

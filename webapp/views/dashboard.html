@@ -1569,6 +1569,7 @@
       /* Chart categories in the chart colours, never a status colour. */
       --u-chat: var(--chart-1);
       --u-machinery: var(--chart-2);
+      --u-tasks: color-mix(in srgb, var(--chart-1) 50%, var(--chart-3));
       --u-enrichment: var(--chart-3);
       --u-embeddings: var(--chart-4);
       --u-vision: var(--slate);
@@ -5989,6 +5990,7 @@
     // so a window with no vision rows must not repaint the survivors.
     const USAGE_FEATURES = [
       { key: 'chat', label: 'Chat', color: 'var(--u-chat)' },
+      { key: 'tasks', label: 'Tasks', color: 'var(--u-tasks)' },
       { key: 'machinery', label: 'Routine work', color: 'var(--u-machinery)' },
       { key: 'enrichment', label: 'Reading your data', color: 'var(--u-enrichment)' },
       { key: 'embeddings', label: 'Recall', color: 'var(--u-embeddings)' },
