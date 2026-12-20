@@ -88,15 +88,24 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
   // One step. Never throws and never holds the request up.
   // From the Mac app (app: true) the step joins the browser visitor from the
   // same internet address, and the maintainer is left out by their account.
+  // Now to the microsecond, as Postgres keeps it: steps a millisecond apart
+  // still sort in the order they came.
+  const arrived = () => {
+    const t = performance.timeOrigin + performance.now(), ms = Math.floor(t);
+    return new Date(ms).toISOString().replace('Z', String(Math.floor((t - ms) * 1000)).padStart(3, '0') + 'Z');
+  };
+  // A step is timed when it arrives, before the lookups below: timed when
+  // written, a click and the page's leave sent together could swap places.
   async function record(req, kind, { path = null, detail = null, owner = null, source = false, always = false, app = false } = {}) {
+    const at = arrived();
     try {
       if (!always && !app && isBot(req)) return;
       if (await maintainer(req, owner)) return;
       const place = placeOf(req);
       const joined = app ? (await db.query(`SELECT visitor FROM visits WHERE place = $1 AND at > now() - interval '30 days' AND device IS NOT NULL ORDER BY at DESC LIMIT 1`, [place])).rows[0]?.visitor : null;
-      await db.query(`INSERT INTO visits (visitor, place, kind, path, detail, referrer, country, device, owner_id, area) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      await db.query(`INSERT INTO visits (visitor, place, kind, path, detail, referrer, country, device, owner_id, area, at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [joined || visitorOf(req), place, kind, clip(path, 200), clip(detail, 300), source ? sourceOf(req, own) : null,
-          clip(String(req.get?.('cf-ipcountry') || ''), 2), app ? null : deviceOf(req.get?.('user-agent')), owner, app ? null : areaOf(req)]);
+          clip(String(req.get?.('cf-ipcountry') || ''), 2), app ? null : deviceOf(req.get?.('user-agent')), owner, app ? null : areaOf(req), at]);
     } catch (e) { console.error('[visits] not kept:', e.message); }
   }
 
@@ -141,7 +150,7 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
       LEFT JOIN owners o ON o.id = s.owner_id
       LEFT JOIN LATERAL (SELECT hostname FROM addresses WHERE owner_id = s.owner_id ORDER BY created_at LIMIT 1) a ON true
       WHERE s.at > now() - ($1 || ' days')::interval
-      ORDER BY v.last DESC, s.visitor, s.at`, [String(days), limit])).rows;
+      ORDER BY v.last DESC, s.visitor, s.at, s.id`, [String(days), limit])).rows;
     const out = new Map();
     for (const r of rows) {
       const v = out.get(r.visitor) || { id: r.visitor, first: r.at, last: r.at, country: null, area: null, device: null, source: null, email: null, hostname: null, ran: false, steps: [] };
