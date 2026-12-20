@@ -20,10 +20,9 @@ test("a reply still cut off goes out marked, its open code block closed", () => 
   assert.equal(cut.marked(""), "", "nothing written, nothing added");
 });
 
-test("the engine marks a reply still cut off, and its second ask is progress", () => {
+test("the engine marks a reply still cut off", () => {
   const engine = read("lib/engine.js");
   assert.match(engine, /if \(response\.stop_reason === "max_tokens" && finalText\) finalText = require\("\.\/cut-off"\)\.marked\(finalText\);/);
-  assert.match(engine, /moreRoom\(response, apiParams, \(roomier\) => \{\n\s*try \{ require\("\.\/user-mutex"\)\.touchMutexProgress\(userId\); \} catch \(_\) \{\}\n\s*return llmClient\.messages\.create\(roomier/);
 });
 
 test("a stalled message is told in the chat it came from", () => {

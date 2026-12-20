@@ -292,7 +292,9 @@ test("Anthropic adaptive and budget models use their own controls", async () => 
   assert.deepEqual(calls[0].body.thinking, { type: "adaptive" });
   assert.deepEqual(calls[0].body.output_config, { effort: "high" });
   await wire.request(conn, { ...params, model: "claude-sonnet-4-5", effort: "strong" });
-  assert.equal(calls[1].body.thinking.budget_tokens, 4095);
+  assert.equal(calls[1].body.thinking.budget_tokens, 10000, "the whole room leaves thinking its full budget");
+  await wire.request(conn, { ...params, model: "claude-sonnet-4-5", effort: "strong", max_tokens: 4096, keepLimit: true });
+  assert.equal(calls[2].body.thinking.budget_tokens, 4095, "a kept limit still bounds it");
 });
 test("a model chosen in Settings is sent exactly as chosen, suffixes included", async () => {
   const calls = mockProvider();

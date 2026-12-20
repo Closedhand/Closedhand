@@ -131,12 +131,7 @@ test("the flight and booking scans ask again with more room when a reply is cut 
     assert.doesNotMatch(read(f), /llm\.messages\.create\(/, `${f} goes through modelCall`);
     assert.match(read(f), /require\("\.\/task-model"\)\.modelCall\(llm, \{/);
   }
-  const { unreadReason, moreRoom } = require("../lib/task-model");
+  const { unreadReason } = require("../lib/task-model");
   assert.equal(unreadReason({ stop_reason: "max_tokens" }, "[{\"a\":"), "cut off at the output limit");
   assert.equal(unreadReason({ stop_reason: "end_turn" }, "No flights here."), "not JSON (16 characters)");
-  // A cut-off reply is asked again with twice the room.
-  const asked = [];
-  const out = await moreRoom({ stop_reason: "max_tokens" }, { max_tokens: 4000 }, async (p) => { asked.push(p.max_tokens); return { stop_reason: "end_turn" }; });
-  assert.deepEqual(asked, [8000]);
-  assert.equal(out.stop_reason, "end_turn");
 });

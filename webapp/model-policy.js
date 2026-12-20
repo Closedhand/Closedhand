@@ -33,6 +33,7 @@ function capabilities(conn, model, metadata = {}) {
   let video = Array.isArray(modalities) ? modalities.includes("video") : null;
   let tools = Array.isArray(supported) ? supported.includes("tools") : null;
   const context = Number(metadata.context_length || metadata.context_window || metadata.inputTokenLimit);
+  const output = Number(metadata.top_provider?.max_completion_tokens || metadata.max_completion_tokens || metadata.max_output_tokens || metadata.outputTokenLimit);
   let reasoning = null;
   // A runner on the computer running Closedhand (webapp/run-here.js).
   if (conn.provider === "here") reasoning = "here";
@@ -60,7 +61,8 @@ function capabilities(conn, model, metadata = {}) {
   if (video === null && conn.backend === "gemini" && /^gemini-(?:[23]|flash|pro)/.test(model)) video = true;
   // Opening a YouTube link itself, so Closedhand never has to fetch the video.
   const videoLinks = conn.backend === "gemini" && video === true;
-  return { vision, video, videoLinks, tools, contextWindow: Number.isFinite(context) && context >= 4096 ? context : null, reasoning };
+  return { vision, video, videoLinks, tools, contextWindow: Number.isFinite(context) && context >= 4096 ? context : null,
+    maxOutput: Number.isFinite(output) && output >= 1024 ? output : null, reasoning };
 }
 function effortOptions(cap, effort = "default", maxTokens = 4096) {
   const low = effort === "fast", high = effort === "strong";

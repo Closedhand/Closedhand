@@ -175,14 +175,7 @@ test("what their projects keep places people too: a project's people are not ask
 });
 
 test("the check thinks once within its limit: cut off, it asks about nobody rather than thinking on", async () => {
-  const { modelCall } = require("../lib/task-model");
-  const asked = [];
-  const client = { messages: { create: async (p) => { asked.push(p.max_tokens); return { stop_reason: "max_tokens", content: [] }; } } };
-  await modelCall(client, { model: "m", max_tokens: 2000, messages: [] }, { moreRoom: false });
-  assert.deepEqual(asked, [2000], "asked once, not again with more room");
-  await modelCall(client, { model: "m", max_tokens: 2000, messages: [] }, {});
-  assert.deepEqual(asked, [2000, 2000, 4000, 8000], "everything else still gets more room");
   const src = read("lib/ask-who.js");
-  assert.match(src, /\{ purpose: "ask_who", timeoutMs: 60000, moreRoom: false \}\);\n\s+if \(res\?\.stop_reason === "max_tokens"\) return null;/);
+  assert.match(src, /\{ model, max_tokens: 2000, keepLimit: true, messages: \[\{ role: "user", content \}\] \}, \{ purpose: "ask_who", timeoutMs: 60000 \}\);\n\s+if \(res\?\.stop_reason === "max_tokens"\) return null;/, "its limit is kept, not given the model's whole room");
   assert.doesNotMatch(src, /effort: "fast"/, "and it thinks: without, it got 31 of 42 cases right against 40");
 });
