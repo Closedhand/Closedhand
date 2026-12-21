@@ -98,7 +98,7 @@ test('what was just looked up is known too, and doubts go back to the writer fir
   assert.doesNotMatch(prompt, /Search is down/, 'a failed look is not something known');
   assert.match(check.sentBack(warnings), /^Not shown to them yet\.[\s\S]*- "the duty is paid" Nothing says who pays it\.\n[\s\S]*make this call again/);
   const engine = fs.readFileSync(path.join(__dirname, '../lib/engine.js'), 'utf8');
-  assert.match(engine, /input: block\.input, looked: messages \}\);\n[^\n]*\n\s*const doubts = doubtsReturned \|\| require\("\.\/send-gate"\)\.DRAFT_SEND_TOOLS\.has\(block\.name\) \? \[\]/, 'once a turn, never for a draft they may have written');
+  assert.match(engine, /input: block\.input, looked: messages \}\);[\s\S]{0,1100}?const doubts = doubtsReturned \|\| require\("\.\/send-gate"\)\.DRAFT_SEND_TOOLS\.has\(block\.name\) \? \[\]/, 'once a turn, never for a draft they may have written');
   assert.match(engine, /doubtsReturned = true;[\s\S]{0,160}toolResults\.push\(\{ type: "tool_result", tool_use_id: block\.id, is_error: true, content: claimsCheck\.sentBack\(doubts\) \}\);\n\s*continue;/);
 });
 

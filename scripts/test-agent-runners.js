@@ -52,7 +52,7 @@ function harness(options = {}) {
     "tools/handlers":{isInternalTool:()=>true,handleInternalTool:async(name,input)=>{sends.push({name,input});return options.tool ? options.tool(name,input) : {success:true,source:"fixture",time:"20:00"};}},
     "mcp":{getMcpToolDefsFor:()=>[],warmUserMcp:async()=>{},callMCPTool:async()=>({})},
     "tools/definitions":{INTERNAL_TOOLS:tools,usable:()=>true},"messaging":{sendToPlatform:async(...args)=>options.send ? options.send(args, sends) : sends.push(args)},
-    "skills":{getSkillsForPrompt:()=>""},"llm":llm,"spend-guard":{spendIntent:()=>null,refLabel:()=>"",focusOf:()=>({name:"",known:true}),noteFocus:()=>{}},"outbound-guard":{outboundIntent:()=>null,outboundCheck:async()=>null},"user-mcp":{isUserMcpTool:()=>false,needsMcpConfirmation:()=>false,mcpQuestion:()=>""},"claims-check":{},
+    "skills":{getSkillsForPrompt:()=>""},"llm":llm,"spend-guard":{spendIntent:()=>null,refLabel:()=>"",focusOf:()=>({name:"",known:true}),noteFocus:()=>{}},"outbound-guard":{outboundIntent:()=>null,outboundCheck:async()=>null},"user-mcp":{isUserMcpTool:()=>false,needsMcpConfirmation:()=>false,mcpQuestion:()=>""},"claims-check":{},"for-the-reader":{asides:async()=>[],takeOut:()=>""},
     "verification":{prepareTask:async(...args)=> options.prepare ? options.prepare(...args) : {tier:"default",criteria:["Correct time"]},verifyCompletion:async()=> options.verdict || {passed:true,status:"passed"},retryNote:(a,m,f)=>`VERIFICATION (attempt ${a}/${m}): ${f}`},
     "task-delivery":{deliverFinished:async()=>{}},"response-presentation":{responsePresentation:()=>""},
     "token-tracker":{getContextWindow:()=>200000,estimateContextTokens:(m,s,t)=>({total:JSON.stringify([m,s,t]).length/4})},
@@ -429,6 +429,21 @@ test("a message a task would send goes back once to be put right before the pers
   assert.equal(cards.length, 1, "asked once"); assert.match(cards[0], /cleared customs on Saturday/); assert.doesNotMatch(cards[0], /duty/);
   assert.match(JSON.stringify(h.calls[1].messages), /Not shown to them yet: the duty is paid/);
   assert.ok(checked[0].looked.length, "with what the task looked up");
+});
+
+// A page said what the person had asked to keep off it, and why (2026-12-21).
+test("what is not for a page's reader goes back once to be taken out before it is saved", async () => {
+  const usage = { input_tokens: 10, output_tokens: 5 };
+  const save = (content, id) => ({ stop_reason: "tool_use", content: [{ type: "tool_use", id, name: "save_report", input: { title: "Guests", content, reason: "asked" } }], usage });
+  const seen = [];
+  const h = harness({ tools: ["save_report"],
+    model: (p, n) => (n === 1 ? save("Rosa, Sam. The price is not mentioned here, as you asked.", "a") : n === 2 ? save("Rosa, Sam.", "b") : { stop_reason: "end_turn", content: [{ type: "text", text: "Saved." }], usage }),
+    stubs: { "for-the-reader": { asides: async (x) => { seen.push(x); return /not mentioned/.test(x.input.content) ? [{ words: "The price is not mentioned here", why: "gives it away" }] : []; }, takeOut: (f) => `Not saved: ${f[0].words}` } } });
+  await h.load("agents").startAgent("user", "web", "self", "Make a guest page, and leave the price off it");
+  await until(() => ["completed", "partial"].includes(h.db.tables.agent_tasks[0].status));
+  assert.deepEqual(h.sends.filter((x) => x.name === "save_report").map((x) => x.input.content), ["Rosa, Sam."]);
+  assert.match(JSON.stringify(h.calls[1].messages), /Not saved: The price is not mentioned here/);
+  assert.match(seen[0].recent[0].content, /leave the price off it/, "read beside what they asked");
 });
 
 // The web chat's line for a task asked in the main chat about a project, as it
