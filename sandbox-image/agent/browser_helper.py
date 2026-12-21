@@ -64,6 +64,15 @@ _browsers = {}
 # window.name mark, and the next step opened a new tab instead of going on in
 # that one, again at every step after (2026-12-09). One per browser.
 _last_tabs = {}
+# Whether this request runs where the person can see it (_hidden_start), and
+# where Closedhand's pointer last was on that screen (_point).
+_on_screen = False
+_pointer_at = None
+# Blank tabs in the visible browser, and since when (_tidy).
+_blank_since = {}
+BLANK_FOR_S = 60
+# How long pages drawn by their own scripts are given to say something.
+WORDS_WAIT_MS = 4000
 
 # The sandbox computer holds no passkeys, and no phone can reach it to lend
 # one, so a site asking for a passkey put up the browser's own dialog, which
@@ -314,17 +323,51 @@ def _page(context, url=None):
         if url is None:
             url = "about:blank"
 
+    # Its own from here, whatever the page does: claimed only once the page
+    # had loaded, each one that failed to left a blank tab behind and the next
+    # step opened another. Twelve were open, most of them blank (2026-12-21).
+    _last_tabs[id(context)] = mine
+    _mark(mine)
     if url and not _same_page(mine.url, url):
         _goto(mine, url)
 
     _mark(mine)
-    _last_tabs[id(context)] = mine
+    _tidy(context, mine)
 
     try:
         mine.bring_to_front()
     except Exception:
         pass
     return mine
+
+
+def _tidy(context, mine):
+    """Close blank tabs nothing is using. Only one that has stayed empty for a
+    minute: a site's sign-in window is blank too while it opens."""
+    if not _PERSIST:
+        return
+    now = time.monotonic()
+    blank = []
+    for page in list(context.pages):
+        try:
+            if page is mine or page.url != "about:blank":
+                continue
+            if _ask(page, "() => !!document.body && !document.body.childElementCount && !document.body.innerText.trim()", timeout=500):
+                blank.append(page)
+        except Exception:
+            continue
+    for page in list(_blank_since):
+        if page not in blank and page in context.pages:
+            _blank_since.pop(page, None)
+        elif page.is_closed():
+            _blank_since.pop(page, None)
+    for page in blank:
+        if now - _blank_since.setdefault(page, now) >= BLANK_FOR_S:
+            _blank_since.pop(page, None)
+            try:
+                page.close()
+            except Exception:
+                pass
 
 
 def _mark(page):
@@ -341,6 +384,31 @@ def _mark(page):
         pass
 
 
+def _wait_for_words(pages):
+    """A page drawn by its own scripts is empty at first. Read then, a booking
+    page gave no words at all and was opened twice more to be read
+    (2026-12-21). Waits until each says something and has stopped growing, or
+    has a page's worth; a page with plenty already costs one look."""
+    until = time.monotonic() + WORDS_WAIT_MS / 1000
+    seen, waiting = {}, list(pages)
+    while waiting:
+        still = []
+        for page in waiting:
+            try:
+                n = _ask(page, "() => ((document.body && document.body.innerText) || '').trim().length", timeout=500)
+            except Exception:
+                continue  # not a page that can be asked: read as it is
+            said, steady = seen.get(page, (None, 0))
+            steady = steady + 1 if n and n == said else 0
+            seen[page] = (n, steady)
+            if n < 200 and steady < 3:
+                still.append(page)
+        waiting = still
+        if not waiting or time.monotonic() >= until:
+            return
+        waiting[0].wait_for_timeout(250)
+
+
 def _goto(page, url, timeout=30000):
     """Navigate, then wait for quiet only briefly.
 
@@ -354,6 +422,7 @@ def _goto(page, url, timeout=30000):
         page.wait_for_load_state("networkidle", timeout=5000)
     except Exception:
         pass  # never settles: carry on with what has rendered
+    _wait_for_words([page])
     _mark(page)
     # A consent tool draws its dialog while the page is still busy, so by
     # here it is up: cleared now, with no wait of its own, as a wait on
@@ -841,6 +910,160 @@ def extract_data(url=None, selectors=None):
         _release(pw, browser)
 
 
+# Closedhand's own pointer, drawn in the page it is working on in the visible
+# browser, so the person sees where it goes, what it presses and where it
+# types: a press used to land with nothing moving, and a page being worked on
+# looked like one nobody was at (2026-12-21). It takes no clicks, is no part of
+# what is read back (a closed shadow root outside the page's body), sits above
+# a site's own dialogs, breathes while Closedhand thinks, and leaves by itself
+# once nothing has happened for a while. Built without markup or style tags,
+# which some sites refuse.
+_POINTER_JS = r"""
+(o) => {
+  const root = document.documentElement;
+  if (!root || !root.animate) return 0;
+  const NS = 'http://www.w3.org/2000/svg';
+  let p = document.__chPointer;
+  if (o.hide) { if (p) p.host.style.setProperty('visibility', 'hidden', 'important'); return 0; }
+  const w = innerWidth, h = innerHeight;
+  if (!p || !p.host.isConnected) {
+    const host = document.createElement('closedhand-pointer');
+    host.setAttribute('aria-hidden', 'true');
+    const css = { all: 'initial', position: 'fixed', left: '0', top: '0', right: 'auto', bottom: 'auto', width: '0', height: '0', margin: '0', padding: '0', border: '0',
+      background: 'none', overflow: 'visible', display: 'block', 'pointer-events': 'none', 'z-index': '2147483647' };
+    for (const k in css) host.style.setProperty(k, css[k], 'important');
+    const svg = document.createElementNS(NS, 'svg');
+    for (const [k, v] of Object.entries({ width: '80', height: '80', viewBox: '-40 -40 80 80' })) svg.setAttribute(k, v);
+    Object.assign(svg.style, { position: 'absolute', left: '-40px', top: '-40px', overflow: 'visible', pointerEvents: 'none' });
+    const add = (tag, at) => { const el = document.createElementNS(NS, tag); for (const k in at) el.setAttribute(k, at[k]); svg.appendChild(el); return el; };
+    const halo = add('circle', { r: '20', fill: '#D8624B', opacity: '0.16' });
+    const ring = add('circle', { r: '20', fill: 'none', stroke: '#D8624B', 'stroke-width': '3', opacity: '0' });
+    const arrow = add('path', { d: 'M0 0 L0 25 L6.6 19 L11.2 29.4 L16 27.3 L11.4 17.2 L20 16.6 Z', fill: '#D8624B', stroke: '#fff', 'stroke-width': '2.4', 'stroke-linejoin': 'round' });
+    arrow.style.filter = 'drop-shadow(0 1px 2px rgba(0,0,0,.45))';
+    // What moves is inside, where the site's own styles cannot reach it.
+    const hand = document.createElement('div');
+    hand.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0';
+    hand.appendChild(svg);
+    host.attachShadow({ mode: 'closed' }).appendChild(hand);
+    root.appendChild(host);
+    const at = o.from || { x: Math.round(w * 0.62), y: Math.round(h * 0.6) };
+    p = document.__chPointer = { host, hand, halo, ring, arrow, x: at.x, y: at.y };
+    hand.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+    halo.animate([{ transform: 'scale(.8)', opacity: 0.1 }, { transform: 'scale(1.25)', opacity: 0.24 }, { transform: 'scale(.8)', opacity: 0.1 }], { duration: 2400, iterations: Infinity, easing: 'ease-in-out' });
+  }
+  p.host.style.removeProperty('visibility');
+  // Above whatever the site has put on top, its own dialogs included.
+  if (p.host.showPopover) {
+    if (!p.host.hasAttribute('popover')) p.host.setAttribute('popover', 'manual');
+    try { if (p.host.matches(':popover-open')) p.host.hidePopover(); p.host.showPopover(); } catch (e) {}
+  }
+  clearTimeout(p.gone);
+  p.gone = setTimeout(() => { p.hand.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, fill: 'forwards' }).onfinish = () => p.host.remove(); }, o.stay);
+  const inside = (v, most) => Math.max(2, Math.min(most - 6, v));
+  const to = o.to ? { x: inside(o.to.x, w), y: inside(o.to.y, h) } : { x: inside(p.x, w), y: inside(p.y, h) };
+  const from = { x: p.x, y: p.y };
+  const dx = to.x - from.x, dy = to.y - from.y, far = Math.hypot(dx, dy);
+  const place = (x, y) => 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+  p.hand.style.transform = place(to.x, to.y);
+  p.x = to.x; p.y = to.y;
+  if (far < 2) return 0;
+  // A hand's path: a slight curve, quick off and easing in to its target.
+  const bend = Math.min(60, far * 0.12), cx = from.x + dx / 2 - (dy / far) * bend, cy = from.y + dy / 2 + (dx / far) * bend;
+  const frames = [];
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16, u = 1 - t;
+    frames.push({ transform: place(u * u * from.x + 2 * u * t * cx + t * t * to.x, u * u * from.y + 2 * u * t * cy + t * t * to.y) });
+  }
+  const ms = Math.round(Math.max(260, Math.min(620, 220 + far * 0.45)));
+  p.hand.animate(frames, { duration: ms, easing: 'cubic-bezier(.3,.05,.2,1)' });
+  return ms;
+}
+"""
+
+_POINTER_PRESS_JS = r"""
+() => {
+  const p = document.__chPointer;
+  if (!p) return false;
+  p.arrow.animate([{ transform: 'scale(1)' }, { transform: 'scale(.82)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
+  p.ring.animate([{ transform: 'scale(.35)', opacity: 0.9 }, { transform: 'scale(1.5)', opacity: 0 }], { duration: 480, easing: 'ease-out' });
+  return true;
+}
+"""
+
+# Scrolled to as a person would, and only when it is out of sight.
+_INTO_VIEW_JS = r"""
+(el) => new Promise((done) => {
+  const r = el.getBoundingClientRect();
+  if (r.top >= 40 && r.bottom <= innerHeight - 20) return done(false);
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  let last = null, still = 0, looks = 0;
+  const look = () => {
+    const y = el.getBoundingClientRect().top;
+    still = last !== null && Math.abs(y - last) < 0.5 ? still + 1 : 0;
+    last = y;
+    if (still >= 2 || ++looks > 16) done(true); else setTimeout(look, 50);
+  };
+  setTimeout(look, 50);
+})
+"""
+
+# Longer than the LLM takes over a step, so the pointer stays while it thinks.
+POINTER_STAYS_MS = 45000
+
+
+def _point(page, to=None):
+    """Glide Closedhand's pointer to `to`, or show it where it was, on the
+    screen the person can watch. Only ever for show: nothing here may fail or
+    hold up a step."""
+    global _pointer_at
+    if not _on_screen:
+        return
+    try:
+        ms = _ask(page, _POINTER_JS, {"to": to, "from": _pointer_at, "stay": POINTER_STAYS_MS}, timeout=800)
+        if to:
+            _pointer_at = to
+        if ms:
+            page.wait_for_timeout(ms)
+    except Exception:
+        pass
+
+
+def _point_at(page, element, press=True, along=0.5):
+    """Bring what a step acts on into view, glide to it and press. along: how
+    far across it, the far end for a box, clear of the words being typed."""
+    if not _on_screen:
+        return
+    try:
+        element.evaluate(_INTO_VIEW_JS)
+        box = element.bounding_box()
+        if not box:
+            return
+        _point(page, {"x": box["x"] + box["width"] * along, "y": box["y"] + box["height"] / 2})
+        if press:
+            _ask(page, _POINTER_PRESS_JS, timeout=500)
+            page.wait_for_timeout(110)
+    except Exception:
+        pass
+
+
+def _hide_pointer(page):
+    """Out of a picture taken for the LLM or the person."""
+    if _on_screen:
+        try:
+            _ask(page, _POINTER_JS, {"hide": True}, timeout=500)
+        except Exception:
+            pass
+
+
+# The longest a text takes to type, whatever its length: at 25 ms a letter a
+# long one ran past the time a step has.
+TYPING_MS = 6000
+
+
+def _pace(text):
+    return max(1, min(25, TYPING_MS / max(1, len(text))))
+
+
 def _do(page, context, step):
     """Run one step on an already-connected page. The single-action helpers and
     batch both go through here, so there is exactly one implementation of what
@@ -858,7 +1081,8 @@ def _do(page, context, step):
     if action == "clear":
         # The page about to be handed to the person (lib/sign-in-wall.js
         # openForPerson): cleared of what is in the way, waiting a moment
-        # for a dialog that is late to show.
+        # for a dialog that is late to show. Theirs now: no pointer on it.
+        _hide_pointer(page)
         _clear_in_the_way(page, wait_ms=min(int(step.get("wait_ms") or HANDOFF_WAIT_MS), 5000))
         # Signed in once, signed in for next time: "Keep me signed in" ticked.
         _tick_stay(page)
@@ -877,6 +1101,7 @@ def _do(page, context, step):
             text, html = "", ""
         return dict({"text": text, "html": html}, **_where(page, context))
     if action == "screenshot":
+        _hide_pointer(page)
         img = page.screenshot(full_page=bool(step.get("full_page")))
         return dict({"image": base64.b64encode(img).decode("utf-8")}, **_where(page, context))
     if action == "scrape_text":
@@ -902,6 +1127,7 @@ def _do(page, context, step):
     if action == "press":
         key = step.get("key")
         if selector:
+            _point_at(page, page.locator(selector).first, press=False)
             page.press(selector, key)
         else:
             page.keyboard.press(key)
@@ -1052,6 +1278,7 @@ def _do(page, context, step):
                 return dict({"clicked": False,
                              "error": f"Selector {selector!r} matched {len(elements)} elements, no index {index}.",
                              "outline": _outline(page)}, **_where(page, context))
+            _point_at(page, elements[index])
             elements[index].scroll_into_view_if_needed()
             elements[index].click()
             page.wait_for_timeout(600)
@@ -1059,6 +1286,7 @@ def _do(page, context, step):
             return dict({"clicked": True, "selector": selector, "index": index,
                          "matches": len(elements)}, **_where(page, context))
 
+        _point_at(page, page.locator(selector).first, along=0.9)
         page.click(selector)
         # Whatever the box held goes first: typing after it added to it, so a
         # name filled twice came out as both names.
@@ -1068,15 +1296,16 @@ def _do(page, context, step):
         # typed as Shift+Enter, never Enter: in a chat box Enter sends, and
         # only submit may press it. A one-line box takes a space instead.
         lines = str(step.get("text") or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        pace = _pace(str(step.get("text") or ""))
         multiline = page.eval_on_selector(selector, "el => el.tagName === 'TEXTAREA' || el.isContentEditable")
         for i, line in enumerate(lines):
             if i:
                 if multiline:
                     page.keyboard.press("Shift+Enter")
                 else:
-                    page.keyboard.type(" ", delay=25)
+                    page.keyboard.type(" ", delay=pace)
             if line:
-                page.keyboard.type(line, delay=25)
+                page.keyboard.type(line, delay=pace)
         if step.get("dismiss_popup"):
             # Autocomplete panels (an @ mention, an emoji picker) swallow Enter to
             # pick a suggestion instead of submitting. Close it first.
@@ -1133,6 +1362,8 @@ def _step(page, context, step):
         _clear_in_the_way(page, keep=_target(step))
     before = page.url
     res = _do(page, context, step)
+    if action not in ("clear", "sign_in_code"):
+        _point(page)
     if action in _ACTS or (action == "fill" and step.get("submit")):
         try:
             if _same_page(before, page.url):
@@ -1146,6 +1377,8 @@ def _step(page, context, step):
 
 def _hidden_start(engine, context):
     """The hidden browser starts each request with the visible one's logins."""
+    global _on_screen
+    _on_screen = engine == "visible"
     if engine == "headless":
         _sync_in(context)
 
@@ -1255,6 +1488,7 @@ def read_pages(urls, engine="headless"):
         # One short settle for all of them, for text filled in just after load.
         if pages:
             pages[0][1].wait_for_timeout(700)
+            _wait_for_words([p for _, p in pages if p.url != "about:blank"])
         out = []
         for u, page in pages:
             try:

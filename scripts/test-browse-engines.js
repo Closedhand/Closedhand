@@ -67,7 +67,7 @@ test("pages read together in the hidden browser; a stopped one is read again vis
 test("the tool flips a read by itself, never an action, and keeps the probe to itself", () => {
   const handlers = read("lib/tools/handlers.js");
   const browse = handlers.slice(handlers.indexOf('case "sandbox_browse": {'), handlers.indexOf("// --- Background Agents ---"));
-  assert.match(browse, /const engine = engines\.choose\(userId, toolInput\);/);
+  assert.match(browse, /let engine = engines\.choose\(userId, toolInput\);/);
   assert.match(browse, /if \(engine === "headless" && engines\.wasStopped\(parsed\.probe\)\) \{/);
   assert.match(browse, /if \(!onlyReads\) \{[\s\S]{0,200}so nothing was done there\. It runs in the visible browser from now on: do the step again\./);
   assert.match(browse, /answer = await sandboxBrowse\(userId, \{ \.\.\.again, engine: "visible" \}, 60000\);/);
@@ -137,4 +137,117 @@ test("Watch is offered only for a step the person can see, in a reply, in a task
   assert.match(read("lib/web-chat-ws.js"), /n === "sandbox_browse" && require\("\.\/browse-engine"\)\.shows\(userId, \(inputs \|\| \[\]\)\[i\] \|\| \{\}\)/);
   assert.match(read("lib/agents.js"), /iteration, verification, watched \}, messages \}\);/, "kept with the task, for the page's refresh");
   assert.match(read("webapp/server.js"), /sandbox: \(asked && asked\.kind === "sign_in"\) \|\| !!\(t\.runtime && t\.runtime\.watched\)/);
+});
+
+// Asked in the web chat, with it open, the person can watch: the work is on
+// the screen from its first step. A whole job ran hidden while the panel
+// beside the chat showed a blank tab (2026-12-21).
+test("work asked for in the web chat is on the screen from its first step", async () => {
+  engines._reset();
+  const ctx = require("../lib/context"), ws = require.resolve("../lib/web-chat-ws");
+  const was = require.cache[ws];
+  let open = true;
+  require.cache[ws] = { id: ws, filename: ws, loaded: true, exports: { hasWebChatConnection: () => open } };
+  const page = "https://tables.example/book";
+  const pick = (input) => engines.choose("w", input);
+  try {
+    await ctx.runWithInheritedContext(async () => {
+      ctx.activePlatform = "web";
+      assert.equal(pick({ action: "eval_js", url: page, browser: "headless" }), "visible", "whichever the LLM asked for");
+      assert.equal(pick({ action: "outline" }), "visible");
+      assert.equal(pick({ action: "read_pages", urls: [page], browser: "headless" }), "headless", "several read at once stay hidden");
+      engines.ran("w", "headless", page);
+      assert.equal(pick({ action: "outline", browser: "headless" }), "headless", "a job begun hidden keeps its place on the page");
+      assert.equal(pick({ action: "outline", url: page }), "visible", "until it opens a page");
+      await require("../lib/task-model").withTaskRun({ kind: "automation" }, async () => assert.equal(pick({ action: "outline", url: page }), "headless", "nobody sits in front of a routine"));
+      await require("../lib/task-model").withTaskRun({ kind: "agent" }, async () => assert.equal(pick({ action: "outline", url: page }), "visible", "a task they handed over is watched"));
+      const questions = require("../lib/open-questions"), asked = questions.add(ctx, "w", { kind: "sign_in", site: "mail.example" });
+      assert.equal(pick({ action: "outline", url: page }), "headless", "the page they are signing in on is never taken from under them");
+      questions.remove(ctx, "w", asked);
+      open = false;
+      assert.equal(pick({ action: "outline", url: page }), "headless", "nobody there to watch");
+      open = true; ctx.activePlatform = "telegram";
+      assert.equal(pick({ action: "outline", url: page }), "headless", "a chat app shows no screen");
+    });
+  } finally { if (was) require.cache[ws] = was; else delete require.cache[ws]; }
+});
+
+// The first press on a page read hidden only opened it in the visible browser
+// and had to be given again, a step of the LLM's for nothing.
+test("the first press goes ahead when what it presses is there just as it was read", () => {
+  const before = { 5: 'button "Find a table"', 6: 'textbox "Name"' }, moved = { 5: 'button "Sat Jan 9"', 6: 'textbox "Name"' };
+  const on = (labels) => (ref) => labels[ref] || "";
+  const same = (input, now) => engines.stillThere(engines.actsOn(input, on(before)), engines.actsOn(input, on(now)));
+  assert.equal(same({ action: "click", ref: 5 }, before), true);
+  assert.equal(same({ action: "click", ref: 5 }, moved), false, "another button has its number now");
+  assert.equal(same({ action: "batch", steps: [{ action: "fill", ref: 6 }, { action: "outline" }, { action: "click", ref: 5 }] }, before), true);
+  assert.equal(same({ action: "batch", steps: [{ action: "fill", ref: 6 }, { action: "click", ref: 5 }] }, moved), false, "every one of them, or none is done");
+  assert.equal(same({ action: "press", key: "Enter" }, before), false, "a bare key says nothing of where it lands");
+  assert.equal(same({ action: "click", selector: "button" }, before), false);
+  const handlers = read("lib/tools/handlers.js");
+  assert.ok(handlers.indexOf("const readAs = engines.actsOn(toolInput, labelOf);") < handlers.indexOf('step: { action: "outline", url: moving.url }'), "read before the page is opened again");
+  assert.match(handlers, /if \(engines\.stillThere\(readAs, engines\.actsOn\(toolInput, labelOf\)\) && !require\("\.\.\/sign-in-wall"\)\.isSignInPage\(page\)\) \{\n\s+engine = "visible";/);
+});
+
+// What the person sees of it: a pointer that glides to what is pressed and
+// typed into. Only for show, so nothing of it may stop a step.
+test("Closedhand's pointer is drawn on the screen the person can watch, and nowhere else", () => {
+  const helper = read("sandbox-image/agent/browser_helper.py");
+  assert.match(helper, /_on_screen = engine == "visible"/);
+  assert.match(helper, /_point_at\(page, elements\[index\]\)\n\s+elements\[index\]\.scroll_into_view_if_needed\(\)\n\s+elements\[index\]\.click\(\)/, "it goes there, then the press is a real one");
+  assert.match(helper, /_point_at\(page, page\.locator\(selector\)\.first, along=0\.9\)\n\s+page\.click\(selector\)/);
+  assert.match(helper, /_hide_pointer\(page\)\n\s+img = page\.screenshot\(/, "never in a picture for the LLM");
+  assert.match(helper, /_hide_pointer\(page\)\n\s+_clear_in_the_way\(page, wait_ms=/, "nor on a page handed to the person");
+  assert.match(helper, /'pointer-events': 'none'/);
+  assert.match(helper, /attachShadow\(\{ mode: 'closed' \}\)/);
+  assert.doesNotMatch(helper.slice(helper.indexOf('_POINTER_JS = r"""'), helper.indexOf("POINTER_STAYS_MS =")), /innerHTML|<style/, "sites that refuse inline markup show it too");
+});
+
+// Tabs piled up: a page that failed to open left its blank tab unclaimed and
+// the next step opened another. A page drawn late was read empty.
+test("a page that fails to open keeps its tab, blank tabs are closed, and a page drawn late is waited for", () => {
+  const { spawnSync } = require("node:child_process");
+  const script = String.raw`
+import sys, time; sys.path.insert(0, 'sandbox-image/agent')
+import browser_helper as h
+class Page:
+    def __init__(s, url='about:blank', words=()): s.url, s.words, s.name, s.closed, s.waited = url, list(words), None, False, 0
+    def bring_to_front(s): pass
+    def close(s): s.closed = True; ctx.pages.remove(s)
+    def is_closed(s): return s.closed
+    def wait_for_timeout(s, ms): s.waited += ms
+class Context:
+    pages = []
+    def new_page(s): p = Page(); s.pages.append(p); return p
+ctx = Context()
+def ask(page, js, arg=None, timeout=0):
+    if 'trim().length' in js: return page.words.pop(0) if len(page.words) > 1 else page.words[0]
+    if 'childElementCount' in js: return page.name != 'opening'
+    if 'window.name =' in js: page.name = page.name or h.TAB_MARKER; return None
+    return page.name
+def fails(page, url, timeout=0): raise RuntimeError('refused')
+h._ask, h._goto, h._PERSIST = ask, fails, True
+for i in range(3):
+    try: h._page(ctx, 'https://shop.example/')
+    except RuntimeError: pass
+assert len(ctx.pages) == 1, 'one tab, however often it fails: %d' % len(ctx.pages)
+h._goto = lambda page, url, timeout=0: setattr(page, 'url', url)
+left, popup, site = Page(), Page(), Page('https://person.example/')
+popup.name = 'opening'
+ctx.pages += [left, popup, site]
+h._page(ctx, 'https://shop.example/'); assert not left.closed, 'not at once: a window may still be opening'
+h._blank_since[left] -= 61
+h._page(ctx, 'https://shop.example/')
+assert left.closed and not popup.closed and not site.closed
+late, full, short, never = Page(words=[0, 0, 400]), Page(words=[900]), Page(words=[40]), Page(words=[0])
+h._wait_for_words([late]); assert late.waited == 500, late.waited
+h._wait_for_words([full]); assert full.waited == 0
+h._wait_for_words([short]); assert 0 < short.waited <= 1000, 'a short page is not waited out'
+h.WORDS_WAIT_MS = 50; h._wait_for_words([never])
+assert h._pace('a' * 40) == 25 and h._pace('a' * 3000) * 3000 <= 6000
+print('ok')
+`;
+  const out = spawnSync("python3", ["-c", script], { cwd: path.join(__dirname, ".."), encoding: "utf8" });
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(out.stdout.trim(), "ok");
 });

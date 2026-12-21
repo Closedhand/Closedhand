@@ -71,7 +71,7 @@ test("the helper keeps its connection while serving and reads pages as a numbere
   assert.match(helper, /el\.setAttribute\('data-ch-ref', String\(n\)\);/);
   assert.match(helper, /if \(k === 'password' \|\| \(\(k === 'textbox' \|\| k === 'combobox'\) && secret\(el\)\)\) \{ if \(el\.value\) line \+= ' \(filled\)'; \}/, "a password or a card field is never read back");
   assert.match(helper, /selector = '\[data-ch-ref="%d"\]' % int\(step\["ref"\]\)/, "a number names its element, and only a number");
-  assert.match(helper, /page\.fill\(selector, ""\)\n[\s\S]{0,900}page\.keyboard\.type\(line, delay=25\)/, "a box is cleared before typing");
+  assert.match(helper, /page\.fill\(selector, ""\)\n[\s\S]{0,1000}page\.keyboard\.type\(line, delay=pace\)/, "a box is cleared before typing");
   assert.match(helper, /"hint": "Do not guess again\. Act on a \[number\] from this outline with ref\.",\n\s*"outline": _outline\(page\)/);
   assert.match(helper, /if __name__ == "__main__":\n    import sys\n    if sys\.argv\[1:\] == \["serve"\]:\n        serve\(\)/);
 });

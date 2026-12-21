@@ -366,3 +366,13 @@ test("the first send asked about says the asking can be turned off, once", async
   assert.match(read("lib/engine.js"), /if \(cardBatch\.some\(\(c\) => c\.sends\)\) \{\n\s*const note = await require\("\.\/send-gate"\)\.firstAskNote\(userId, ctx\.activeUserStore\);/);
   assert.match(read("lib/agents.js"), /const note = await sendGate\.firstAskNote\(userId, userStore\);\n\s*if \(note\) question \+= /);
 });
+
+// Pressing "Find a table" on a booking page was refused as a Send, because the
+// same script listened to what the page asks its server (2026-12-21).
+test("a script that listens to the page's requests is not one that presses Send", () => {
+  const listens = "const os = XMLHttpRequest.prototype.send; XMLHttpRequest.prototype.send = function (b) { return os.apply(this, arguments); };";
+  const run = (script) => gate.browserSend("sandbox_browse", { action: "eval_js", script });
+  assert.equal(run(`${listens} document.querySelector("#find").click();`), null);
+  assert.equal(run(`${listens} [...document.querySelectorAll("button")].find((b) => b.innerText === "Send").click();`), "sandbox", "a Send is still a Send");
+  assert.equal(run(`const x = new XMLHttpRequest(); x.send("Hi"); b.click();`), "sandbox");
+});
