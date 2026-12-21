@@ -5107,7 +5107,7 @@ var weatherGlyph = (function() {
     if (isThinking || (running.length === 0 && completed.length === 0)) {
       html += '<div class="tl-thinking">';
       html += '<span class="tl-spinner" id="spinnerChar" aria-hidden="true">' + sparkHtml() + '</span>';
-      html += '<span class="tl-thinking-text">' + escapeHtml(lastEvent && lastEvent.type === 'recall' ? (lastEvent.description || 'Looking for anything relevant') : 'Thinking') + '</span>';
+      html += '<span class="tl-thinking-text">' + escapeHtml(lastEvent && lastEvent.type === 'recall' ? (lastEvent.description || 'Recalling what I know about this') : 'Thinking') + '</span>';
       html += '</div>';
       startSpinner();
     } else if (_spinnerInterval && running.length === 0) {

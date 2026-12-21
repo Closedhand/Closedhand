@@ -74,7 +74,7 @@ test('a question that needs careful thought goes to a task before the fast model
   // The task carries the request whole, with a note saying why, and the person is told it is being thought through.
   assert.match(engine, /snapshot\.chat = \{ system: lastSent\.system, tools: lastSent\.tools, messages: lastSent\.place\(messages\), \.\.\.\(waitMet === THOUGHT \? \{ note: THOUGHT_NOTE \} : \{\}\) \};/);
   assert.match(engine, /composeHandover\(userId, asked, \[\.\.\.toolsUsed\], elapsed, deliverPlatform, waitMet === THOUGHT\)/);
-  assert.match(engine, /thinking \? "telling the person you are thinking their question through properly and will answer here in a few minutes\."/);
+  assert.match(engine, /thinking \? "telling the person you are working through this properly and will be back here in a few minutes, and that they can keep chatting meanwhile\."/);
   assert.doesNotMatch(engine.match(/const THOUGHT_NOTE = "([^"]*)"/)[1], /—/);
   // The task uses the note given in place of the usual one.
   assert.match(read('lib/task-evidence.js'), /const note = \{ type: "text", text: chat\.note \|\| CARRIED_ON \};/);

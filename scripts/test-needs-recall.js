@@ -35,7 +35,7 @@ test("the engine asks it beside recall, waits for recall unless it says no, and 
   assert.match(engine, /const needs = require\("\.\/needs-recall"\)\.whatItNeeds\(\{ userId, store: ctx\.activeUserStore, message: userMessage, lastReply \}\);/);
   assert.match(engine, /const skip = needs\.then\(\(said\) => \(said === "no" \|\| said === "chat" \? SKIPPED : new Promise\(\(\) => \{\}\)\)\);/, "only a clear no or chat stops the wait");
   assert.match(engine, /Promise\.race\(\[withinRecallBudget\(Promise\.all\(\[recalled, picked\]\)\), skip\]\)/, "recall starts at once either way");
-  assert.match(engine, /const looking = setTimeout\(sayLooking, 1200\);\n\s*needs\.then\(\(said\) => \{ if \(said !== "no" && said !== "chat"\) sayLooking\(\); \}\);/, "\"Looking for anything relevant\" only once it is");
+  assert.match(engine, /const looking = setTimeout\(sayLooking, 1200\);\n\s*needs\.then\(\(said\) => \{ if \(said !== "no" && said !== "chat"\) sayLooking\(\); \}\);/, "\"Recalling what I know about this\" only once it is");
   assert.doesNotMatch(engine, /\/\/ Say what this wait is: recall runs before the model sees the\n\s*\/\/ message, and the page used to call it "Generating response"\.\n\s*if \(opts\.onStatusEvent\) \{ try \{ opts\.onStatusEvent\(\{ type: "recall" \}\); \} catch \(e\) \{\} \}/, "no longer said before every reply");
 });
 

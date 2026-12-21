@@ -346,6 +346,9 @@ test("a page in a question that needs careful thought is written by the stronger
   assert.equal(good.row.result, "The page is ready; the plot size is still open.");
   const sent = JSON.stringify(good.h.strongCalls[0].messages);
   assert.match(sent, /Write the page now/); assert.match(sent, /10 rods/, "with the draft");
+  // Another version's "must match passport" went into a page as the form's own rule (2026-12-21).
+  assert.match(sent, /required, or has to match something, only where the form itself says so/);
+  assert.deepEqual(Array.from(good.h.strongCalls[0].tools, (t) => t.name), ["save_report"], "and only the calls that write a page: given all, it once made another look and wrote none");
   const used = good.row.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : []));
   const call = used.find((b) => b.type === "tool_use"), answer = used.find((b) => b.type === "tool_result");
   assert.match(call.id, /^toolu_/); assert.equal(answer.tool_use_id, call.id, "each call has its result");
