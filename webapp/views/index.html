@@ -3765,6 +3765,7 @@ var weatherGlyph = (function() {
           if (msg.type === 'in_project') { movedTo(msg.project); return; }
           // A project deleted in chat: its conversation, if open here, gives way to Chat.
           if (msg.type === 'project_gone') { if (window.projectGone) window.projectGone(msg.id); return; }
+          if (/^(message|stream_end|elsewhere)$/.test(msg.type)) draftsNow();
           // A turn or a message in another app: shown here too, live.
           if (msg.type === 'elsewhere') { showElsewhere(msg); return; }
           if (msg.type === 'filed') { showFiled(msg); return; }
@@ -4424,7 +4425,8 @@ var weatherGlyph = (function() {
   // A draft's card (lib/draft-review.js): "Review it here, or say send."
   // becomes Review and Send side by side. Send sends the draft as the card
   // showed it, once; a card already sent, changed or run out says so in
-  // place of the button.
+  // place of the button. Sent from its review page, by saying send or in
+  // another app, an open card here finds out too (draftsNow).
   var DRAFT_SAID = {
     sent: 'Sent', gone: 'This card has run out', changed: 'Changed since. Review it first',
     missing: 'No longer in your drafts', unreachable: "Didn't go. Try again", failed: "Didn't go. Try again"
@@ -4446,21 +4448,33 @@ var weatherGlyph = (function() {
     row.append(review, send, said);
     var show = function (state) {
       send.disabled = false; send.textContent = 'Send';
-      if (state === 'open') { send.hidden = false; said.textContent = ''; return; }
       said.textContent = DRAFT_SAID[state] || DRAFT_SAID.failed;
       said.classList.toggle('ok', state === 'sent');
       var retry = state === 'unreachable' || state === 'failed';
       send.hidden = !retry;
       review.hidden = !(retry || state === 'changed');
     };
-    fetch('/api/draft-review/' + id).then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) { if (d && d.state) show(d.state); }, function () {});
+    // Asked again while it could still send; one being sent from here answers for itself.
+    row._now = function () {
+      if (send.hidden && review.hidden) return;
+      fetch('/api/draft-review/' + id).then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d && d.state && d.state !== 'open' && !send.disabled) show(d.state); }).catch(function () {});
+    };
+    row._now();
     send.addEventListener('click', function () {
       send.disabled = true; send.textContent = 'Sending…'; said.textContent = '';
       fetch('/api/draft-review/' + id + '/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
         .then(function (r) { return r.json().catch(function () { return {}; }); })
         .then(function (d) { show(d.state || 'failed'); }, function () { show('unreachable'); });
     });
+  }
+
+  // Every card on the page, as its draft is now: when something is said in
+  // the chat ("Sent ...") and when they come back to this tab, as the review
+  // page opens in one of its own. A card asked only as it was drawn, so one
+  // sent from its page still offered Review and Send.
+  function draftsNow() {
+    messagesEl.querySelectorAll('.draft-actions').forEach(function (row) { row._now(); });
   }
 
   // A reply marked into follow-on parts (a line holding only [[next]], see
@@ -6187,6 +6201,7 @@ var weatherGlyph = (function() {
       connectChat();
       pollAgentStatus();
       catchUp();
+      draftsNow();
     }
   });
 

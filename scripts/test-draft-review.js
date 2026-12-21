@@ -330,7 +330,8 @@ test("a 👍 on WhatsApp finds its card's draft by the message the card went as"
   assert.equal(await review.byMessage("u1", null), null);
   const wa = read("lib/platforms/whatsapp-linked.js");
   assert.match(wa, /if \(isSelfJid\(jid\) && emoji\.startsWith\("\\u\{1F44D\}"\) && !\(await yesFromCard\(m\.reactionMessage\.key\)\)\) await sendFromCard\(m\.reactionMessage\.key\);/, "only in their own chat, and not on a card waiting for a yes");
-  assert.match(wa, /const out = await review\.sendAsShown\(_ownerUserId, id\);\n\s*if \(out\.fresh\) await react\(key, "\\u2705"\);\n\s*else await sayInSelfChat\(review\.notSent\(out\.state\)\);/);
+  assert.match(wa, /const out = await review\.sendAsShown\(_ownerUserId, id\);\n\s*if \(!out\.fresh\) await sayInSelfChat\(review\.notSent\(out\.state\)\);/);
+  assert.match(wa, /function tickCard\(messageId\) \{\n\s*return react\(\{ remoteJid: _selfJid, fromMe: true, id: messageId \}, "\\u2705"\);/, "the tick comes once it is sent, whichever way");
   assert.match(wa, /messageId \? \{ messageId \} : undefined\)\);\n\s*noteAsked\(asked\.waiting, last\);\n\s*noteCard\(message, last\);/, "every card sent is noted");
   assert.match(wa, /\{ messageId: id \}\)\);\n\s*noteAsked\(asked\.waiting, sentId\);\n\s*noteCard\(message, sentId\);/, "and one the live message became");
   assert.match(read("migrations/101_draft_review_message.sql"), /ALTER TABLE draft_reviews ADD COLUMN IF NOT EXISTS message_id text;/);
@@ -366,6 +367,75 @@ test("a draft sent by saying send in the chat makes its links say it went", asyn
   mailbox.delete("r-1");
   assert.equal((await review.look("u1", id)).state, "sent");
   assert.match(read("lib/tools/handlers.js"), /if \(result && result\.success === true && require\("\.\.\/draft-review"\)\.SENDS\.has\(toolName\)\) \{\n\s*require\("\.\.\/draft-review"\)\.markSent\(/);
+});
+
+// Sent from its review page or by saying send, a card went on offering Review
+// and Send, as only a press on the card itself settled it.
+test("a draft sent any way settles its cards: Telegram's buttons go, WhatsApp's gets a tick", async () => {
+  reset();
+  const ctx = require("../lib/context"), before = ctx.bot, ticked = [], edits = [];
+  stub("../lib/platforms/whatsapp-linked", { tickCard: async (id) => { ticked.push(id); } });
+  let refused = null;
+  ctx.bot = { editMessageReplyMarkup: async (markup, where) => { edits.push([markup, where]); if (refused) throw new Error(refused); } };
+  const errors = [], error = console.error;
+  console.error = (...a) => errors.push(a.join(" "));
+  try {
+    // One link in both apps, as a Pulse message goes: neither note loses the other.
+    const { id, url } = await review.share("u1", { kind: "gmail", draftId: "r-1", platform: "telegram", chatId: "42" });
+    await review.noteMessage("u1", url, "WA-CARD-2");
+    await review.noteTelegram(id, 42, 901);
+    assert.equal(await review.byMessage("u1", "WA-CARD-2"), id);
+    await review.share("u1", { kind: "gmail", draftId: "r-2", platform: "telegram", chatId: "42" });
+    await review.markSent("u1", "r-1");
+    assert.deepEqual(ticked, ["WA-CARD-2"]);
+    assert.deepEqual(edits, [[{ inline_keyboard: [] }, { chat_id: "42", message_id: 901 }]], "only the sent draft's card");
+    refused = "ETELEGRAM: 400 Bad Request: message is not modified";
+    await review.markSent("u1", "r-1");
+    assert.deepEqual(errors, [], "buttons already gone are no failure");
+  } finally { ctx.bot = before; console.error = error; }
+});
+
+test("a card asking while its draft is still being sent is not told it went", async () => {
+  reset();
+  const { id } = await review.share("u1", { kind: "gmail", draftId: "r-1", platform: "web", chatId: "c1" });
+  const handlers = require("../lib/tools/handlers"), real = handlers.handleInternalTool;
+  const seen = (await review.look("u1", id)).seen;
+  let during;
+  for (const result of [{ error: "503" }, { success: true }]) {
+    handlers.handleInternalTool = async () => { during = await review.stateOf("u1", id); return result; };
+    await review.send("u1", id, seen);
+    assert.deepEqual(during, { state: "open" });
+    assert.deepEqual(await review.stateOf("u1", id), { state: result.success ? "sent" : "open" });
+  }
+  handlers.handleInternalTool = real;
+});
+
+// The web chat's own code, on a page small enough to stand in here.
+test("the web chat's open card finds out its draft went, when the chat hears it or they come back", async () => {
+  const chat = read("webapp/views/index.html");
+  const from = chat.indexOf("  var DRAFT_SAID = {"), to = chat.indexOf("  // A reply marked into follow-on parts");
+  const el = () => ({ hidden: false, disabled: false, textContent: "", on: {}, classList: { toggle() {} }, setAttribute() {}, append() {}, replaceWith() {},
+    addEventListener(name, f) { this.on[name] = f; } });
+  const made = [];
+  const review1 = { ...el(), textContent: "Review it here", nextSibling: null, getAttribute: () => "/draft/4d2c8e1a-0000-4000-8000-00000000c0de" };
+  let state = "open", asked = 0;
+  const document = { createElement: () => { const e = el(); made.push(e); return e; } };
+  const messagesEl = { querySelectorAll: () => [made[0]] };
+  const fetch = async (url, options) => { if (!options) asked++; return { ok: true, json: async () => ({ state }) }; };
+  const { draftActions, draftsNow } = new Function("document", "messagesEl", "fetch", chat.slice(from, to) + " return { draftActions, draftsNow };")(document, messagesEl, fetch);
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  draftActions({ querySelector: () => review1 });
+  await settle();
+  const [, send, said] = made;
+  assert.deepEqual([review1.hidden, send.hidden, said.textContent], [false, false, ""], "still to send");
+  state = "sent";
+  draftsNow();
+  await settle();
+  assert.deepEqual([review1.hidden, send.hidden, said.textContent], [true, true, "Sent"]);
+  draftsNow();
+  assert.equal(asked, 2, "a settled card asks no more");
+  assert.match(chat, /if \(\/\^\(message\|stream_end\|elsewhere\)\$\/\.test\(msg\.type\)\) draftsNow\(\);/);
+  assert.match(chat, /catchUp\(\);\n\s*draftsNow\(\);/, "and when the tab is back in view");
 });
 
 test("a send the mailbox refuses can be tried again", async () => {

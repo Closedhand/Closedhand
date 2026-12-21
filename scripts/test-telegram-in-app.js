@@ -106,6 +106,20 @@ test("a draft's card shows Review and Send in place of its link", async () => {
   assert.equal(sent[0].options.reply_markup, undefined, "the reply itself has none");
 });
 
+test("a draft's card is noted by the message it went as, sent or edited in, so its buttons can go", async () => {
+  const review = require("../lib/draft-review"), real = review.noteTelegram, noted = [];
+  review.noteTelegram = async (...a) => { noted.push(a); };
+  try {
+    const { telegramInApp } = loadInApp(BASE);
+    const bot = telegramInApp(fakeBot([]));
+    const card = `**Rye order**\n\nReview it here, or say send:\n${BASE}/draft/${LISBON}`;
+    await bot.sendMessage(7, "Morning.");
+    await bot.sendMessage(7, card);
+    await bot.editMessageText(card, { chat_id: 7, message_id: 31 });
+    assert.deepEqual(noted, [[LISBON, 7, 2], [LISBON, 7, 31]]);
+  } finally { review.noteTelegram = real; }
+});
+
 test("a page link becomes an Open page button, and in-app buttons go through the sign-in", async () => {
   const { telegramInApp } = loadInApp(BASE);
   const { splitTelegram } = require("../lib/follow-on");
