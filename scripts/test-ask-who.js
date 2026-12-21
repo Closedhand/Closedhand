@@ -48,7 +48,7 @@ test("the question follows the answer as its own message, unless a fact pinned m
   const named = { ...facts, "friend-bea": { value: "Bea is Sam's oldest friend, in Porto.", subject: "Bea" } };
   assert.equal(await a.addQuestion({ store: { facts: named }, check: Promise.resolve({ who: "Bea", kind: "name", question: "?" }), reply: "Yes." }), "Yes.");
   const engine = read("lib/engine.js");
-  assert.match(engine, /if \(!askWhoCheck\) askWhoCheck = require\("\.\/ask-who"\)\.whoToAsk\(\{ userId, store: ctx\.activeUserStore, message: userMessage, earlier: conversation\.slice\(-5, -1\) \}\)\.catch\(\(\) => null\);\n\s*const threadNow = ctx\.activeThreadId;\n\s*const recalled = fetchRelevantContext/, "beside the turn's recall");
+  assert.match(engine, /if \(!askWhoCheck\) askWhoCheck = require\("\.\/ask-who"\)\.whoToAsk\(\{ userId, store: ctx\.activeUserStore, message: userMessage, earlier: conversation\.slice\(-5, -1\) \}\)\.catch\(\(\) => null\);\n\s*const recall = begun \? begun\.recall : startRecall/, "beside the turn's recall");
   assert.ok(engine.indexOf('require("./ask-who").addQuestion(') < engine.indexOf('finalText = require("./follow-on").withBreaks(finalText);'), "before the reply is split");
   assert.ok(engine.indexOf('require("./ask-who").addQuestion(') > engine.indexOf("Run ended at a confirmation gate"), "never on a reply that waits for a yes");
 });

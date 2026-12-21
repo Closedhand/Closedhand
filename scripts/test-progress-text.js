@@ -50,7 +50,7 @@ test("recall, before the model reads the message, says what it is doing", () => 
   feed.emit({ type: "recall" });
   assert.equal(seen[0].description, "Recalling what I know about this");
   const engine = fs.readFileSync(path.join(__dirname, "..", "lib", "engine.js"), "utf8");
-  assert.ok(engine.indexOf('opts.onStatusEvent({ type: "recall" })') < engine.indexOf("const recalled = fetchRelevantContext("), "signalled before recall runs");
+  assert.ok(engine.indexOf('opts.onStatusEvent({ type: "recall" })') < engine.indexOf('await timing.time("recall"'), "signalled before recall is waited for");
   const page = fs.readFileSync(path.join(__dirname, "..", "webapp", "views", "index.html"), "utf8");
   assert.match(page, /lastEvent\.type === 'recall' \? \(lastEvent\.description \|\| 'Recalling what I know about this'\)/);
   // A chat app shows no step for it, as for thinking.

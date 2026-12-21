@@ -138,6 +138,6 @@ test("it is noted after every reply that did work, offered from the message's ow
   const engine = read("lib/engine.js");
   assert.match(engine, /require\("\.\/routine-offers"\)\.recordAsk\(\{ userId, store, threadId, request: userMessage, steps: turnSteps \}\)/);
   assert.match(engine, /\+ \(require\("\.\/routine-offers"\)\.offerFor\(ctx\.activeUserId, lastUserMessage\) \|\| ""\);/);
-  assert.match(engine, /await timing\.time\("load offers", require\("\.\/routine-offers"\)\.warmOffers\(userId\)/);
+  assert.match(engine, /timing\.time\("load offers", require\("\.\/routine-offers"\)\.warmOffers\(userId\)/);
   assert.match(read("index.js"), /require\("\.\/lib\/routine-offers"\)\.startRoutineOffers\(\);/);
 });

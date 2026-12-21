@@ -23,9 +23,10 @@ test("recall that runs late is set aside, and the reply carries on", async () =>
 test("the engine runs recall and the project pick together, under the budget, sharing one embedding", () => {
   const engine = read("lib/engine.js");
   assert.match(engine, /const RECALL_BUDGET_MS = 6000;/);
-  assert.match(engine, /const recalled = fetchRelevantContext\(userId, userMessage, conversation\.slice\(-5, -1\), \{\n\s*shareEmbedding: \(text, embedding\) => \{ shared = \{ text, embedding \}; \},/);
-  assert.match(engine, /projects\.pickTouched\(userId, userMessage, \{\n\s*messageVector: shared\?\.text === userMessage \? shared\.embedding : null,/);
-  assert.match(engine, /const got = await timing\.time\("recall", Promise\.race\(\[withinRecallBudget\(Promise\.all\(\[recalled, picked\]\)\), skip\]\)\);[\s\S]{0,200}contextInjection = got\?\.\[0\] \|\| "";/);
+  assert.match(engine, /const recall = begun \? begun\.recall : startRecall\(userId, userMessage, conversation\.slice\(-5, -1\), conversation\);/);
+  assert.match(engine, /shareEmbedding: \(text, embedding\) => \{ recall\.shared = \{ text, embedding \}; \},/);
+  assert.match(engine, /projects\.pickTouched\(userId, userMessage, \{\n\s*messageVector: recall\.shared\?\.text === userMessage \? recall\.shared\.embedding : null,/);
+  assert.match(engine, /const got = await timing\.time\("recall", Promise\.race\(\[withinRecallBudget\(Promise\.all\(\[recall\.found, picked\]\)\), skip\]\)\);[\s\S]{0,200}contextInjection = got\?\.\[0\] \|\| "";/);
   assert.doesNotMatch(engine, /await projects\.pickTouched/, "the pick no longer waits for recall to finish");
 });
 

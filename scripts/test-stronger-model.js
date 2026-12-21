@@ -67,7 +67,7 @@ test('a task steps with the chat model and the stronger model writes its answer'
 test('a question that needs careful thought goes to a task before the fast model answers', () => {
   const engine = read('lib/engine.js');
   // Asked beside recall, only where there is a stronger model and a hand-over could happen.
-  assert.match(engine, /if \(opts\.fromPerson && !opts\.resume && !isLight && !isQuick && chatId && !opts\._noHandover && !opts\._noYield\n\s+&& require\("\.\/llm"\)\.getStrongerClient\(userId, ctx\.activeUserStore\)\) \{\n\s+thoughtCheck = require\("\.\/hard-question"\)\.needsThought/);
+  assert.match(engine, /if \(!opts\.fromPerson \|\| opts\.resume \|\| isLight \|\| isQuick \|\| !chatId \|\| opts\._noHandover \|\| opts\._noYield\n\s+\|\| !require\("\.\/llm"\)\.getStrongerClient\(userId, ctx\.activeUserStore\)\) return null;[\s\S]{0,80}require\("\.\/hard-question"\)\.needsThought/);
   // Read once the request is built and before it is sent; a yes hands it over at the next step.
   assert.match(engine, /lastSent = \{ system: apiParams\.system[^\n]*\n[\s\S]{0,700}if \(thoughtCheck\) \{[\s\S]{0,400}setTimeout\(\(\) => r\(null\), THOUGHT_WAIT_MS\)[\s\S]{0,120}if \(said === true\) \{ waitMet = THOUGHT; continue; \}/);
   assert.match(engine, /const THOUGHT_WAIT_MS = 2500;/);

@@ -139,7 +139,7 @@ test("a turn handing its work to a task gives it its own working message: the ta
 
 test("in a chat app the turn that handed work over says nothing of it; in the web chat a message says it carries on in the background", () => {
   const engine = read("lib/engine.js");
-  assert.match(engine, /const lineShows = deliverPlatform === "web" \|\| require\("\.\/task-line"\)\.shows\(deliverPlatform\);\n\s*if \(lineShows\) require\("\.\/task-line"\)\.carryOn\(started\?\.taskId, typeof opts\.handOnLine === "function" \? opts\.handOnLine\(\) : null\);\n\s*const handover = lineShows && deliverPlatform !== "web" \? null : await composeHandover\(/);
+  assert.match(engine, /const lineShows = deliverPlatform === "web" \|\| require\("\.\/task-line"\)\.shows\(deliverPlatform\);\n\s*if \(lineShows\) require\("\.\/task-line"\)\.carryOn\(started\?\.taskId, typeof opts\.handOnLine === "function" \? opts\.handOnLine\(\) : null\);\n\s*const handover = lineShows && deliverPlatform !== "web" \? null\n\s*: await \(waitMet === THOUGHT && [^\n]* composeHandover\(/);
   assert.match(engine, /conversation\.push\(\{ role: "assistant", content: handover \|\| HANDED_ON \}\);/);
   // Later turns read that a task is on it; the web chat's history leaves it out.
   assert.match(engine, /const HANDED_ON = "\[[^"\]]+\]";/);

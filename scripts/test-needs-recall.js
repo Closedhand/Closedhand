@@ -32,10 +32,10 @@ test("a clear yes, no or chat is read; anything else, or a failure, is none of t
 
 test("the engine asks it beside recall, waits for recall unless it says no, and says it is looking only once it is", () => {
   const engine = fs.readFileSync(path.join(__dirname, "..", "lib/engine.js"), "utf8");
-  assert.match(engine, /const needs = require\("\.\/needs-recall"\)\.whatItNeeds\(\{ userId, store: ctx\.activeUserStore, message: userMessage, lastReply \}\);/);
+  assert.match(engine, /const needs = begun \? begun\.needs : startNeeds\(userId, userMessage, conversation\.slice\(0, -1\)\);/);
   assert.match(engine, /const skip = needs\.then\(\(said\) => \(said === "no" \|\| said === "chat" \? SKIPPED : new Promise\(\(\) => \{\}\)\)\);/, "only a clear no or chat stops the wait");
-  assert.match(engine, /Promise\.race\(\[withinRecallBudget\(Promise\.all\(\[recalled, picked\]\)\), skip\]\)/, "recall starts at once either way");
-  assert.match(engine, /const looking = setTimeout\(sayLooking, 1200\);\n\s*needs\.then\(\(said\) => \{ if \(said !== "no" && said !== "chat"\) sayLooking\(\); \}\);/, "\"Recalling what I know about this\" only once it is");
+  assert.match(engine, /Promise\.race\(\[withinRecallBudget\(Promise\.all\(\[recall\.found, picked\]\)\), skip\]\)/, "recall starts at once either way");
+  assert.match(engine, /const looking = setTimeout\(sayLooking, 1200\);[\s\S]{0,120}needs\.then\(\(said\) => \{ if \(said !== "no" && said !== "chat" && !saidLooking\) soon = setTimeout\(sayLooking, 100\); \}\);/, "\"Recalling what I know about this\" only once it is");
   assert.doesNotMatch(engine, /\/\/ Say what this wait is: recall runs before the model sees the\n\s*\/\/ message, and the page used to call it "Generating response"\.\n\s*if \(opts\.onStatusEvent\) \{ try \{ opts\.onStatusEvent\(\{ type: "recall" \}\); \} catch \(e\) \{\} \}/, "no longer said before every reply");
 });
 
@@ -58,7 +58,7 @@ test("a message wanting only a line of conversation gets the short reply: last f
 test("when recall answers first, the check is given a moment more, and how long it took is logged", async () => {
   const engine = fs.readFileSync(path.join(__dirname, "..", "lib/engine.js"), "utf8");
   assert.match(engine, /const CHAT_CHECK_GRACE_MS = 1500;/);
-  assert.match(engine, /needs\.then\(\(said\) => console\.log\(`\[needs\] \$\{said \|\| "no answer"\} in \$\{\(\(Date\.now\(\) - checkedFrom\) \/ 1000\)\.toFixed\(1\)\}s`\)\);/);
+  assert.match(engine, /needs\.then\(\(said\) => console\.log\(`\[needs\] \$\{said \|\| "no answer"\} in \$\{\(\(Date\.now\(\) - from\) \/ 1000\)\.toFixed\(1\)\}s`\)\);/);
   const vm = require("vm");
   const src = engine.slice(engine.indexOf("const CHAT_CHECK_GRACE_MS"), engine.indexOf("const otpGuard = require"));
   const box = { setTimeout, clearTimeout, Promise };
