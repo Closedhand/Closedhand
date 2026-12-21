@@ -400,12 +400,19 @@ test("a task that stops before doing anything goes on, rather than answer from n
   const usage = { input_tokens: 10, output_tokens: 5 }, say = (text) => ({ stop_reason: "end_turn", content: text ? [{ type: "text", text }] : [], usage });
   const h = harness({
     model: (p, n) => (n === 1 ? say("I'll look that up.") : n === 2 ? { stop_reason: "tool_use", content: [{ type: "tool_use", id: "w1", name: "web_search", input: { query: "van sizes" } }], usage } : say("The long one.")),
-    stronger: (p, n) => (n === 1 ? say("") : say("Take the long van.")) });
+    stronger: () => say("Take the long van.") });
   await h.load("agents").startAgent("user", "web", "self", "Which van fits everything?", null, null, { thought: true });
   await until(() => ["completed", "partial"].includes(h.db.tables.agent_tasks[0].status));
   assert.equal(h.sends.filter((x) => x.name === "web_search").length, 1, "it went on and looked");
   assert.equal(h.db.tables.agent_tasks[0].result, "Take the long van.");
-  assert.match(JSON.stringify(h.calls[1].messages), /Nothing has been looked up or done for this yet/);
+  assert.match(JSON.stringify(h.calls[1].messages), /Nothing has been read, looked up or changed for this yet/);
+  assert.equal(h.strongCalls.length, 1, "one long turn, once there is something to write from");
+  // Asked once only: a question that needs nothing looked up is then answered.
+  const plain = harness({ model: () => say("Stay as you are."), stronger: () => say("Stay as you are, for these reasons.") });
+  await plain.load("agents").startAgent("user", "web", "self", "Should I change?", null, null, { thought: true });
+  await until(() => ["completed", "partial"].includes(plain.db.tables.agent_tasks[0].status));
+  assert.equal(plain.calls.length, 2); assert.equal(plain.strongCalls.length, 1);
+  assert.equal(plain.db.tables.agent_tasks[0].result, "Stay as you are, for these reasons.");
 });
 
 // Doubts about a message went on the card for the person to sort out, and
