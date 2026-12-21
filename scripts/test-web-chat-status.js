@@ -523,14 +523,15 @@ test("beside the sandbox computer the last message clears the fade and the arrow
 });
 
 // The sandbox computer worked on with nothing saying so (2026-12-09): a reply
-// working there offers Watch as a task's line does; a task handed over from
+// working in the browser they can see offers Watch as a task's line does (in
+// the hidden one there is nothing to watch, 2026-12-21); a task handed over from
 // such a reply offers it from the start; and a task waiting on the person
 // keeps its line, saying what for, instead of reading Done while they sign in.
-test("whenever Closedhand works on the sandbox computer, something says so with Watch", () => {
+test("whenever Closedhand works where they can see it, something says so with Watch", () => {
   const fs = require("node:fs"), path = require("node:path");
   const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
   const page = read("webapp/views/index.html");
-  assert.match(read("lib/web-chat-ws.js"), /const sandbox = \(toolNames \|\| \[\]\)\.some\(\(n\) => \/\^sandbox_\/\.test\(n\)\);\n\s+if \(statusText \|\| sandbox\) \{\n\s+toTurn\(userId, \{ type: "status", content: statusText, \.\.\.\(sandbox \? \{ sandbox: true \} : \{\}\) \}\);/);
+  assert.match(read("lib/web-chat-ws.js"), /const sandbox = \(toolNames \|\| \[\]\)\.some\(\(n, i\) => n === "sandbox_browse" && [^\n]*\.shows\([^\n]*\n\s+if \(statusText \|\| sandbox\) \{\n\s+toTurn\(userId, \{ type: "status", content: statusText, \.\.\.\(sandbox \? \{ sandbox: true \} : \{\}\) \}\);/);
   assert.match(page, /<button type="button" class="deep btn-small agent-live-watch turn-watch" id="turnWatch" hidden onclick="watchToggle\(\)"/);
   assert.match(page, /if \(msg\.sandbox\) \{ var tw = document\.getElementById\('turnWatch'\); if \(tw\) \{ tw\.hidden = false;/);
   assert.match(page, /function hideTyping\(\) \{\n[^\n]*\n[^\n]*\n\s+var tw = document\.getElementById\('turnWatch'\);\n\s+if \(tw\) tw\.hidden = true;/, "gone with the reply's working line");

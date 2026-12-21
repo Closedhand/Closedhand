@@ -4636,7 +4636,7 @@ app.get("/api/agents/stats", async (req, res) => {
           if (asked && !(Date.now() - (asked.pausedAt || (asked.asked && asked.asked.at) || 0) < 30 * 60 * 1000)) return null;
           const last = Array.isArray(t.progress) && t.progress.length ? t.progress[t.progress.length - 1] : null;
           const action = asked ? waitingFor(asked) : String((last && (last.action || last.text)) || "Working on it").replace(/\.\.\. \(\d+m so far\)$/, "");
-          return { id: t.id, title: t.title || null, action, startedAt: t.created_at, project: (t.runtime && t.runtime.projectId) || null, inPlace: !!(t.runtime && t.runtime.inPlace), sandbox: (asked && asked.kind === "sign_in") || (t.tools_used || []).includes("sandbox_browse"), waiting: !!asked };
+          return { id: t.id, title: t.title || null, action, startedAt: t.created_at, project: (t.runtime && t.runtime.projectId) || null, inPlace: !!(t.runtime && t.runtime.inPlace), sandbox: (asked && asked.kind === "sign_in") || !!(t.runtime && t.runtime.watched), waiting: !!asked };
         }).filter(Boolean);
       } catch (e) { console.error("Agent stats running:", e.message); }
     }

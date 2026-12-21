@@ -123,3 +123,18 @@ test("typing, clicking and pressing keys are done in the visible browser, where 
   assert.match(block, /moved_to_visible: `Nothing was done yet\./);
   assert.doesNotMatch(block, /\{ \.\.\.body, engine \}/, "the step itself is not run");
 });
+
+test("Watch is offered only for a step the person can see, in a reply, in a task and after a refresh", () => {
+  engines._reset();
+  const page = "https://tables.example/book";
+  assert.equal(engines.shows("u9", { action: "eval_js", url: page, browser: "headless" }), false);
+  assert.equal(engines.shows("u9", { action: "read_pages", urls: [page] }), false);
+  engines.ran("u9", "headless", page);
+  assert.equal(engines.shows("u9", { action: "outline" }), false, "a follow-up in the hidden browser");
+  assert.equal(engines.shows("u9", { action: "click", ref: 5 }), true, "a press is done in the visible one");
+  assert.equal(engines.shows("u9", { action: "outline", url: page, browser: "visible" }), true);
+  assert.equal(engines.shows("u9", { action: "outline", url: "https://www.instagram.com/" }), true);
+  assert.match(read("lib/web-chat-ws.js"), /n === "sandbox_browse" && require\("\.\/browse-engine"\)\.shows\(userId, \(inputs \|\| \[\]\)\[i\] \|\| \{\}\)/);
+  assert.match(read("lib/agents.js"), /iteration, verification, watched \}, messages \}\);/, "kept with the task, for the page's refresh");
+  assert.match(read("webapp/server.js"), /sandbox: \(asked && asked\.kind === "sign_in"\) \|\| !!\(t\.runtime && t\.runtime\.watched\)/);
+});
