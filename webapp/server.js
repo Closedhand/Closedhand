@@ -4913,7 +4913,8 @@ for (const kind of ["pdf", "docx", "xlsx"]) {
       const page = require("./report-page");
       if (!page.formats(report.content)[kind]) return res.status(409).send("This page doesn't come as that kind of file. Open the page to see it.");
       pageOpened(report);
-      res.setHeader("Content-Disposition", `attachment; filename="${page.fileName(report, kind)}"`);
+      const name = page.fileName(report, kind);
+      res.setHeader("Content-Disposition", `attachment; filename="${name.replace(/[^\x20-\x7e]/g, "_")}"; filename*=UTF-8''${encodeURIComponent(name)}`);
       // The pictures go in the file; anything else says where the page is.
       const parts = {};
       if (kind !== "xlsx") {

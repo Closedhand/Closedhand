@@ -207,7 +207,7 @@ test("every page is under Pages, a week on the list then Archived, whichever cha
   assert.match(list, /\.is\("dataset_id", null\)\.lt\("last_opened_at", cutoff\)\.order\("last_opened_at", \{ ascending: false \}\)/, "Archived: not used for a week");
   assert.match(list, /\.is\("dataset_id", null\)\.gte\("last_opened_at", cutoff\)\.order\("last_opened_at", \{ ascending: false \}\)/, "the list: used this week, most recent first");
   assert.match(server, /pageOpened\(report\);\n\s*res\.send\(assets\.withAppearance\(require\("\.\/report-page"\)\.pageHtml\(report\)\)\);/, "opening a page is using it");
-  assert.match(server, /pageOpened\(report\);\n\s*res\.setHeader\("Content-Disposition"/, "so is downloading it");
+  assert.match(server, /pageOpened\(report\);\n\s*const name = page\.fileName\(report, kind\);\n\s*res\.setHeader\("Content-Disposition"/, "so is downloading it");
   const handlers = read("lib/tools/handlers.js");
   assert.equal((handlers.match(/update\(\{ last_opened_at: new Date\(\)\.toISOString\(\) \}\)\.eq\("id", report\.id\)\.eq\("user_id", (reportUserId|userId)\)/g) || []).length, 2, "and Closedhand reading, revising or sending it");
   assert.match(read("migrations/076_page_last_used.sql"), /UPDATE reports SET last_opened_at = created_at WHERE last_opened_at IS NULL;/);
