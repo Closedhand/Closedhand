@@ -66,6 +66,8 @@ stub("../lib/config", { dashboardBase: async () => "https://robin.closedhand.exa
 stub("../lib/messaging", { sendToPlatform: async () => {} });
 stub("../lib/user-mutex", { acquireUserMutex: async (u, fn) => fn() });
 const kept = [];
+// What counts as a yes, as the chat reads it (lib/confirmation.js loads packages Checks does not install).
+stub("../lib/confirmation", { confirmationAnswer: (t) => (/^(yes|send|ok)\b/i.test(String(t).trim()) ? "yes" : null) });
 const toWeb = [];
 stub("../lib/web-chat-ws", { sendToUser: (userId, data) => toWeb.push([userId, data]) });
 const inWhatsApp = [];
