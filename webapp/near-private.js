@@ -1000,7 +1000,7 @@ const DISOWNED = "the TLS certificate is not the one the enclave holds";
 const DISOWNED_MS = 5 * 60 * 1000;
 const DISOWNED_FOR_MS = 10 * 1000;
 class ProvenAgent extends https.Agent {
-  constructor(state) { super({ keepAlive: true, maxSockets: 4, maxFreeSockets: 4, scheduling: "lifo" }); this.state = state; this.evidence = new WeakMap(); this.proofs = new Map(); this.disowned = new Map(); this.named = null; this.address = null; this.addresses = null; this.turn = 0; }
+  constructor(state) { super({ keepAlive: true, maxSockets: 8, maxFreeSockets: 4, scheduling: "lifo" }); this.state = state; this.evidence = new WeakMap(); this.proofs = new Map(); this.disowned = new Map(); this.named = null; this.address = null; this.addresses = null; this.turn = 0; }
   // NEAR AI's addresses, looked up once a minute. A new connection after a
   // refused one goes to the next of them: asked for by name again, the
   // computer's own lookup kept giving the same address, and ten seconds of
@@ -1047,7 +1047,7 @@ class ProvenAgent extends https.Agent {
     const cb = (err, s) => { if (!called) { called = true; clearTimeout(timer); callback(err, s); } };
     const opened = Date.now();
     // A connection neither secured nor proven in its time is given up: a
-    // stalled handshake would otherwise wait for good, holding one of the four
+    // stalled handshake would otherwise wait for good, holding one of the eight
     // places every request after it queues for.
     timer = setTimeout(() => { socket?.destroy(); cb(new Error("the connection took too long")); }, 3 * (deps.proofTimeoutMs || 60000));
     const more = () => !called && Date.now() - opened < (deps.disownedForMs ?? DISOWNED_FOR_MS);

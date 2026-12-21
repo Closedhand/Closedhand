@@ -541,6 +541,25 @@ test("Intel's collateral is kept per machine and every quote is still checked; a
   } finally { Module._load = real; }
 });
 
+// Four connections were kept for everything at once: a reply, its checks, a
+// task's steps. In a day's log 66 requests found them all taken and waited a
+// median of 4.2 s, a few over 20.
+test("a reply asked for while a task and its checks are running does not wait for one of them to finish", async () => {
+  await ready; reset();
+  const c = conn();
+  const ask = (content, stream) => near.complete(c, { model: MODEL_ID, messages: [{ role: "user", content }] }, stream ? { onChunk: () => {} } : {}).then((r) => r.json());
+  await ask("hi");
+  fake.mode.slowly = 40; // each piece of a streamed reply, so four of them stay under way
+  let running = 4;
+  const long = [1, 2, 3, 4].map((i) => ask("a long one " + i, true).finally(() => { running--; }));
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal((await ask("quick one")).choices[0].message.content, "Echo: quick one");
+  assert.equal(running, 4, "answered while all four were still being written");
+  assert.equal(fake.reports, 1, "and with no proof of its own");
+  fake.mode.slowly = 0;
+  await Promise.all(long);
+});
+
 test("a new connection to a proven enclave key reuses its proof for a while, ones opened together share one, and warm proves one ahead", async () => {
   await ready; reset();
   const c = conn();
