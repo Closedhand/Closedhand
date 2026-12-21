@@ -937,6 +937,31 @@ test("after a restart, a follow-up still finds the project conversation of the l
   assert.equal(await later.projects.fileTurn("u1", "ok"), null, "not after half an hour");
 });
 
+// A customer's parcel, asked about beside a visa form, was kept in the visa's
+// project whole (2026-12-21).
+test("a message half about something else goes into the project as its half only, word for word", async () => {
+  const ctx = require("../lib/context");
+  const said = "Book the parking permit for the house move.\n\nAlso tell Rosa her parcel has cleared.";
+  const reply = "📦 Permit applied for: the council takes a week.\n\nRosa's note is drafted.";
+  const run = async (answer) => {
+    const own = { id: "t9", user_id: "u1", project_id: "aaaa1111-move", updated_at: iso(Date.now() - DAY), messages: [] };
+    const main = []; ctx.store.conversations.u1 = main;
+    const here = loadProjects([move()], answer, { threads: [own] });
+    await here.projects.warm("u1");
+    const turn = await here.projects.openTurn("u1", "📦 " + said, { inPlace: true });
+    main.push({ role: "user", content: said }, { role: "assistant", content: reply });
+    await turn.close();
+    for (let i = 0; i < 100 && !own.messages.length; i++) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(main.every((m) => m.filedTo), "the emoji stays on all of it in the chat");
+    assert.equal(main[0].content, said, "and the chat keeps it whole");
+    return own.messages.map((m) => m.content);
+  };
+  assert.deepEqual(await run('{"about_something_else":[2,4]}'), ["Book the parking permit for the house move.", "📦 Permit applied for: the council takes a week."]);
+  assert.deepEqual(await run('{"about_something_else":[]}'), [said, reply], "all of it the project's");
+  assert.deepEqual(await run('{"about_something_else":[1,2,3,4]}'), [said, reply], "none of it: kept whole, as it was filed");
+  assert.deepEqual(await run("no idea"), [said, reply], "no answer: whole");
+});
+
 test("in the web chat's main conversation, a message about a project is answered where it was typed and copied into the project", async () => {
   // "Ok let me see it", typed in the main chat after a message that began with
   // the project's emoji, once jumped into the project; kept out of projects

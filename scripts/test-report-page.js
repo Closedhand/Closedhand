@@ -162,6 +162,8 @@ test("in a PDF every character is drawn by a face that has it, on one baseline",
   const cut = (t, o) => Array.from(box.cut(t, o), (p) => [p.font, p.t]);
   assert.deepEqual(cut("☑ 無 (none)"), [["body", "☑"], ["cjk", " 無 (none)"]]);
   assert.deepEqual(cut("Plain words"), [["body", "Plain words"]]);
+  assert.deepEqual(cut("Leeds \\* and \\[Inga\\]").map((p) => p[1]), ["Leeds * and [Inga]"], "an escaped mark is the mark alone");
+  assert.match(src, /A divider, a line across as the web view draws it\./);
   assert.deepEqual(cut("25 ㎡"), [["body", "25 "], ["cjk", "㎡"]]);
   assert.deepEqual(cut("✅ yes, ❌ no"), [["body", "✔ yes, ✘ no"]], "a coloured tick is still a tick");
   assert.deepEqual(cut("📦 Move, by 🚐️ van"), [["body", "Move, by van"]], "an emoji neither has goes, with no gap");

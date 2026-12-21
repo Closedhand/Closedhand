@@ -101,3 +101,21 @@ test('what was just looked up is known too, and doubts go back to the writer fir
   assert.match(engine, /input: block\.input, looked: messages \}\);\n[^\n]*\n\s*const doubts = doubtsReturned \|\| require\("\.\/send-gate"\)\.DRAFT_SEND_TOOLS\.has\(block\.name\) \? \[\]/, 'once a turn, never for a draft they may have written');
   assert.match(engine, /doubtsReturned = true;[\s\S]{0,160}toolResults\.push\(\{ type: "tool_result", tool_use_id: block\.id, is_error: true, content: claimsCheck\.sentBack\(doubts\) \}\);\n\s*continue;/);
 });
+
+test('a draft Closedhand writes is read against what is known before it is saved', async () => {
+  llm.answer = { warnings: [{ claim: 'it was the usual December backlog', because: 'Nothing says why it was held.' }] };
+  const input = { to: 'rosa@shop.example', subject: 'Your parcel', body: 'It has cleared customs, it was the usual December backlog.' };
+  const looked = [{ role: 'user', content: 'Where is it?' }, { role: 'assistant', content: 'Looking.' }];
+  const doubts = await check.draftDoubts({ userId: 'u1', name: 'gmail_create_draft', input, recent: looked, looked });
+  assert.equal(doubts.length, 1);
+  assert.match(llm.prompts.at(-1), /a forecast made before something that has since upset it, given as if it still held/);
+  assert.match(check.stillUnsure(doubts), /Tell them which, in a line: "it was the usual December backlog"/);
+  const asked = llm.prompts.length;
+  assert.deepEqual(await check.draftDoubts({ userId: 'u1', name: 'search_cache', input, looked }), []);
+  assert.deepEqual(await check.draftDoubts({ userId: 'u1', name: 'gmail_draft_update', input: { draft_id: 'd1', attachment_ids: ['a'] }, looked }), [], 'a change to the files alone has no wording to check');
+  assert.equal(llm.prompts.length, asked);
+  for (const f of ['engine', 'agents']) {
+    const src = fs.readFileSync(path.join(__dirname, `../lib/${f}.js`), 'utf8');
+    assert.match(src, /if \(unsure\.length && !doubtsReturned\) \{\n\s*doubtsReturned = true;[\s\S]{0,220}claimsCheck\.sentBack\(unsure\)/, `${f}: back to the writer once`);
+  }
+});
