@@ -79,3 +79,11 @@ test('a question that needs careful thought goes to a task before the fast model
   // The task uses the note given in place of the usual one.
   assert.match(read('lib/task-evidence.js'), /const note = \{ type: "text", text: chat\.note \|\| CARRIED_ON \};/);
 });
+
+// An answer to one question set out every exception to a rule nobody had asked
+// about (2026-12-21).
+test('the final answer goes into a point only as far as it was asked about, and offers the rest', () => {
+  const note = read('lib/agents.js').match(/const FINAL_TURN = "([^"]*)"/)[1];
+  for (const said of ['never a plan', 'including anything important they would not think to ask', 'only as far as they asked about it', 'what more you can go into', 'Asked for depth, give it in full.', 'say what is unsure']) assert.ok(note.includes(said), said);
+  assert.doesNotMatch(note, /\bcomplete\b/, 'asked to be complete, it said everything it knew');
+});
