@@ -31,6 +31,15 @@ test('events from the calendar store keep their own id, exact times and attendee
   });
 });
 
+test('the same people in another order are the same event, so it is not indexed again', async () => {
+  const row = { id: 'DEF', title: 'Planning', start: '2026-10-09T10:00:00+08:00', end: '2026-10-09T11:00:00+08:00' };
+  const read = (attendees) => withBridge([{ ...row, attendees }], (cal) => cal.readMacCalendar('u1'));
+  const first = await read(['Sam Example', 'Alex Fixture', 'Jo Sample']);
+  assert.deepEqual(await read(['Jo Sample', 'Sam Example', 'Alex Fixture']), first);
+  assert.deepEqual(first[0].attendees, ['Alex Fixture', 'Jo Sample', 'Sam Example'], 'everyone is still there');
+  assert.notDeepEqual(await read(['Sam Example', 'Alex Fixture']), first, 'someone leaving is a change');
+});
+
 test('the Calendar app fallback still gives every event an id', async () => {
   await withBridge([{ title: 'Dentist', start: 'Thursday, 8 October 2026 at 10:00:00', end: 'Thursday, 8 October 2026 at 10:30:00', calendar: 'Work' }], async (cal) => {
     const [e] = await cal.readMacCalendar('u1');
