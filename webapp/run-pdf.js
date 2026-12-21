@@ -39,6 +39,58 @@ function fontFor(s, opts = {}) {
   return opts.code ? F.mono : opts.bold ? F.bold : F.body;
 }
 
+// Whether a face can draw a character (a built-in one, the fallback, is taken
+// to). One it can't comes out as a crossed box.
+const _opened = new Map();
+function canDraw(doc, font, ch) {
+  if (!_opened.has(font)) _opened.set(font, doc.font(font)._font.font);
+  const face = _opened.get(font);
+  return typeof face?.hasGlyphForCodePoint !== "function" || face.hasGlyphForCodePoint(ch.codePointAt(0));
+}
+
+// Text as stretches of one face each: the line's own, and the other for a
+// character only that one has. A tick beside Japanese came out as a crossed
+// box, read as its opposite (a visa form, 2026-12-21). Coloured ticks, which
+// neither has, become plain ones, and other emoji go where words are left.
+const PLAIN = { "\u2705": "\u2714", "\u274C": "\u2718", "\u274E": "\u2718", "\u2B50": "\u2605" };
+const EMOJI_PART = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D]/u;
+function stretches(doc, text, { size, code = false, bold = false }) {
+  const main = fontFor(text, { code, bold });
+  const other = main === F.cjk ? (bold ? F.bold : F.body) : code ? F.body : F.cjk;
+  const drawable = (ch) => canDraw(doc, main, ch) || (other && canDraw(doc, other, ch));
+  const plain = [...String(text)].map((ch) => PLAIN[ch] || ch);
+  // A dropped one takes the space after it, so none is doubled.
+  const kept = plain.map((ch) => (!EMOJI_PART.test(ch) || drawable(ch) ? ch : "\0")).join("").replace(/(^| )\0+ ?/g, "$1").replace(/\0/g, "");
+  const out = [];
+  for (const ch of kept.trim() ? kept : plain) {
+    const font = canDraw(doc, main, ch) || !other || !canDraw(doc, other, ch) ? main : other;
+    const last = out[out.length - 1];
+    if (last && last.font === font) last.t += ch;
+    else out.push({ t: ch, font, size, bold });
+  }
+  return out.length ? out : [{ t: "", font: main, size, bold }];
+}
+
+// How far below the top of a line its letters stand: the tallest face's.
+const rise = (doc, pieces) => Math.max(...pieces.map((p) => (doc.font(p.font)._font.ascender / 1000) * p.size));
+
+// One line of stretches, wrapped to the width, all standing on one baseline
+// with their lines one distance apart: set each from its own top, English
+// beside Japanese sat higher. The Japanese face has no bold, so bold there is
+// its outline thickened: a Japanese heading read as fainter than an English one.
+function flow(doc, pieces, x, y, { width, lineGap = 0, color = INK }) {
+  const baseline = -rise(doc, pieces);
+  const pitch = Math.max(...pieces.map((p) => doc.font(p.font).fontSize(p.size).currentLineHeight(true))) + lineGap;
+  pieces.forEach((p, i) => {
+    const thicken = p.bold && p.font === F.cjk;
+    doc.font(p.font).fontSize(p.size).fillColor(color);
+    if (thicken) doc.lineWidth(p.size * 0.035).strokeColor(color);
+    const how = { width, baseline, lineGap: pitch - doc.currentLineHeight(true), fill: true, stroke: thicken, continued: i < pieces.length - 1 };
+    if (i === 0) doc.text(p.t, x, y, how);
+    else doc.text(p.t, how);
+  });
+}
+
 const MARGIN = 56;
 const PAGE_W = 595.28; // A4
 const PAGE_H = 841.89;
@@ -109,15 +161,9 @@ function ensureRoom(doc, needed) {
 
 // Flow one line's inline segments starting at x with the given wrap width.
 function writeInline(doc, s, x, width, opts = {}) {
-  const list = inlineSegs(s);
-  list.forEach((sg, i) => {
-    doc
-      .font(fontFor(sg.t, { code: sg.c, bold: sg.b || opts.bold }))
-      .fontSize(sg.c ? (opts.size || 10.5) - 1 : opts.size || 10.5)
-      .fillColor(opts.color || INK);
-    if (i === 0) doc.text(sg.t, x, doc.y, { width, lineGap: opts.lineGap ?? 3, continued: list.length > 1 });
-    else doc.text(sg.t, { width, lineGap: opts.lineGap ?? 3, continued: i < list.length - 1 });
-  });
+  const size = opts.size || 10.5;
+  const pieces = inlineSegs(s).flatMap((sg) => stretches(doc, sg.t, { size: sg.c ? size - 1 : size, code: sg.c, bold: sg.b || opts.bold }));
+  flow(doc, pieces, x, doc.y, { width, lineGap: opts.lineGap ?? 3, color: opts.color });
 }
 
 function drawTable(doc, head, rows) {
@@ -138,7 +184,7 @@ function drawTable(doc, head, rows) {
     const y = doc.y;
     let x = MARGIN;
     clean.forEach((c, ci) => {
-      doc.font(cellFonts[ci]).fillColor(isHead ? MUTED : INK).text(c, x + pad, y + pad, { width: widths[ci] - pad * 2, lineGap: 1 });
+      flow(doc, stretches(doc, c, { size: 9, bold: isHead }), x + pad, y + pad, { width: widths[ci] - pad * 2, lineGap: 1, color: isHead ? MUTED : INK });
       x += widths[ci];
     });
     doc.moveTo(MARGIN, y + h).lineTo(MARGIN + W, y + h)
@@ -227,7 +273,8 @@ function writeBody(doc, md, parts = {}, pageUrl = "") {
       const indent = MARGIN + (bullet[1].length >= 2 ? 16 : 4);
       ensureRoom(doc, 24);
       const y = doc.y;
-      doc.font(F.body).fontSize(10.5).fillColor(INK).text(marker, indent, y, { lineBreak: false, width: 22 });
+      const stands = rise(doc, inlineSegs(bullet[3]).flatMap((sg) => stretches(doc, sg.t, { size: 10.5, code: sg.c, bold: sg.b })));
+      doc.font(F.body).fontSize(10.5).fillColor(INK).text(marker, indent, y, { lineBreak: false, width: 22, baseline: -stands });
       doc.y = y;
       writeInline(doc, bullet[3], indent + 16, W - (indent + 16 - MARGIN));
       doc.x = MARGIN;
@@ -264,11 +311,11 @@ function runPdf(run) {
   doc.y = MARGIN + 24;
 
   // Title + what was asked, when it differs from the title.
-  doc.font(fontFor(runTitle(run), { bold: true })).fontSize(19).fillColor(INK).text(runTitle(run), MARGIN, doc.y, { width: W, lineGap: 2 });
+  flow(doc, stretches(doc, runTitle(run), { size: 19, bold: true }), MARGIN, doc.y, { width: W, lineGap: 2 });
   const asked = String(run.goal || "").split(/\n\[Picking up work/)[0].replace(/\s+/g, " ").trim();
   if (run.title && asked && asked.toLowerCase() !== runTitle(run).toLowerCase()) {
     doc.moveDown(0.3);
-    doc.font(fontFor(asked)).fontSize(9).fillColor(MUTED).text(asked.length > 220 ? asked.slice(0, 220) + "…" : asked, { width: W, lineGap: 2 });
+    flow(doc, stretches(doc, asked.length > 220 ? asked.slice(0, 220) + "…" : asked, { size: 9 }), MARGIN, doc.y, { width: W, lineGap: 2, color: MUTED });
   }
   doc.moveDown(1);
 

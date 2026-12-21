@@ -144,6 +144,34 @@ test("older titles cut mid-word read as untitled and are cut at a word", () => {
   assert.equal(box.f({ title: "Lisbon hotels, 7 to 14 October", goal: "whatever" }), "Lisbon hotels, 7 to 14 October", "a real name is kept");
 });
 
+// A tick beside Japanese came out as a crossed box in the PDF, read as its
+// opposite, and English beside it sat higher (2026-12-21).
+test("in a PDF every character is drawn by a face that has it, on one baseline", () => {
+  const src = read("webapp/run-pdf.js");
+  const has = { body: /[\x20-\x7e£☑✔✘★]/, bold: /[\x20-\x7e£☑✔✘★]/, mono: /[\x20-\x7e]/, cjk: /[\x20-\x7e★㎡぀-ヿ一-鿿]/ };
+  const face = { body: [928, 1.16], bold: [928, 1.16], mono: [928, 1.16], cjk: [1160, 1.45] };
+  const drawn = [];
+  const doc = {
+    font(f) { this._font = { ascender: face[f][0], font: { hasGlyphForCodePoint: (cp) => has[f].test(String.fromCodePoint(cp)) } }; this.f = f; return this; },
+    fontSize(n) { this.n = n; return this; }, fillColor() { return this; }, lineWidth() { return this; }, strokeColor() { return this; },
+    currentLineHeight() { return face[this.f][1] * this.n; },
+    text(t, ...rest) { drawn.push({ t, f: this.f, high: face[this.f][1] * this.n, ...rest.at(-1) }); return this; },
+  };
+  const box = { F: { body: "body", bold: "bold", mono: "mono", cjk: "cjk" }, INK: "ink", doc };
+  vm.runInNewContext(src.slice(src.indexOf("const CJK_RE"), src.indexOf("const MARGIN")) + "\nthis.cut = (t, o) => stretches(doc, t, { size: 10, ...o }); this.flow = flow;", box);
+  const cut = (t, o) => Array.from(box.cut(t, o), (p) => [p.font, p.t]);
+  assert.deepEqual(cut("☑ 無 (none)"), [["body", "☑"], ["cjk", " 無 (none)"]]);
+  assert.deepEqual(cut("Plain words"), [["body", "Plain words"]]);
+  assert.deepEqual(cut("25 ㎡"), [["body", "25 "], ["cjk", "㎡"]]);
+  assert.deepEqual(cut("✅ yes, ❌ no"), [["body", "✔ yes, ✘ no"]], "a coloured tick is still a tick");
+  assert.deepEqual(cut("📦 Move, by 🚐️ van"), [["body", "Move, by van"]], "an emoji neither has goes, with no gap");
+  assert.equal(cut("🟢").map((p) => p[1]).join(""), "🟢", "never a cell left empty");
+  box.flow(doc, box.cut("☑ 無", { bold: true }), 0, 0, { width: 100, lineGap: 3 });
+  assert.equal(new Set(drawn.map((d) => d.baseline)).size, 1, "one baseline");
+  assert.equal(new Set(drawn.map((d) => (d.high + d.lineGap).toFixed(3))).size, 1, "lines one distance apart");
+  assert.deepEqual(drawn.map((d) => d.stroke), [false, true], "the Japanese face, which has no bold, is thickened");
+});
+
 test("dividers render, the title is not repeated, empty headers and unedited reports stay quiet", () => {
   const doc = { ...report, title: "Lisbon move, Friday 9 October", content: "# Lisbon move — Friday 9 October 2026\nEverything in one place.\n\n---\n\n| | |\n|---|---|\n| Flight | QZ417 |", created_at: new Date("2026-10-04T05:00:00.000Z"), updated_at: new Date("2026-10-04T05:00:00.004Z") };
   const html = page.pageHtml(doc);
