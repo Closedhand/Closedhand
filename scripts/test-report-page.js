@@ -174,6 +174,18 @@ test("in a PDF every character is drawn by a face that has it, on one baseline",
   assert.deepEqual(drawn.map((d) => d.stroke), [false, true], "the Japanese face, which has no bold, is thickened");
 });
 
+test("a PDF table's columns never cut a word in half, and fill the page", () => {
+  const src = read("webapp/run-pdf.js"), box = {};
+  const at = src.indexOf("function columnWidths");
+  vm.runInNewContext(src.slice(at, src.indexOf("\n}\n", at) + 2) + "\nthis.widths = columnWidths;", box);
+  const total = (w) => Math.round(w.reduce((a, b) => a + b, 0));
+  const w = Array.from(box.widths([52, 150, 280], [75, 60, 60], 482));
+  assert.ok(w[0] >= 75, "the narrow one gets its longest word"); assert.equal(total(w), 482);
+  assert.deepEqual(Array.from(box.widths([100, 300], [40, 40], 400)), [100, 300], "with room for all, as before");
+  assert.equal(total(box.widths([1, 1], [300, 300], 400)), 400, "words wider than the page: shared out");
+  assert.match(src, /const widths = columnWidths\(/);
+});
+
 test("dividers render, the title is not repeated, empty headers and unedited reports stay quiet", () => {
   const doc = { ...report, title: "Lisbon move, Friday 9 October", content: "# Lisbon move — Friday 9 October 2026\nEverything in one place.\n\n---\n\n| | |\n|---|---|\n| Flight | QZ417 |", created_at: new Date("2026-10-04T05:00:00.000Z"), updated_at: new Date("2026-10-04T05:00:00.004Z") };
   const html = page.pageHtml(doc);
