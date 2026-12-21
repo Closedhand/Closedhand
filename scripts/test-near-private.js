@@ -52,7 +52,7 @@ execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyo
 const KEY = fs.readFileSync(path.join(dir, "key.pem")), CERT = fs.readFileSync(path.join(dir, "cert.pem"));
 const SPKI = sha("sha256", new crypto.X509Certificate(CERT).publicKey.export({ type: "spki", format: "der" }));
 const edPair = () => { const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519"); return { privateKey, pub: Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url"), seed: Buffer.from(privateKey.export({ format: "jwk" }).d, "base64url") }; };
-const GATEWAY = edPair(), MODEL = edPair(), STRANGER = edPair();
+const GATEWAY = edPair(), MODEL = edPair(), STRANGER = edPair(), MOVED = edPair();
 const xSecret = (seed) => { const s = sha("sha512", seed).subarray(0, 32); s[0] &= 248; s[31] &= 127; s[31] |= 64; return Buffer.from(s); };
 const COMPOSE = "services:\n  model:\n    image: example/model@sha256:00";
 const MR_CONFIG = Buffer.concat([Buffer.from([1]), sha("sha256", COMPOSE), Buffer.alloc(15)]).toString("hex");
@@ -104,6 +104,8 @@ const verifySnp = async (ev) => {
 };
 
 const fake = { mode: {}, reports: 0, posts: [], signatures: {}, sockets: new Set() };
+// The model enclave serving now: another one, with its own key, once moved.
+const enclave = () => (fake.mode.moved ? MOVED : MODEL);
 const server = https.createServer({ key: KEY, cert: CERT, keepAliveTimeout: 30000 }, (req, res) => {
   const chunks = [];
   req.on("data", (c) => chunks.push(c));
@@ -122,14 +124,14 @@ const server = https.createServer({ key: KEY, cert: CERT, keepAliveTimeout: 3000
         event_log: "[]", info: { tcb_info: JSON.stringify({ app_compose: COMPOSE }) },
       };
       const model = {
-        signing_algo: "ed25519", signing_address: MODEL.pub.toString("hex"), signing_public_key: MODEL.pub.toString("hex"), request_nonce: nonce,
-        intel_quote: quote({ status: "UpToDate", reportData: Buffer.concat([MODEL.pub, Buffer.from(nonce, "hex")]).toString("hex"), mrConfigId: m.managed ? mrOf(MANAGED) : MR_CONFIG, rtMr3: "00".repeat(48), tdAttributes: m.debug ? "0100000000000000" : "0000000000000000" }),
+        signing_algo: "ed25519", signing_address: enclave().pub.toString("hex"), signing_public_key: enclave().pub.toString("hex"), request_nonce: nonce,
+        intel_quote: quote({ status: "UpToDate", reportData: Buffer.concat([enclave().pub, Buffer.from(nonce, "hex")]).toString("hex"), mrConfigId: m.managed ? mrOf(MANAGED) : MR_CONFIG, rtMr3: "00".repeat(48), tdAttributes: m.debug ? "0100000000000000" : "0000000000000000" }),
         event_log: "[]", info: { tcb_info: { app_compose: m.managed ? MANAGED : COMPOSE } }, nvidia_payload: JSON.stringify({ nonce }),
         ...(m.managed ? { compose_manager_attestation: logFor(deploymentsOf(m.managed), nonce, { rtMr3: m.otherEnclave ? "11".repeat(48) : "00".repeat(48) }) } : {}),
       };
       // On AMD SEV-SNP: no Intel quote, dstack's attestation instead. "bad" leaves a good Intel quote beside a bad one.
       if (m.amd) {
-        const bound = Buffer.concat([MODEL.pub, Buffer.from(nonce, "hex")]);
+        const bound = Buffer.concat([enclave().pub, Buffer.from(nonce, "hex")]);
         Object.assign(model, { ...(m.amd === "bad" ? {} : { intel_quote: "" }), event_log: [],
           dstack_attestation: dstackSnp({ bad: m.amd === "bad", reportData: bound.toString("hex"), compose: COMPOSE }, bound) });
       }
@@ -137,8 +139,11 @@ const server = https.createServer({ key: KEY, cert: CERT, keepAliveTimeout: 3000
     }
     if (url.pathname === "/v1/chat/completions") {
       const raw = Buffer.concat(chunks), body = JSON.parse(raw);
+      // As NEAR AI's gateway answers for a key no enclave of its holds any more.
+      if (req.headers["x-model-pub-key"] !== enclave().pub.toString("hex")) { fake.refused = (fake.refused || 0) + 1; return send(421, { error: { message: "The encryption key is no longer valid. Please refresh your attestation report and retry." } }); }
+      if (fake.mode.broken) return send(503, { error: { message: "unavailable" } });
       fake.posts.push({ raw, headers: req.headers, socket: req.socket });
-      const mine = xSecret(MODEL.seed), toClient = (t) => near.seal(t, Buffer.from(req.headers["x-client-pub-key"], "hex"));
+      const mine = xSecret(enclave().seed), toClient = (t) => near.seal(t, Buffer.from(req.headers["x-client-pub-key"], "hex"));
       const said = near.open(body.messages.at(-1).content, mine);
       const message = { role: "assistant", content: toClient("Echo: " + said) };
       let called = null;
@@ -159,7 +164,7 @@ const server = https.createServer({ key: KEY, cert: CERT, keepAliveTimeout: 3000
         + event({ id, model: body.model, choices: [{ index: 0, delta: {}, finish_reason: called ? "tool_calls" : "stop" }] })
         + event({ id, model: body.model, choices: [], usage: { prompt_tokens: 5, completion_tokens: 3 } }) + "data: [DONE]\n\n";
       const resBytes = Buffer.from(body.stream ? streamed() : JSON.stringify({ id, model: body.model, choices: [{ index: 0, message, finish_reason: body.tools ? "tool_calls" : "stop" }], usage: { prompt_tokens: 5, completion_tokens: 3 } }));
-      const signer = fake.mode.gatewaySigns ? GATEWAY : fake.mode.strangerSigns ? STRANGER : MODEL;
+      const signer = fake.mode.gatewaySigns ? GATEWAY : fake.mode.strangerSigns ? STRANGER : enclave();
       // As NEAR AI's enclave signs since 3 December 2026: the request as its gateway rewrote it.
       const reqSigned = fake.mode.rewritten ? Buffer.from(JSON.stringify({ ...body, stream_options: { include_usage: true } })) : raw;
       const resSigned = fake.mode.otherReply ? Buffer.concat([resBytes, Buffer.from(" ")]) : resBytes;
@@ -213,7 +218,7 @@ let keyN = 0;
 // A fresh connection per test (its own key), so each test proves its own.
 const conn = () => ({ provider: "near", backend: "custom", baseUrl: `https://localhost:${PORT}/v1`, apiKey: "test-key-" + ++keyN });
 const MODEL_ID = "deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated";
-const reset = (mode = {}) => { fake.mode = mode; fake.reports = 0; fake.posts = []; fake.signatures = {}; gpuVerdict = true; };
+const reset = (mode = {}) => { fake.mode = mode; fake.reports = 0; fake.posts = []; fake.signatures = {}; fake.refused = 0; gpuVerdict = true; };
 
 test("a request goes only after the proof, fully encrypted, and the reply is decrypted once its signature checks out", async () => {
   await ready; reset();
@@ -587,6 +592,85 @@ test("a new connection to a proven enclave key reuses its proof for a while, one
     await near.complete(c3, { model: MODEL_ID, messages: [{ role: "user", content: "hi" }] });
     assert.equal(fake.reports, 2, "past its time a proof is made again");
   } finally { near.useDeps({ ca: CERT, verifyQuote, attestGpu: async () => gpuVerdict, fetchPublished, signatureWaitMs: 5, disownedForMs: 300 }); }
+});
+
+// The clock moved on by so many hours for the rest of a test, with every
+// connection closed, as NEAR AI does after a minute idle.
+const HOUR = 3600 * 1000, realNow = Date.now;
+async function later(hours) {
+  Date.now = () => realNow() + hours * HOUR;
+  for (const s of fake.sockets) s.destroy();
+  await new Promise((r) => setTimeout(r, 50));
+}
+const hi = async (c, options) => (await (await near.complete(c, { model: MODEL_ID, messages: [{ role: "user", content: "hi" }] }, options)).json());
+const said = (json) => json.choices[0].message.content;
+
+test("a proof is trusted for a day, then made again; one that went ahead with a public list unread, or before a server error, only for ten minutes", async () => {
+  await ready; reset();
+  try {
+    const c = conn();
+    await hi(c);
+    await later(23);
+    assert.equal(said(await hi(c)), "Echo: hi");
+    assert.equal(fake.reports, 1, "a day's requests, one proof");
+    await later(25);
+    await hi(c);
+    assert.equal(fake.reports, 2, "proven again the next day");
+
+    Date.now = realNow;
+    const unread = [crypto.randomBytes(20).toString("hex")];
+    reset({ managed: unread }); github.down = true;
+    const c2 = conn();
+    await hi(c2);
+    github.down = false; publish(unread);
+    await later(0.1);
+    await hi(c2);
+    assert.equal(fake.reports, 1);
+    await later(0.2);
+    await hi(c2);
+    assert.equal(fake.reports, 2, "what could not be read is looked for again soon");
+    await later(12);
+    await hi(c2);
+    assert.equal(fake.reports, 2, "and once read, the proof is good for the day");
+
+    Date.now = realNow;
+    reset({ broken: true });
+    const c3 = conn();
+    assert.equal((await near.complete(c3, { model: MODEL_ID, messages: [{ role: "user", content: "hi" }] })).status, 503);
+    fake.mode = {};
+    await hi(c3);
+    assert.equal(fake.reports, 1, "a fresh proof stands through a server error");
+    await later(1);
+    fake.mode = { broken: true };
+    await near.complete(c3, { model: MODEL_ID, messages: [{ role: "user", content: "hi" }] });
+    fake.mode = {};
+    await hi(c3);
+    assert.equal(fake.reports, 2, "an older one is made again after it");
+  } finally { Date.now = realNow; github.down = false; }
+});
+
+test("a request to a model enclave that has gone is asked again at once on a fresh proof, once; one sealed in a browser is given the new key", async () => {
+  await ready; reset();
+  const c = conn();
+  await hi(c);
+  // The connection stays open: what is dropped is what rested on the old proof.
+  fake.mode = { moved: true };
+  assert.equal(said(await hi(c)), "Echo: hi", "answered, with nothing said of it");
+  assert.equal(fake.refused, 1);
+  assert.equal(fake.reports, 2, "after a proof of the enclave there now");
+  assert.equal(fake.posts.at(-1).headers["x-model-pub-key"], MOVED.pub.toString("hex"));
+  await hi(c);
+  assert.equal(fake.reports, 2, "which is then trusted in turn");
+
+  let pieces = "";
+  fake.mode = {};
+  await near.complete(c, { model: MODEL_ID, messages: [{ role: "user", content: "as it is written" }] }, { onChunk: (p) => { pieces += p.choices?.[0]?.delta?.content || ""; } });
+  assert.equal(pieces, "Echo: as it is written", "the same for a reply shown as it is written, with nothing shown twice");
+
+  fake.mode = { moved: true };
+  const keys = near.clientKeys(), key = MODEL.pub.toString("hex");
+  await assert.rejects(near.relay(c, { model: MODEL_ID, messages: [{ role: "user", content: near.seal("hi", MODEL.pub) }] }, { modelKey: key, clientKey: keys.publicHex }),
+    (e) => e.code === "near_other_key" && e.key === MOVED.pub.toString("hex"));
 });
 
 // NEAR offers the same model enclave more than once, and NVIDIA's check of a
