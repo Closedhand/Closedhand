@@ -365,6 +365,48 @@ test("a page in a question that needs careful thought is written by the stronger
   assert.deepEqual((await run(() => say("Done."), {})).saved, ["Plot size: 10 rods"]);
 });
 
+// The quick model took a visa form's page for finished and only a reply was
+// written, its mistakes left in (2026-12-21).
+test("a page read and left as it was is put right by the stronger model in the answer's own turn", async () => {
+  const use = (name, input, id) => ({ type: "tool_use", id, name, input }), usage = { input_tokens: 10, output_tokens: 5 };
+  const say = (text) => ({ stop_reason: "end_turn", content: [{ type: "text", text }], usage });
+  const quick = (p, n) => (n === 1 ? { stop_reason: "tool_use", content: [use("agent_report_read", { report_id: "p1" }, "q1")], usage } : say(n === 2 ? "The page already matches." : "Put right: the plot size is open again."));
+  const run = async (stronger, { model = quick, options = { thought: true } } = {}) => {
+    const h = harness({ tools: ["agent_report_read", "agent_report_update"], model, stronger, tool: (name) => (name === "agent_report_read" ? { report_id: "p1", content: "Plot size: 10 rods" } : { success: true }) });
+    await h.load("agents").startAgent("user", "web", "self", "Redo my allotment page to match the form, for me to sign", null, null, options);
+    await until(() => ["completed", "partial"].includes(h.db.tables.agent_tasks[0].status));
+    return { h, made: h.sends.filter((x) => x.name === "agent_report_update").map((x) => x.input.new_content), result: h.db.tables.agent_tasks[0].result };
+  };
+  const fix = { stop_reason: "tool_use", content: [use("agent_report_update", { report_id: "p1", new_content: "Plot size: to confirm" }, "functions.agent_report_update:0")], usage };
+  const good = await run(() => fix);
+  assert.deepEqual(good.made, ["Plot size: to confirm"], "changed, once");
+  assert.equal(good.h.strongCalls.length, 1, "in the one long turn");
+  assert.deepEqual(Array.from(good.h.strongCalls[0].tools, (t) => t.name), ["agent_report_update"], "that call and no other");
+  assert.match(JSON.stringify(good.h.strongCalls[0].messages), /answer nothing: call agent_report_update/);
+  assert.equal(good.result, "Put right: the plot size is open again.");
+  const fine = await run(() => say("It matches; two boxes are Inga's."));
+  assert.deepEqual(fine.made, []); assert.equal(fine.result, "It matches; two boxes are Inga's.", "nothing to put right: its answer");
+  // No page read: an answer, with no tool to make one.
+  const plain = await run(() => say("Stay as you are."), { model: () => say("Stay.") });
+  assert.equal(plain.result, "Stay as you are."); assert.equal(plain.h.strongCalls[0].tool_choice.type, "none");
+});
+
+// The web chat's line for a task asked in the main chat about a project, as it
+// is really sent: checked before only on the page, with a made-up message.
+test("every step of a task asked in the main chat about a project says so to the web chat", async () => {
+  for (const inPlace of [true, false]) {
+    const shown = [];
+    const h = harness({ stubs: {
+      projects: { turnOf: () => ({ id: "p1", how: "topic", ...(inPlace ? { inPlace: true } : {}) }), warm: async () => [{ id: "p1", emoji: "\u{1F4E6}", name: "House move", status: "active" }], brief: async () => "", said: async () => {} },
+      "web-chat-ws": { hasWebChatConnection: () => true, sendToUser: (u, m) => { shown.push(m); } } } });
+    await h.load("agents").startAgent("user", "web", "self", "Which van fits everything?");
+    await until(() => ["completed", "partial"].includes(h.db.tables.agent_tasks[0].status));
+    const steps = shown.filter((m) => m.type === "agent_progress" && !m.done);
+    assert.ok(steps.length, "the line is shown");
+    assert.ok(steps.every((m) => m.project === "p1" && m.inPlace === inPlace), JSON.stringify(steps));
+  }
+});
+
 // Asked in the main chat about a project, the answer came to the chat but was
 // kept only in the project's conversation, gone from the chat after a reload
 // (2026-12-21).

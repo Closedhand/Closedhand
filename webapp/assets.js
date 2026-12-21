@@ -104,7 +104,15 @@ function withAppearance(html) {
   const marks = (appearance === "device" ? "" : ` data-theme-pick="${appearance}"`) + (appearanceAt ? ` data-theme-at="${appearanceAt}"` : "");
   return marks ? html.replace(/<html(?=[\s>])/i, `<html${marks}`) : html;
 }
-function sendPage(res, name, headers) { if (headers) res.set(headers); res.type("html").send(withAppearance(page(name))); }
+// Which build of a page this is: changes with the page or any script or style
+// it loads, whose addresses carry their own hashes. A page already open
+// compares its own with the server's and loads the new one (index.html
+// freshPage).
+function pageVersion(name) { return crypto.createHash("sha256").update(page(name)).digest("hex").slice(0, 12); }
+function sendPage(res, name, headers) {
+  if (headers) res.set(headers);
+  res.type("html").send(withAppearance(page(name)).replace(/<html(?=[\s>])/i, `<html data-page-version="${pageVersion(name)}"`));
+}
 // setHeaders for express.static: long-lived only when the address carries the current hash.
 function cacheHeaders(res, file) {
   const urlPath = "/" + path.relative(publicDir, file).split(path.sep).join("/");
@@ -114,4 +122,4 @@ function cacheHeaders(res, file) {
   // browser fetches fonts for it only when they say any page may use them.
   if (urlPath.startsWith("/fonts/")) res.set("Access-Control-Allow-Origin", "*");
 }
-module.exports = { version, stamp, stampImports, viewer, forHost, sendPage, cacheHeaders, setAppearance, withAppearance };
+module.exports = { version, stamp, stampImports, viewer, forHost, pageVersion, sendPage, cacheHeaders, setAppearance, withAppearance };

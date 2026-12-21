@@ -3855,7 +3855,7 @@ app.get("/api/chat/ws-token", async (req, res) => {
     let userId = getUserIdFromRequest(req);
     const token = botToken(userId); // 60 s validity
     res.setHeader("Cache-Control", "no-store");
-    res.json({ token, wsUrl: "/chat" });
+    res.json({ token, wsUrl: "/chat", page: assets.pageVersion("index.html") });
   } catch (err) {
     console.error("[Chat] WS token error:", err.message);
     res.status(500).json({ error: "Failed to create token" });

@@ -186,3 +186,34 @@ test("web research in the foreground moves to the background after 40 seconds, o
   assert.match(engine, /Date\.now\(\) - responseStartTime > HANDOVER_MS\n\s*\|\| \(firstResearchAt !== null && Date\.now\(\) - firstResearchAt > RESEARCH_HANDOVER_MS\)/);
   assert.match(engine, /if \(firstResearchAt === null && RESEARCH_TOOLS\.test\(block\.name\)\) firstResearchAt = Date\.now\(\);/);
 });
+
+// A progress line was fixed and installed, and an open page went on without
+// it: nothing told the page there was a newer one (2026-12-21).
+test("a page left open through an update loads the new one by itself, never over something unsent, and once", () => {
+  const page = read("webapp/views/index.html");
+  const code = page.slice(page.indexOf("  var _pageVersion = "), page.indexOf("  // Stall watchdog"));
+  const open = (over = {}) => {
+    const kept = {}, box = { reloads: 0, _awaitingReply: false, pendingMessages: [], pendingFiles: [], input: { value: "" }, window: {},
+      document: { documentElement: { getAttribute: () => "old" }, getElementById: () => null },
+      sessionStorage: { getItem: (k) => kept[k] || null, setItem: (k, v) => { kept[k] = v; } }, ...over };
+    box.location = { reload() { box.reloads++; } };
+    vm.runInNewContext(code + "\nthis.fresh = freshPage; this.newer = () => _newerPage;", box);
+    return box;
+  };
+  const idle = open();
+  assert.equal(idle.fresh("old"), false); assert.equal(idle.fresh(undefined), false); assert.equal(idle.reloads, 0);
+  assert.equal(idle.fresh("new"), true); assert.equal(idle.fresh("new"), false); assert.equal(idle.reloads, 1, "once for each new page");
+  for (const busy of [{ input: { value: "half a mess" } }, { pendingFiles: [1] }, { pendingMessages: [1] }, { _awaitingReply: true }, { window: { _conversation: { state: () => "listening" } } },
+    { document: { documentElement: { getAttribute: () => "old" }, getElementById: () => ({ classList: { contains: () => true } }) } }]) {
+    const b = open(busy);
+    assert.equal(b.fresh("new"), false); assert.equal(b.reloads, 0); assert.equal(b.newer(), "new", "kept for when the tab is out of sight");
+  }
+  assert.match(page, /if \(freshPage\(data\.page\)\) return;/, "asked each time it connects, as after an update");
+  assert.match(page, /if \(document\.hidden && _newerPage\) freshPage\(_newerPage\);/);
+  assert.match(page, /_connectingSince = 0;\n\s*setTimeout\(connectChat, 5000\);/, "and it keeps trying while Closedhand starts again");
+  assert.match(read("webapp/server.js"), /res\.json\(\{ token, wsUrl: "\/chat", page: assets\.pageVersion\("index\.html"\) \}\);/);
+  const assets = require("../webapp/assets");
+  let sent = ""; assets.sendPage({ set() {}, type() { return this; }, send(h) { sent = h; } }, "index.html");
+  assert.ok(sent.includes(`<html data-page-version="${assets.pageVersion("index.html")}"`), "the page says which it is, as the server does");
+  assert.notEqual(assets.pageVersion("index.html"), assets.pageVersion("login.html"));
+});

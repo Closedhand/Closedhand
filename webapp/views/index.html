@@ -3724,6 +3724,7 @@ var weatherGlyph = (function() {
     _connectingSince = Date.now();
     fetch('/api/chat/ws-token').then(function(r) { return r.json(); }).then(function(data) {
       _connectingSince = 0;
+      if (freshPage(data.page)) return;
       if (!data.token || !data.wsUrl) return;
       if (chatWs && chatWs.readyState <= 1) return;
       var chatUrl = new URL('/chat', window.location.href);
@@ -3837,7 +3838,32 @@ var weatherGlyph = (function() {
         setTimeout(connectChat, 2000);
       };
       ws.onerror = function() { try { ws.close(); } catch (e) {} };
-    }).catch(function() { _connectingSince = 0; });
+    }).catch(function() {
+      // Not answering yet (an update restarting it): tried again, or a page
+      // left open stayed cut off until the person came back to it.
+      _connectingSince = 0;
+      setTimeout(connectChat, 5000);
+    });
+  }
+
+  // A page left open through an update went on running the old one: a fix to
+  // the progress line was installed and still not there (2026-12-21). The
+  // connection made again after the restart says which page the server has
+  // now, and an older one loads it, in the same place. Never while something
+  // here would be lost: then once the tab is out of sight. Once for each new
+  // page, so nothing between can make it load over and over.
+  var _pageVersion = document.documentElement.getAttribute('data-page-version'), _newerPage = null;
+  function freshPage(version) {
+    if (!version || !_pageVersion || version === _pageVersion) return false;
+    var overlay = document.getElementById('dashOverlay');
+    if (_awaitingReply || pendingMessages.length || input.value.trim() || pendingFiles.length
+      || (window._conversation && window._conversation.state() !== 'off') || (overlay && overlay.classList.contains('active'))) { _newerPage = version; return false; }
+    try {
+      if (sessionStorage.getItem('ch-page-loaded') === version) return false;
+      sessionStorage.setItem('ch-page-loaded', version);
+    } catch (e) { return false; }
+    location.reload();
+    return true;
   }
 
   // Stall watchdog: if the server goes silent mid-response (e.g. a redeploy killed the
@@ -6156,6 +6182,7 @@ var weatherGlyph = (function() {
 
   // Reconnect WebSocket when tab becomes visible
   document.addEventListener('visibilitychange', function() {
+    if (document.hidden && _newerPage) freshPage(_newerPage);
     if (document.visibilityState === 'visible' && isAuthenticated) {
       connectChat();
       pollAgentStatus();
