@@ -134,6 +134,24 @@ test("old requests and offers whose request never came back are removed", async 
   assert.deepEqual(db.routine_offers.map((o) => o.id), ["q"], "an offer already made stays, so it is never made again");
 });
 
+test("a restart does not look again the same day, and a look that failed is not counted", async () => {
+  fresh();
+  const store = { profile: { settings: {} } };
+  stub("../lib/model-jobs", { withSettings: (userId, fn) => fn() });
+  stub("../lib/profile-settings", { updateSettings: async (userId, set) => { Object.assign(store.profile.settings, set); } });
+  db.asks.push(ask("a", "2026-10-05", 9), ask("b", "2026-10-12", 9), ask("c", "2026-10-19", 9));
+  llm.answers = [{ groups: [] }, { groups: [] }];
+  assert.equal(await offers.lookOnceADay("u1", store, NOW), true);
+  assert.equal(await offers.lookOnceADay("u1", store, NOW + DAY / 24), false, "started again an hour later");
+  assert.equal(llm.prompts.length, 1);
+  assert.equal(await offers.lookOnceADay("u1", store, NOW + DAY), true, "the next day it looks");
+  assert.equal(llm.prompts.length, 2);
+  const kept = store.profile.settings.routines_looked_at;
+  stub("../lib/model-jobs", { withSettings: async () => { throw new Error("offline"); } });
+  await assert.rejects(offers.lookOnceADay("u1", store, NOW + 2 * DAY), /offline/);
+  assert.equal(store.profile.settings.routines_looked_at, kept, "so the next start tries again");
+});
+
 test("it is noted after every reply that did work, offered from the message's own instructions, and looked for daily", () => {
   const engine = read("lib/engine.js");
   assert.match(engine, /require\("\.\/routine-offers"\)\.recordAsk\(\{ userId, store, threadId, request: userMessage, steps: turnSteps \}\)/);
