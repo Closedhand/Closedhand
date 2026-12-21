@@ -75,6 +75,28 @@ test("what the balance covers is asked with; too little stays the refusal it is"
   assert.deepEqual(sent, [65536]);
 }));
 
+test("a limit a minute that counts the whole room gets a smaller one, now and after", quiet(async () => {
+  // Groq and OpenAI count the room asked for, not what is written.
+  const tpm = (status) => (body) => body.max_tokens + 40 > 12000 && { status, message: `Request too large for model \`example\` on tokens per minute (TPM): Limit 12000, Requested ${body.max_tokens + 40}, please reduce your message size and try again.` };
+  for (const [id, status] of [["room-m1", 413], ["room-m2", 429]]) {
+    const sent = provider(tpm(status));
+    await wire.request(conn(), ask(id));
+    await wire.request(conn(), ask(id, { max_tokens: 8192 }));
+    assert.deepEqual(sent, [65536, 4096, 8192]);
+  }
+}));
+
+test("a minute already used up is a wait, as before", quiet(async () => {
+  const used = () => ({ status: 429, message: "Rate limit reached on tokens per minute (TPM): Limit 12000, Used 11900, Requested 65576. Please try again in 40s." });
+  const sent = provider(used);
+  await assert.rejects(wire.request(conn(), ask("room-n")), (e) => e.status === 429);
+  await assert.rejects(wire.request(conn(), ask("room-n")), (e) => e.status === 429);
+  assert.deepEqual(sent, [65536, 4096], "asked once each time, the second with less");
+  const plain = provider(() => ({ status: 429, message: "Rate limit reached on tokens per minute (TPM): Limit 12000, Used 11900, Requested 300." }));
+  await assert.rejects(wire.request(conn(), ask("room-o")), (e) => e.status === 429);
+  assert.deepEqual(plain, [65536], "a provider that counts only the request keeps the room");
+}));
+
 test("an unrelated refusal is not retried", quiet(async () => {
   const sent = provider(() => ({ status: 400, message: "Unknown parameter: tools[0].strict" }));
   await assert.rejects(wire.request(conn(), ask("room-j")));
