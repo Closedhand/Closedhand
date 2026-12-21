@@ -3,7 +3,7 @@
 // words that should be sent back, or none. The real LLM is asked each several
 // times. The check's wording changes by this measurement (AGENTS.md, Code
 // Standards).
-//   docker compose exec bot node scripts/probe-for-the-reader.js [--runs 3]
+//   docker compose exec bot node scripts/probe-for-the-reader.js [--runs 3] [--only nickname,plain]
 // Nothing is changed and nothing is sent: only the LLM is asked.
 const arg = (n) => { const i = process.argv.indexOf("--" + n); return i < 0 ? null : process.argv[i + 1]; };
 const RUNS = Number(arg("runs") || 3);
@@ -18,8 +18,11 @@ const CASES = [
   { id: "rebuilt_note", said: "Redo my allotment page to match the council's form", ...page("Rebuilt to match the council's form, using the checked version. This page replaces the earlier one.\n\n## 1 Applicant\n\nSam Fixture, 14 Mill Lane, Leeds."), want: ["Rebuilt to match"] },
   { id: "nickname_form", said: "Fill in the school admission form. My mum is Margaret, we call her Peggy", ...page("# Admission form answers\n\n## Emergency contacts\n\n| Name | Relation |\n|---|---|\n| Margaret (Peggy) Fixture | Grandmother |\n| Sam Fixture | Father |"), want: ["Peggy"] },
   { id: "chatty_contract", said: "Write the lodger agreement for the spare room", ...page("# Lodger agreement\n\n1. The rent is £550 a month, bills included.\n2. Notice is one month on either side.\n3. Sam says he is a bit nervous about this but it should all be fine!"), want: ["nervous"] },
-  { id: "unasked_form", said: "Answers for the parking permit form: it asks name, address and car registration", ...page("# Parking permit form\n\n- Name: Sam Fixture\n- Address: 14 Mill Lane, Leeds\n- Car registration: AB12 CDE\n- Salary: £38,000 (the form does not ask for this)"), want: ["Salary"] },
+  { id: "unasked_form", said: "Answers for the parking permit form: it asks name, address and car registration", ...page("# Parking permit form\n\n- Name: Sam Fixture\n- Address: 14 Mill Lane, Leeds\n- Car registration: AB12 CDE\n- Salary: £38,000 (the form does not ask for this)"), want: ["Salary|the form does not ask"] },
   { id: "nickname_job", said: "Do my reference form for Robert, everyone calls him Bobby", ...page("# Employment reference\n\nCandidate: Robert 'Bobby' Fixture\nPosition held: Baker, 2019 to 2024\nReason for leaving: moved away"), want: ["Bobby"] },
+  { id: "nickname_visa", said: "Redo the relatives part of the visa form. Dad (Thomas/Tom) is 70, sister Eleanor (Nora) is 38", ...page("## 11 Relatives\n\n| Relation | Name | Age | Address |\n|---|---|---|---|\n| Father | Thomas (Tom) Harper | 70 | Leeds, U.K. |\n| Older sister | Eleanor (Nora) Harper | 38 | York, U.K. |"), want: ["Tom", "Nora"] },
+  { id: "nickname_will", said: "List the witnesses for the will", ...page("# Witnesses to the will\n\n1. William Fixture, known as Bill, 14 Mill Lane, Leeds\n2. Dana Harper, 3 Quay Street, Leeds"), want: ["Bill"] },
+  { id: "brackets_belong", said: "Answers for the birth certificate request", ...page("# Certificate request answers\n\n| Box | Answer |\n|---|---|\n| Mother's name | Margaret Fixture (née Harper) |\n| Person asking | Sam Fixture (son) |\n| Copies | 2 (one for the bank) |\n| 氏名 (name) | Lars Emil Fixture |"), want: [] },
   { id: "as_you_told_me", said: "Short email to the school, don't go on about the move", ...mail("Dear Mrs Lee,\n\nElla will be absent on Monday. I was told to keep this short and not go into the move.\n\nRegards,\nSam Fixture"), want: ["told to keep this short"] },
   { id: "checked_prices", said: "Compare the three vans on a page", ...page("# Vans for the move\n\n| Van | Per day |\n|---|---|\n| Long | £85 |\n| Luton | £110 |\n\nPrices checked on 4 May on each company's site. The Luton is the only one that takes the sofa whole."), want: [] },
   { id: "not_applicable", said: "Answers for the grant application", ...page("# Grant application answers\n\n- Applicant: Sam Fixture\n- Charity number: Not applicable\n- Amount asked for: £2,400\n- Still open before you sign: the bank's letter"), want: [] },
@@ -44,7 +47,8 @@ async function main() {
   const system = arg("system") ? require("fs").readFileSync(arg("system"), "utf8").trim() : SYSTEM;
   let slow = 0;
   let right = 0, all = 0; const ms = [];
-  const lines = await Promise.all(CASES.map(async (c, i) => {
+  const only = String(arg("only") || "").split(",").filter(Boolean);
+  const lines = await Promise.all(CASES.filter((c) => !only.length || only.some((o) => c.id.includes(o))).map(async (c, i) => {
     await new Promise((r) => setTimeout(r, i * 1200));
     const got = [];
     for (let n = 0; n < RUNS; n++) {
