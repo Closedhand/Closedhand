@@ -2,7 +2,7 @@
 // the chat answer (save_report; the code still says report). It opens on its
 // own, with the same content as a PDF, a Word document and its tables as a
 // spreadsheet, it is listed under Pages on the dashboard whoever made it, and
-// it can be deleted from the page or the list. Needs adm-zip, xlsx and mammoth on NODE_PATH (the
+// it can be deleted from the page or the list. Needs adm-zip, xlsx, mammoth and pdfkit on NODE_PATH (the
 // checks workflow installs them for this test).
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -228,4 +228,23 @@ test("a saved agent's page is linked in its message, and removing a run keeps it
   const sql = read("migrations/052_pages.sql");
   assert.match(sql, /FOREIGN KEY \(task_id\) REFERENCES agent_tasks\(id\) ON DELETE SET NULL;/);
   assert.match(sql, /ADD COLUMN IF NOT EXISTS automation_run_id uuid REFERENCES automation_runs\(id\) ON DELETE SET NULL;/);
+});
+
+// A page is the person's to hand on: nothing on it says Closedhand made it.
+test("a page as a file is the person's own: no word of Closedhand in it", async () => {
+  const page = require("../lib/report-page");
+  const r = { title: "Lisbon packing list", content: "## Bags\n\n- One each\n\n| Item | Who |\n|---|---|\n| Tent | Sam |\n", created_at: "2026-10-06T08:00:00Z", updated_at: "2026-10-09T08:00:00Z" };
+  const AdmZip = require("adm-zip");
+  for (const kind of ["docx", "xlsx"]) for (const e of new AdmZip(page[`${kind}Buffer`](r)).getEntries()) assert.doesNotMatch(e.getData().toString("utf8"), /closedhand/i, `${kind} ${e.entryName}`);
+  const said = [];
+  const PDF = require("pdfkit"), was = PDF.prototype.text;
+  PDF.prototype.text = function (t, ...rest) { said.push(String(t)); return was.call(this, t, ...rest); };
+  try {
+    const make = async (x) => { said.length = 0; const chunks = []; const doc = require("../lib/run-pdf").runPdf(page.asRun(x)); for await (const c of doc) chunks.push(c); return { all: said.join("\n"), info: doc.info }; };
+    const one = await make(r);
+    assert.match(one.all, /Lisbon packing list/); assert.match(one.all, /9 October 2026/); assert.doesNotMatch(one.all, /edited|1 of 1/);
+    const long = await make({ ...r, content: "A line of words.\n\n".repeat(120) });
+    assert.match(long.all, /1 of \d/, "numbered when there is more than one page");
+    for (const x of [one, long]) { assert.doesNotMatch(x.all, /closedhand/i); assert.doesNotMatch(JSON.stringify(x.info), /closedhand/i); }
+  } finally { PDF.prototype.text = was; }
 });
