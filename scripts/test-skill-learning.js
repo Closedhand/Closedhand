@@ -128,6 +128,18 @@ test("a skill is a method Closedhand did not already have: not its tools used as
   assert.match(read("lib/engine.js"), /conversation: recent, introducing: !!opts\.introducing \}\)\)/);
 });
 
+test("a step Closedhand's own checks turned back is no failure to learn from", () => {
+  const { takeOut } = require("../lib/for-the-reader"), { sentBack } = require("../lib/claims-check");
+  const back = (content) => ({ use: { type: "tool_use", id: "b1", name: "agent_report_update", input: { new_content: "# Lunch" } }, result: { tool_use_id: "b1", is_error: true, content } });
+  const rest = Array.from({ length: 5 }, (_, i) => ok("agent_report_read", { task_id: `p${i}` }));
+  const reviewed = (first) => { const [uses, results] = round(first, ...rest); return learning.worthReviewing({ steps: learning.stepsFrom(uses, results), request: "update the lunch page" }); };
+  assert.equal(reviewed(back(takeOut([{ words: "rebuilt from the new times", why: "how it was made" }]))), false);
+  assert.equal(reviewed(back(sentBack([{ claim: "It sleeps six", because: "nothing says so" }]))), false);
+  assert.equal(reviewed(back(JSON.stringify({ error: "Not changed: this page had not been read as it stands now." }))), false);
+  for (const e of ["Element not found", "Not sent: the server refused the message"]) assert.equal(reviewed(back(JSON.stringify({ error: e }))), true, "a step that really failed still counts");
+  for (const [f, start] of [["lib/tools/handlers.js", "Not changed: this page had not been read"], ["lib/tools/handlers.js", "Not sent and not put to the person"], ["lib/engine.js", "Not done and not put to the person"]]) assert.ok(read(f).includes(start), start);
+});
+
 test("a skill is laid out the same way every time, or not kept", () => {
   const shaped = learning.shapeSkill(goodSkill, { name: "Sam Rivers" });
   assert.equal(shaped.problems, undefined);
