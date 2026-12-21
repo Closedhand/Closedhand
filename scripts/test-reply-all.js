@@ -16,7 +16,10 @@ const fnSrc = (name) => {
 const othersOnMail = new Function(fnSrc("othersOnMail") + "\nreturn othersOnMail;")();
 const replyCc = new Function("othersOnMail", fnSrc("replyCc") + "\nreturn replyCc;")(othersOnMail);
 const gmailFrom = async () => { throw new Error("not used"); };
-const sendHeadersFor = new Function("gmailFrom", "replyCc", fnSrc("sendHeadersFor") + "\nreturn sendHeadersFor;")(gmailFrom, replyCc);
+const mailboxes = [];
+const replyGoesTo = new Function("require", "ctx", "othersOnMail", fnSrc("replyGoesTo") + "\nreturn replyGoesTo;")(
+  () => ({ addresses: require("../lib/self-send").addresses, ownAddresses: () => new Set(mailboxes) }), { activeUserStore: {} }, othersOnMail);
+const sendHeadersFor = new Function("gmailFrom", "replyCc", "replyGoesTo", fnSrc("sendHeadersFor") + "\nreturn sendHeadersFor;")(gmailFrom, replyCc, replyGoesTo);
 
 const ORDER = [
   { name: "Subject", value: "Spring stock list" },
@@ -59,6 +62,22 @@ test("a Gmail reply copies everyone else on the email; asked to, the sender alon
   assert.match(fnSrc("createGmailDraft"), /return \{ draftId: draft\.id, messageId: draft\.message\?\.id, threadId: draft\.message\?\.threadId \|\| threadId \|\| null, to: header\("To"\), cc: header\("Cc"\) \};/, "and the draft says who it went to");
 });
 
+// A follow-up to a customer was addressed to the person, who had sent the mail
+// it answered from another of their mailboxes, the customer only copied (2026-12-21).
+test("a follow-up to a mail they sent themselves goes to the people they sent it to", async () => {
+  const own = async () => ["hello@mine.example"];
+  mailboxes.push("sam@mine.example");
+  try {
+    assert.equal(await replyGoesTo("", "Sam Example <sam@mine.example>", "Rosa Fixture <rosa@shop.example>", own), "Rosa Fixture <rosa@shop.example>", "sent from another mailbox of theirs");
+    assert.equal(await replyGoesTo("sam@mine.example", "Sam Example <sam@mine.example>", "Rosa Fixture <rosa@shop.example>, hello@mine.example", own), "Rosa Fixture <rosa@shop.example>", "given as the sender, too");
+    assert.equal(await replyGoesTo("", "Rosa Fixture <rosa@shop.example>", "sam@mine.example", own), "Rosa Fixture <rosa@shop.example>", "anyone else's mail: its sender");
+    assert.equal(await replyGoesTo("dana@shop.example", "sam@mine.example", "rosa@shop.example", own), "dana@shop.example", "whoever it is given");
+    assert.equal(await replyGoesTo("", "sam@mine.example", "sam@mine.example", own), "sam@mine.example", "a note to themselves stays one");
+  } finally { mailboxes.length = 0; }
+  assert.match(fnSrc("replyRecipients"), /await replyGoesTo\(input\.to, m\.from/); assert.match(fnSrc("createImapDraft"), /to = await replyGoesTo\(to, orig\.from, orig\.to,/);
+  assert.match(fnSrc("createOutlookDraft"), /\|\| await outlookFollowUpTo\(msApi, input\)\);/);
+});
+
 test("Outlook and other mail copy the same people the same way", async () => {
   const outlookAddresses = (list) => (list || []).map((r) => r.emailAddress?.address).filter(Boolean).join(", ");
   const outlookReplyCc = new Function("replyCc", "outlookAddresses", "ownAddresses", fnSrc("outlookReplyCc") + "\nreturn outlookReplyCc;")(replyCc, outlookAddresses, async () => ["sam@mine.example"]);
@@ -74,7 +93,7 @@ test("Outlook and other mail copy the same people the same way", async () => {
   assert.match(create, /const replyCcList = input\.message_id \? await outlookReplyCc\(msApi, input\) : "";/);
   assert.match(create, /\.\.\.\(replyCcList \? \{ ccRecipients: outlookRecipients\(replyCcList\) \} : \{\}\),/, "set on the reply draft");
   assert.match(fnSrc("createImapDraft"), /cc = await replyCc\(input, \[orig\.to, orig\.cc\], to, \(\) => ownAddresses\("reply_to_mail"\)\);/);
-  assert.match(handlers, /const cc = await replyCc\(toolInput, \[orig\.to, orig\.cc\], orig\.from, \(\) => ownAddresses\("reply_to_mail"\)\);/, "a reply sent straight away too");
+  assert.match(handlers, /const to = await replyGoesTo\(toolInput\.to, orig\.from, orig\.to, \(\) => ownAddresses\("reply_to_mail"\)\);\n\s*const cc = await replyCc\(toolInput, \[orig\.to, orig\.cc\], to, \(\) => ownAddresses\("reply_to_mail"\)\);/, "a reply sent straight away too");
   for (const tool of ["gmail_create_draft", "outlook_create_draft", "create_mail_draft"]) {
     const at = handlers.indexOf(`case "${tool}": {`);
     assert.match(handlers.slice(at, handlers.indexOf('\n    case "', at + 10)), /cc: (result|d|r)\.cc \|\| "nobody"/, `${tool} says who is copied`);

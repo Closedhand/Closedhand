@@ -25,7 +25,7 @@ const gApi = async (method, url) => {
 const gmailFrom = new Function(fnSrc("gmailFrom") + "\nreturn gmailFrom;")();
 const othersOnMail = new Function(handlers.slice(handlers.indexOf("function othersOnMail("), handlers.indexOf("\n}\n", handlers.indexOf("function othersOnMail(")) + 2) + "\nreturn othersOnMail;")();
 const replyCc = new Function("othersOnMail", fnSrc("replyCc") + "\nreturn replyCc;")(othersOnMail);
-const sendHeadersFor = new Function("gmailFrom", "replyCc", fnSrc("sendHeadersFor") + "\nreturn sendHeadersFor;")(gmailFrom, replyCc);
+const sendHeadersFor = new Function("gmailFrom", "replyCc", "replyGoesTo", fnSrc("sendHeadersFor") + "\nreturn sendHeadersFor;")(gmailFrom, replyCc, async (given, from) => given || from);
 
 test("from is one of the mailbox's own send-as addresses, with the name Gmail shows", async () => {
   assert.equal(await gmailFrom(gApi, "ana@harbour.test"), '"Ana Ruiz" <ana@harbour.test>');

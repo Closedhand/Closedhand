@@ -394,6 +394,36 @@ test("a page read and left as it was is put right by the stronger model in the a
   assert.equal(plain.result, "Stay as you are."); assert.equal(plain.h.strongCalls[0].tool_choice.type, "none");
 });
 
+// The steps stopped at "I'll update the page" with nothing read, and the
+// stronger model, given that to write from, wrote nothing (2026-12-21).
+test("a task that stops before doing anything goes on, rather than answer from nothing", async () => {
+  const usage = { input_tokens: 10, output_tokens: 5 }, say = (text) => ({ stop_reason: "end_turn", content: text ? [{ type: "text", text }] : [], usage });
+  const h = harness({
+    model: (p, n) => (n === 1 ? say("I'll look that up.") : n === 2 ? { stop_reason: "tool_use", content: [{ type: "tool_use", id: "w1", name: "web_search", input: { query: "van sizes" } }], usage } : say("The long one.")),
+    stronger: (p, n) => (n === 1 ? say("") : say("Take the long van.")) });
+  await h.load("agents").startAgent("user", "web", "self", "Which van fits everything?", null, null, { thought: true });
+  await until(() => ["completed", "partial"].includes(h.db.tables.agent_tasks[0].status));
+  assert.equal(h.sends.filter((x) => x.name === "web_search").length, 1, "it went on and looked");
+  assert.equal(h.db.tables.agent_tasks[0].result, "Take the long van.");
+  assert.match(JSON.stringify(h.calls[1].messages), /Nothing has been looked up or done for this yet/);
+});
+
+// Doubts about a message went on the card for the person to sort out, and
+// never to what wrote it (2026-12-21).
+test("a message a task would send goes back once to be put right before the person is asked", async () => {
+  const usage = { input_tokens: 10, output_tokens: 5 }, checked = [];
+  const mail = (body, id) => ({ stop_reason: "tool_use", content: [{ type: "tool_use", id, name: "gmail_send", input: { to: "rosa@shop.example", subject: "Your parcel", body } }], usage });
+  const h = harness({ tools: ["gmail_send"],
+    model: (p, n) => (n === 1 ? mail("It cleared customs and the duty is paid.", "s1") : mail("It cleared customs on Saturday.", "s2")),
+    stubs: { "self-send": { sendsOnlyToSelf: () => false }, "claims-check": { checkOutbound: async (x) => { checked.push(x); return { warnings: /duty/.test(x.body) ? [{ claim: "the duty is paid", because: "Nothing says so." }] : [] }; }, renderWarnings: () => "", sentBack: (w) => `Not shown to them yet: ${w[0].claim}` } } });
+  await h.load("agents").startAgent("user", "whatsapp_linked", "self", "Tell Rosa where her parcel is");
+  await until(() => h.db.tables.agent_tasks[0].status === "awaiting_confirmation");
+  const cards = h.sends.filter((x) => Array.isArray(x)).map((x) => x[2]);
+  assert.equal(cards.length, 1, "asked once"); assert.match(cards[0], /cleared customs on Saturday/); assert.doesNotMatch(cards[0], /duty/);
+  assert.match(JSON.stringify(h.calls[1].messages), /Not shown to them yet: the duty is paid/);
+  assert.ok(checked[0].looked.length, "with what the task looked up");
+});
+
 // The web chat's line for a task asked in the main chat about a project, as it
 // is really sent: checked before only on the page, with a made-up message.
 test("every step of a task asked in the main chat about a project says so to the web chat", async () => {

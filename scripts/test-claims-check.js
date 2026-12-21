@@ -80,3 +80,24 @@ test('no answer in time means no warning, and the card never waits long for it',
   assert.match(src, /const \[open, sentBefore\] = await Promise\.all\(/, 'what was sent is looked up alongside the projects');
   for (const f of ['lib/engine.js', 'lib/agents.js']) assert.match(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /claimsCheck\.checkOutbound\(\{[^}]*input: (block|pendingSend)\.input/, `${f} says which thread the send goes to`);
 });
+
+// A parcel had cleared customs, with a delivery date, on the tracking page just
+// opened for the message; checked against the talk alone, both were called
+// unsupported, and the doubts went to the person, not to what wrote it (2026-12-21).
+test('what was just looked up is known too, and doubts go back to the writer first', async () => {
+  const looked = [
+    { role: 'user', content: 'Tell Rosa where her parcel is: https://parcels.example/T1' },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'w1', name: 'web_fetch', input: { url: 'https://parcels.example/T1' } }, { type: 'tool_use', id: 'w2', name: 'search_cache', input: { query: 'T1' } }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'w1', content: 'Customs cleared 19 December. Estimated delivery 22 December.' }, { type: 'tool_result', tool_use_id: 'w2', is_error: true, content: 'Search is down' }] },
+  ];
+  llm.answer = { warnings: [{ claim: 'the duty is paid', because: 'Nothing says who pays it.' }] };
+  const { warnings } = await check.checkOutbound({ userId: 'u1', to: 'rosa@shop.example', subject: 'Your parcel', body: 'It cleared customs on Saturday and the duty is paid.', recent: [], looked });
+  const prompt = llm.prompts.at(-1);
+  assert.match(prompt, /JUST LOOKED UP FOR THIS \(newer than the conversation; what it supports is never a warning/);
+  assert.match(prompt, /Customs cleared 19 December\. Estimated delivery 22 December\./);
+  assert.doesNotMatch(prompt, /Search is down/, 'a failed look is not something known');
+  assert.match(check.sentBack(warnings), /^Not shown to them yet\.[\s\S]*- "the duty is paid" Nothing says who pays it\.\n[\s\S]*make this call again/);
+  const engine = fs.readFileSync(path.join(__dirname, '../lib/engine.js'), 'utf8');
+  assert.match(engine, /input: block\.input, looked: messages \}\);\n[^\n]*\n\s*const doubts = doubtsReturned \|\| require\("\.\/send-gate"\)\.DRAFT_SEND_TOOLS\.has\(block\.name\) \? \[\]/, 'once a turn, never for a draft they may have written');
+  assert.match(engine, /doubtsReturned = true;[\s\S]{0,160}toolResults\.push\(\{ type: "tool_result", tool_use_id: block\.id, is_error: true, content: claimsCheck\.sentBack\(doubts\) \}\);\n\s*continue;/);
+});
