@@ -58,7 +58,7 @@ test("pieces are served safely, refused when unsuited, and go with their page", 
   assert.match(route, /"sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads; default-src/);
   assert.match(route, /: "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'"/, "a picture, an SVG included, can never run");
   assert.match(route, /res\.set\("X-Content-Type-Options", "nosniff"\);/);
-  assert.match(route, /res\.status\(206\)\.set\("Content-Range"/, "a phone can play and seek a film");
+  assert.match(route, /sendRanged\(req, res, buffer\);/, "a phone can play and seek a film");
   assert.match(server, /img-src 'self' data:; media-src 'self'; frame-src 'self'; form-action 'self'/);
   assert.match(server, /if \(!page\.formats\(report\.content\)\[kind\]\) return res\.status\(409\)/);
   assert.match(server, /return require\("\.\/run-pdf"\)\.runPdf\(page\.asRun\(report, parts, pageUrl\)\)\.pipe\(res\);/);

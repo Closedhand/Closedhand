@@ -816,6 +816,7 @@
   .att-meta { font-size: 0.75rem; color: var(--muted); }
   .message .att-pic { display: block; max-width: 12.5rem; max-height: 9.375rem; border-radius: 0.625rem; object-fit: cover; margin: 0; }
   .message.bot .att-pic { max-width: 100%; max-height: none; }
+  .message.bot .att-video { max-height: 26rem; background: #000; }
   .msg-words { display: block; }
   .message.bot img { max-width: 100%; border-radius: 0.75rem; margin: 0.5rem 0; }
   .message.bot pre {
@@ -4051,6 +4052,22 @@ var weatherGlyph = (function() {
     return img;
   }
 
+  // A video plays where it is; one this browser can't play leaves its card.
+  // Safari plays no video from a data: address, so its bytes get one of their own.
+  function blobUrl(base64, type) {
+    var raw = atob(base64), bytes = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return URL.createObjectURL(new Blob([bytes], { type: type }));
+  }
+  function attVideo(src, name) {
+    var video = document.createElement('video');
+    video.className = 'att-pic att-video'; video.controls = true; video.playsInline = true; video.preload = 'metadata';
+    video.setAttribute('aria-label', name || 'video');
+    video.addEventListener('error', function () { video.remove(); });
+    video.src = src;
+    return video;
+  }
+
   function addFileMessage(msg) {
     var div = document.createElement('div');
     div.className = 'message bot';
@@ -4062,6 +4079,8 @@ var weatherGlyph = (function() {
       // Show the picture rather than a link to it: being handed a download for
       // something you asked to see is a worse answer than seeing it.
       row.appendChild(attPic(url, msg.filename));
+    } else if (/^video\/(mp4|webm)$/.test(msg.mediaType || '')) {
+      row.appendChild(attVideo(msg.url || blobUrl(msg.base64, msg.mediaType), msg.filename));
     }
     row.appendChild(attCard({ name: msg.filename || 'file', type: msg.mediaType, size: msg.size, url: url, download: msg.filename || 'file' }));
     div.appendChild(row);

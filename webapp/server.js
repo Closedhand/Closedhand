@@ -4867,6 +4867,18 @@ app.get("/page/:id", async (req, res) => {
   }
 });
 
+// Film and sound asked for a part at a time, as a phone does to play and seek.
+function sendRanged(req, res, buffer) {
+  res.set("Accept-Ranges", "bytes");
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.get("range") || "");
+  if (!range || !(range[1] || range[2])) return res.send(buffer);
+  const start = range[1] ? Number(range[1]) : Math.max(0, buffer.length - Number(range[2]));
+  const end = range[1] && range[2] ? Math.min(Number(range[2]), buffer.length - 1) : buffer.length - 1;
+  if (start >= buffer.length || start > end) return res.status(416).set("Content-Range", `bytes */${buffer.length}`).end();
+  res.status(206).set("Content-Range", `bytes ${start}-${end}/${buffer.length}`);
+  return res.send(buffer.subarray(start, end + 1));
+}
+
 // GET /page/:id/part/:name: a picture, film, sound or interactive piece the
 // page holds. An interactive piece was written by the LLM, so it runs
 // sandboxed with an origin of its own, away from the page and the sign-in;
@@ -4886,16 +4898,7 @@ app.get("/page/:id/part/:name", async (req, res) => {
     res.set("Content-Security-Policy", media.kindOf(name) === "interactive"
       ? "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads; default-src 'self' 'unsafe-inline' 'unsafe-eval' https: data: blob:; frame-ancestors 'self'"
       : "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'");
-    res.set("Accept-Ranges", "bytes");
-    const range = /^bytes=(\d*)-(\d*)$/.exec(req.get("range") || "");
-    if (range && (range[1] || range[2])) {
-      const start = range[1] ? Number(range[1]) : Math.max(0, buffer.length - Number(range[2]));
-      const end = range[1] && range[2] ? Math.min(Number(range[2]), buffer.length - 1) : buffer.length - 1;
-      if (start >= buffer.length || start > end) return res.status(416).set("Content-Range", `bytes */${buffer.length}`).end();
-      res.status(206).set("Content-Range", `bytes ${start}-${end}/${buffer.length}`);
-      return res.send(buffer.subarray(start, end + 1));
-    }
-    res.send(buffer);
+    sendRanged(req, res, buffer);
   } catch (err) {
     console.error("Page part error:", err.message);
     res.status(500).send("Could not show this part of the page.");
@@ -7192,7 +7195,7 @@ app.get("/api/files/:id/download", async (req, res) => {
     if (error || !blob) return res.status(404).json({ error: "File no longer stored" });
     res.setHeader("Content-Type", row.media_type || "application/octet-stream");
     res.setHeader("Content-Disposition", `attachment; filename="${(row.file_name || "file").replace(/"/g, "")}"`);
-    res.send(Buffer.from(await blob.arrayBuffer()));
+    sendRanged(req, res, Buffer.from(await blob.arrayBuffer()));
   } catch (e) {
     res.status(500).json({ error: "Download failed" });
   }

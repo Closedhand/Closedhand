@@ -21,6 +21,7 @@ if (fs.existsSync(path.join(root, linkedFile))) test("linked WhatsApp previews r
     _gateSelfChat: jid => { if (jid !== "self") throw Error("Wrong recipient"); return jid; },
     remember: value => value,
     movedUnder: async value => value,
+    require: () => require("../lib/playable-video"),
   });
   const bytes = Buffer.from("preview");
   await send("self", bytes, "chart.png", "image/png", true);
@@ -41,6 +42,7 @@ test("a picture shows as a picture in every chat app, and anything else arrives 
     ctx: { bot: { sendPhoto: async (...args) => sent.push(["photo", ...args]) } },
     sendTelegramDocument: async (...args) => sent.push(["document", ...args]),
     require: (name) => {
+      if (name === "./playable-video") return require("../lib/playable-video");
       assert.equal(name, "./platforms/whatsapp-linked");
       return { sendLinkedDocument: async (...args) => sent.push(["linked", ...args]) };
     },
