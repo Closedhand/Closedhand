@@ -3762,6 +3762,8 @@ var weatherGlyph = (function() {
           if (msg.type === 'carried') { if (window._onCarried) window._onCarried(msg.count); return; }
           // Conversation history was cleared (/clear, lib/clear-command.js): what is shown goes too.
           if (msg.type === 'cleared') { messagesEl.querySelectorAll('.message').forEach(function(m) { m.remove(); }); loadActivityFeed(); return; }
+          // A draft edited on its review page: its card here shows it (redrawCards).
+          if (msg.type === 'draft_changed') { catchUp(); return; }
           if (msg.type === 'in_project') { movedTo(msg.project); return; }
           // A project deleted in chat: its conversation, if open here, gives way to Chat.
           if (msg.type === 'project_gone') { if (window.projectGone) window.projectGone(msg.id); return; }
@@ -4477,6 +4479,28 @@ var weatherGlyph = (function() {
     messagesEl.querySelectorAll('.draft-actions').forEach(function (row) { row._now(); });
   }
 
+  // A draft edited on its review page changes its card in the conversation
+  // (lib/draft-review.js redraw), so the message shown here takes its new
+  // words where it stands. Every part of that reply keeps the reply's new
+  // text too: what catching up and deleting find a message by.
+  function redrawCards(stored) {
+    stored.forEach(function (m) {
+      var id = m.role !== 'user' && (String(m.content).match(/\/draft\/([0-9a-f-]{36})/) || [])[1];
+      if (!id) return;
+      messagesEl.querySelectorAll('.message.bot').forEach(function (el) {
+        if (typeof el._raw !== 'string' || el._raw === m.content || el._raw.indexOf('/draft/' + id) < 0) return;
+        var part = el._part;
+        el._raw = m.content;
+        if (String(part).indexOf('/draft/' + id) < 0) return;
+        var now = followOnParts(m.content).filter(function (p) { return p.indexOf('/draft/' + id) >= 0; })[0];
+        var drawn = addOneMessage(now, 'bot', null, m.ts || null, m.content, m.via || null);
+        drawn.classList.add('settled');
+        if (el.querySelector('.msg-mark')) wearMark(drawn, m.mark);
+        el.replaceWith(drawn);
+      });
+    });
+  }
+
   // A reply marked into follow-on parts (a line holding only [[next]], see
   // lib/follow-on.js) shows as separate messages: a beat apart when it
   // arrives live, all together from history.
@@ -4830,6 +4854,7 @@ var weatherGlyph = (function() {
     div.className = 'message ' + role;
     // The text as sent, whole: what catching up after a tab switch matches on.
     div._raw = raw;
+    div._part = text;
     // Its time as stored, which finds it to delete; null for one sent or
     // received since the page opened (the page stamps those itself).
     div._ts = ts === undefined ? null : ts;
@@ -5542,6 +5567,7 @@ var weatherGlyph = (function() {
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (conv) {
         if (!conv || !conv.messages || projectId !== (_openProject ? _openProject.id : null)) return;
+        redrawCards(conv.messages);
         var shown = [].map.call(messagesEl.querySelectorAll('.message'), function (el) { return el._raw; }).filter(function (t) { return typeof t === 'string' && t; });
         var missed = missedSince(shownInThread(conv.messages), shown);
         if (!missed.length) return;

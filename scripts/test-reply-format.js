@@ -282,7 +282,7 @@ test("coming back to the tab, or a connection coming back, shows what arrived me
   assert.match(page, /\.conv-heading \{[^}]*font-weight: 600; color: rgba\(var\(--fg-rgb\), calc\(0\.7 \+ 0\.21 \* var\(--ink-lift, 0\)\)\); \}/);
   assert.doesNotMatch(page, /\.conv-heading \{[^}]*uppercase/, "no small capitals");
   assert.match(page, /div\._raw = raw;/, "each message keeps the text as sent");
-  assert.match(page, /fetch\('\/api\/conversation' \+ \(projectId \? '\?project=' \+ encodeURIComponent\(projectId\) : ''\)\)[\s\S]{0,400}missedSince\(shownInThread\(conv\.messages\), shown\)/, "read from the conversation open here, Chat or a project's");
+  assert.match(page, /fetch\('\/api\/conversation' \+ \(projectId \? '\?project=' \+ encodeURIComponent\(projectId\) : ''\)\)[\s\S]{0,450}missedSince\(shownInThread\(conv\.messages\), shown\)/, "read from the conversation open here, Chat or a project's");
   assert.match(page, /if \(document\.visibilityState === 'visible' && isAuthenticated\) \{\n\s*connectChat\(\);\n\s*pollAgentStatus\(\);\n\s*catchUp\(\);/, "when the tab comes back");
   assert.match(page, /if \(_chatWasOpen\) catchUp\(\);\n\s*_chatWasOpen = true;/, "and when its connection comes back by itself");
 });

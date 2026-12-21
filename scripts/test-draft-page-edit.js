@@ -11,9 +11,9 @@ const path = require("node:path");
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 const stub = (rel, exports) => { const p = require.resolve(rel); require.cache[p] = { id: p, filename: p, loaded: true, exports }; };
 
-// A stand-in database holding draft_reviews.
-const rows = [];
-function table() {
+// A stand-in database holding draft_reviews, and the conversations.
+const rows = [], threads = [];
+function table(rows) {
   const filters = [];
   let op = null, patch = null, returning = false, limit = Infinity;
   const matches = () => rows.filter((r) => filters.every((f) => f(r)));
@@ -21,6 +21,7 @@ function table() {
     select: () => { if (op) returning = true; return api; },
     eq: (k, v) => { filters.push((r) => r[k] === v); return api; },
     in: (k, list) => { filters.push((r) => list.includes(r[k])); return api; },
+    gt: (k, v) => { filters.push((r) => r[k] > v); return api; },
     lt: (k, v) => { filters.push((r) => r[k] < v); return api; },
     is: (k, v) => { filters.push((r) => (r[k] ?? null) === v); return api; },
     limit: (n) => { limit = n; return api; },
@@ -32,7 +33,7 @@ function table() {
   };
   return api;
 }
-stub("../lib/db", { supabase: { from: () => table() } });
+stub("../lib/db", { supabase: { from: (name) => table(name === "conversation_threads" ? threads : rows) } });
 
 // The mailbox: drafts by id, each with its files.
 const mailbox = new Map();
@@ -65,7 +66,11 @@ stub("../lib/config", { dashboardBase: async () => "https://robin.closedhand.exa
 stub("../lib/messaging", { sendToPlatform: async () => {} });
 stub("../lib/user-mutex", { acquireUserMutex: async (u, fn) => fn() });
 const kept = [];
-stub("../user-store", { UserStore: { load: async () => ({ conversations: kept, markDirty() {}, async save() {} }) } });
+const toWeb = [];
+stub("../lib/web-chat-ws", { sendToUser: (userId, data) => toWeb.push([userId, data]) });
+const inWhatsApp = [];
+stub("../lib/platforms/whatsapp-linked", { editLinkedMessage: async (id, text) => { inWhatsApp.push([id, text]); } });
+stub("../user-store", { UserStore: { load: async () => ({ activeThreadId: "t-main", conversations: kept, markDirty() {}, async save() {} }) } });
 
 const review = require("../lib/draft-review");
 const page = require("../webapp/draft-page");
@@ -80,7 +85,7 @@ const draft = {
   files: [{ name: "receipt.pdf", mime: "application/pdf", bytes: "%PDF-1.4 receipt" }, { name: "terms.docx", mime: "application/octet-stream", bytes: "PK terms" }],
 };
 function reset({ kind = "gmail", draftId = "r-1" } = {}) {
-  rows.length = 0; edits.length = 0; kept.length = 0; refuse = null; imapNumbers = kind === "imap";
+  threads.length = 0; toWeb.length = 0; inWhatsApp.length = 0; rows.length = 0; edits.length = 0; kept.length = 0; refuse = null; imapNumbers = kind === "imap";
   mailbox.clear(); mailbox.set(draftId, { ...draft });
   rows.push({ id: ID, user_id: "u1", kind, account: null, draft_id: draftId, seen: "card", platform: "whatsapp_linked", chat_id: "447700900123", created_at: new Date().toISOString(), sent_at: null });
   return review.look("u1", ID);
@@ -122,6 +127,74 @@ test("the conversation is told what the draft now says; the chat is not messaged
   assert.equal(kept[0].role, "assistant");
   assert.equal(kept[0].content, "You changed the draft \"Re: Your order has been dispatched\" on its review page, and it's saved in Gmail, not sent. It now reads:\n\n> Hi Sam,\n>\n> A full refund please.\n>\n> Robin");
   assert.equal(rows[0].seen, "card", "the card's own yes is still to what the card showed");
+});
+
+// Edited on its page, a draft's card went on showing the older words, and
+// Send on it sent nothing: "Changed since. Review it first".
+const card = (platform, url, d = draft) => review.block(platform, url, { ...d, files: d.files.map((f) => f.name) });
+const settled = () => new Promise((r) => setTimeout(r, 10));
+test("a saved edit shows on the draft's card, in Chat and in its project, and Send there sends it", async () => {
+  const shown = await reset();
+  rows[0].platform = "web";
+  const lead = "Drafted for you.\n\n[[next]]\n\n";
+  kept.push({ role: "user", content: `what is /draft/${ID}` }, { role: "assistant", content: lead + card("web", `/draft/${ID}`) }, { role: "assistant", content: "Something else." });
+  threads.push({ id: "t-p", user_id: "u1", updated_at: "2999-01-01", messages: [{ role: "assistant", content: lead + card("web", `/draft/${ID}`), copied: true }] },
+    { id: "t-other", user_id: "u2", updated_at: "2999-01-01", messages: [{ role: "assistant", content: card("web", `/draft/${ID}`) }] });
+  const out = await review.save("u1", ID, shown.seen, { subject: "Refund, $& please", body: "Hi Sam,\n\nA full refund please.\n\nRobin" });
+  await settled();
+  const now = lead + card("web", `/draft/${ID}`, { ...draft, subject: "Refund, $& please", body: "Hi Sam,\n\nA full refund please.\n\nRobin" });
+  assert.equal(kept[1].content, now);
+  assert.equal(kept[0].content, `what is /draft/${ID}`, "their own words are left alone");
+  assert.equal(kept[3].content, '[You changed the draft "Refund, $& please" on its review page, and it\'s saved in Gmail, not sent. Its card shows how it reads now.]', "Closedhand's own note: the web chat does not show it");
+  assert.deepEqual(threads[0].messages, [{ role: "assistant", content: now, copied: true }]);
+  assert.match(threads[1].messages[0].content, /The kettle leaked/, "only their own conversations");
+  assert.equal(rows[0].seen, out.seen, "Send on the card is a yes to what it now shows");
+  assert.deepEqual(toWeb, [["u1", { type: "draft_changed" }]]);
+  // "send" typed after it goes in one step too.
+  assert.equal(await review.approvedByLink("u1", [...kept, { role: "user", content: "send" }], { draft_id: "r-1", ...out.draft }), true);
+});
+
+test("in Telegram and WhatsApp the card's own message changes, and one too old to change holds its draft", async () => {
+  const ctx = require("../lib/context"), before = ctx.bot, inTelegram = [];
+  ctx.bot = { editMessageText: async (text, where) => { inTelegram.push([text, where]); } };
+  const url = `https://robin.closedhand.example/draft/${ID}`;
+  const edit = { subject: draft.subject, body: "Hi Sam,\n\nA full refund please.\n\nRobin" };
+  const after = { ...draft, body: edit.body };
+  try {
+    let shown = await reset();
+    rows[0].platform = "telegram"; rows[0].telegram_message = "42:901";
+    kept.push({ role: "assistant", content: `Morning.\n\nI've put a reply in your Gmail drafts.\n${card("telegram", url)}` });
+    let out = await review.save("u1", ID, shown.seen, edit); await settled();
+    assert.deepEqual(inTelegram, [[`Morning.\n\nI've put a reply in your Gmail drafts.\n${card("telegram", url, after)}`, { chat_id: "42", message_id: 901 }]], "what was said around it stays");
+    assert.equal(rows[0].seen, out.seen);
+    for (const [age, changes] of [[60000, true], [20 * 60000, false]]) {
+      shown = await reset();
+      Object.assign(rows[0], { message_id: "WA-1", created_at: new Date(Date.now() - age).toISOString() });
+      kept.push({ role: "assistant", content: card("whatsapp_linked", url) });
+      out = await review.save("u1", ID, shown.seen, edit); await settled();
+      assert.deepEqual(inWhatsApp, changes ? [["WA-1", card("whatsapp_linked", url, after)]] : []);
+      assert.equal(rows[0].seen, changes ? out.seen : "card");
+      assert.equal(kept[0].content, card("whatsapp_linked", url, changes ? after : draft), "the conversation says what the message says");
+      assert.match(kept[1].content, changes ? /^\[[^\]]*Its card shows how it reads now\.\]$/ : /It now reads:\n\n> Hi Sam,/);
+    }
+  } finally { ctx.bot = before; }
+});
+
+test("an edit too long to show on the card is told in the note, and the card keeps its link", async () => {
+  const shown = await reset();
+  rows[0].platform = "web";
+  kept.push({ role: "assistant", content: card("web", `/draft/${ID}`) });
+  const long = Array.from({ length: 120 }, (_, i) => `word${i}`).join(" ");
+  await review.save("u1", ID, shown.seen, { subject: draft.subject, body: long }); await settled();
+  assert.equal(kept[0].content, card("web", `/draft/${ID}`, { ...draft, body: long }));
+  assert.doesNotMatch(kept[0].content, /word1|kettle leaked/);
+  assert.match(kept[1].content, /It now reads:\n\n> word0 /);
+});
+
+test("the open web chat takes the card's new words where it stands, before it looks for what it missed", () => {
+  const chat = read("webapp/views/index.html");
+  assert.match(chat, /if \(msg\.type === 'draft_changed'\) \{ catchUp\(\); return; \}/);
+  assert.match(chat, /redrawCards\(conv\.messages\);\n\s*var shown = /);
 });
 
 test("a draft changed in the mailbox meanwhile is not overwritten unseen, and what they typed comes back", async () => {
