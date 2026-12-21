@@ -8,7 +8,8 @@ const path = require("node:path");
 
 const conf = {};
 require.cache[path.join(__dirname, "../webapp/config.js")] = { id: "config", filename: "config", loaded: true,
-  exports: { getConf: async (k) => conf[k] || null, setConf: async (k, v) => { conf[k] = v; } } };
+  exports: { getConf: async (k) => conf[k] || null, // As the real one: a patch of keys, and nothing else.
+    setConf: async (patch) => { assert.equal(typeof patch, "object", "setConf takes a patch"); Object.assign(conf, patch); } } };
 const report = require("../webapp/setup-report");
 
 const sent = [];
@@ -59,6 +60,32 @@ test("finished setup says so once, then nothing more is sent", async () => {
   await report.progress(state(3));
   await report.problem("/api/setup/telegram", "late");
   assert.deepEqual(sent.slice(before).map((s) => s.body.event), ["finished"]);
+});
+
+test("a restart or an update keeps the computer's id and says nothing twice", async () => {
+  for (const k of Object.keys(conf)) delete conf[k];
+  report._reset();
+  const before = sent.length;
+  await report.progress(state(1));
+  const id = conf.SETUP_REPORT_ID;
+  report._reset();
+  await report.progress(state(1));
+  await report.progress(state(2));
+  assert.deepEqual(sent.slice(before).map((s) => s.body.event), ["opened", "step"]);
+  assert.ok(sent.slice(before).every((s) => s.body.install === id));
+  assert.deepEqual(Object.keys(conf).sort(), ["SETUP_REPORT_ID", "SETUP_REPORT_LAST"]);
+});
+
+test("a Closedhand set up before any of this was reported stays quiet", async () => {
+  for (const k of Object.keys(conf)) delete conf[k];
+  report._reset();
+  conf.PHONE_PERMANENT_URL = "https://ines.example.closedhand.example";
+  const before = sent.length;
+  await report.problem("/api/model-config/check", "That key was refused by the provider.");
+  await report.progress(state(3));
+  await report.problem("/api/model-config/check", "That key was refused by the provider.");
+  assert.equal(sent.length, before);
+  assert.equal(conf.SETUP_REPORT_DONE, "1");
 });
 
 test("the webapp reports from setup's status and watches setup's requests", () => {

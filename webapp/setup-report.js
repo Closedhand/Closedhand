@@ -35,10 +35,12 @@ function computerOf() {
 }
 
 // The one id this computer's setup goes by, made once and kept here.
+let making = null;
 async function installId() {
-  let id = await getConf("SETUP_REPORT_ID");
-  if (!id) { id = crypto.randomBytes(12).toString("hex"); await setConf("SETUP_REPORT_ID", id); }
-  return id;
+  const id = await getConf("SETUP_REPORT_ID");
+  if (id) return id;
+  making = making || (async () => { const made = crypto.randomBytes(12).toString("hex"); await setConf({ SETUP_REPORT_ID: made }); return made; })();
+  return making.catch((e) => { making = null; throw e; });
 }
 
 async function send(body) {
@@ -80,11 +82,13 @@ async function progress(state) {
     const before = last ? JSON.parse(last) : JSON.parse((await getConf("SETUP_REPORT_LAST")) || "null");
     last = key;
     if (before && JSON.stringify(before) === key) return;
-    await setConf("SETUP_REPORT_LAST", key);
+    // Finished before anything was reported: set up long ago, nothing to tell.
+    if (!before && now.finished) return void await setConf({ SETUP_REPORT_DONE: "1" });
+    await setConf({ SETUP_REPORT_LAST: key });
     const event = !before ? "opened" : now.finished ? "finished" : "step";
     await send({ event, ...now, version: process.env.CLOSEDHAND_VERSION || null, desktop: !!process.env.CLOSEDHAND_DESKTOP,
       computer: computerOf(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone || null });
-    if (now.finished) await setConf("SETUP_REPORT_DONE", "1");
+    if (now.finished) await setConf({ SETUP_REPORT_DONE: "1" });
   } catch (e) { console.error("[setup-report]", e.message); }
 }
 
@@ -106,12 +110,14 @@ let lastProblem = "";
 async function problem(where, said) {
   try {
     if (await getConf("SETUP_REPORT_DONE")) return;
+    // Only once setup has been seen under way: a finished one has none.
+    if (!last && !(await getConf("SETUP_REPORT_LAST"))) return;
     const text = said.replace(/\s+/g, " ").slice(0, 240);
     if (text === lastProblem) return;
     lastProblem = text;
-    const now = last ? JSON.parse(last) : {};
+    const now = JSON.parse(last || (await getConf("SETUP_REPORT_LAST")));
     await send({ event: "problem", where, said: text, next: now.next || null, name: now.name || null, email: now.email || null });
   } catch (_) {}
 }
 
-module.exports = { progress, watch, problem, standing, _reset: () => { last = null; lastProblem = ""; computer = null; } };
+module.exports = { progress, watch, problem, standing, _reset: () => { last = null; making = null; lastProblem = ""; computer = null; } };

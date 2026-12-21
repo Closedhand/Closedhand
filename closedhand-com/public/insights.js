@@ -451,6 +451,8 @@
       if (kinds.has('signup')) head.append(el('span', 'pill good', 'Signed up'));
       else if (s && !s.finished) head.append(el('span', 'pill warn', s.next ? 'Stopped at ' + s.next : 'In setup'));
       else if (kinds.has('download')) head.append(el('span', 'pill warn', 'Downloaded, no sign-up'));
+      // The way in for anyone not on a Mac: a command to copy, so no download.
+      else if (v.steps.some(x => x.kind === 'install' || (x.kind === 'click' && /Docker/.test(x.detail || '')))) head.append(el('span', 'pill warn', 'Looked at Docker, no sign-up'));
       if (s && s.name) head.append(el('span', 'chip', s.name));
       if (v.email || (s && s.email)) head.append(el('span', 'chip', v.email || s.email));
       if (s) {
