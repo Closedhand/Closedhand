@@ -78,6 +78,8 @@ test("a question that needs careful thought is handed to a task before the fast 
   assert.ok(Array.isArray(snapshot.chat.messages) && snapshot.chat.messages.length, "the request carried as it would have been sent");
   assert.ok(snapshot.chat.system, "with its system prompt");
   assert.match(snapshot.chat.note, /this needs careful thought, so it is being answered in the background as a task/);
+  assert.match(snapshot.chat.note, /Do only what their last message asks/, 'the rest of the conversation is the chat\'s: a task once did both');
+  assert.match(require('../lib/task-evidence').CARRIED_ON, /Do only what their last message asks/);
   assert.equal(reply, "I'm working through this properly and will be back here in a few minutes. Feel free to keep chatting in the meantime.");
   assert.equal(ctx.store.conversations["u-test"].at(-1).content, reply, "the line is kept in the conversation");
 });
