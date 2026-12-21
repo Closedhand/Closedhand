@@ -19,6 +19,8 @@ test("only words really in it are sent back, whatever marks they stand in", asyn
   assert.deepEqual(found.map((f) => f.words), ["The price is not mentioned here", "Rosa Fixture (Ro)"]);
   assert.match(asked.at(-1).messages[0].content, /Leave the price off/); assert.doesNotMatch(asked.at(-1).messages[0].content, /"ok"/);
   assert.match(takeOut(found), /left out without saying so there; if they should know, tell them in the chat/);
+  // A note they asked to keep once went with the rest (2026-12-21).
+  assert.match(takeOut(found), /Any of them the person asked to have there stays, word for word/);
 });
 
 test("nothing is held up: no answer, nothing found, or nothing written for a reader", async () => {
