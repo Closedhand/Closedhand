@@ -165,6 +165,7 @@ function createApp({ db, env = process.env, request = fetch, startMailWorker = r
   app.get('/privacy', page('privacy.html'));
   app.get('/terms', page('terms.html'));
   app.get('/open', page('open.html'));
+  app.get('/start', page('start.html'));
   app.get('/account', page('account.html'));
   app.get('/phone-access/pair', page('pair.html'));
   app.get('/carry', page('carry.html'));

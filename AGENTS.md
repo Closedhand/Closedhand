@@ -181,7 +181,12 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   account too, answering mail sent to the address and never writing first, as there is no email to
   write to. Nothing else is ever called a
   Closedhand account. "Delete account" deletes it, and in the app also everything Closedhand
-  keeps on that computer; the confirmation names both. Setup creates the account, so never "no account", "nothing to sign up for" or "no
+  keeps on that computer; the confirmation names both. The account begins
+  with claiming the personal URL: in setup on the computer, or on a phone at closedhand.com/start, where
+  signing in claims one, held for 90 days, and the way to the download is emailed to that sign-in to open
+  on a computer. Setup there goes through every step as always, its own ending included: claiming with the
+  same sign-in brings the held personal URL. The free 7 days begin only then, never on the phone. A phone
+  sign-up always says that Closedhand still has to be set up on a computer. So never "no account", "nothing to sign up for" or "no
   sign up required". "Anonymous" wherever it is true, and nowhere else.
 - Setup's notes with a side bar are helper notes: one colour, no "Tip:" label, and
   "Important:" only where missing it means redoing a step. Yellow is only for something wrong

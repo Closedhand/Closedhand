@@ -932,18 +932,18 @@ body.chat-active .mon-area { display:none; }
   }
   .first-steps { display: flex; flex-direction: column; gap: .75rem; width: 100%; max-width: 22.5rem; margin: 0 auto; padding: .875rem .875rem .5rem; border-radius: 1rem; background: rgba(var(--deep-rgb),0.72); border: 1px solid rgba(var(--fg-rgb),0.1); opacity: 0; animation: heroIn 0.8s ease forwards 0.8s; }
   .first-steps ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .625rem; }
-  .first-steps-lead { margin: 0 0 .25rem; text-align: center; font-size: .84375rem; line-height: 1.4; color: var(--muted); }
-  .first-steps-lead strong { display: block; margin-bottom: .125rem; font-size: 1rem; font-weight: 600; color: var(--fg); }
+  .first-steps-lead { margin: 0 0 .25rem; text-align: center; font-size: .84375rem; line-height: 1.4; color: var(--muted); text-wrap: balance; }
+  .first-steps-lead strong { display: block; text-wrap: balance; margin-bottom: .125rem; font-size: 1rem; font-weight: 600; color: var(--fg); }
   .first-steps li { display: grid; grid-template-columns: 1.75rem 1fr; gap: .75rem; align-items: center; text-align: left; font-size: .84375rem; line-height: 1.35; color: var(--muted); }
   .first-steps li strong { display: block; font-size: var(--ui-body); font-weight: 500; color: var(--fg); }
   .first-step-n { width: 1.75rem; height: 1.75rem; border-radius: 50%; display: grid; place-items: center; font: 600 .8125rem/1 var(--font-ui); background: var(--fg); color: var(--bg); }
   .first-steps li + li .first-step-n { background: none; color: var(--muted); box-shadow: inset 0 0 0 1px rgba(var(--fg-rgb),0.25); }
-  .first-step-site { font-weight: 500; color: var(--fg); white-space: nowrap; }
-  /* Sends closedhand.com to wherever its owner opens it on a computer
-     (send-link.js): the phone's way on from this card. */
+  /* The phone's way on from this card: signing up (/start), and under it,
+     quieter, sending closedhand.com to a computer (send-link.js). */
   .send-link { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; margin: .125rem 0 .375rem; padding: .75rem 1.125rem; border-radius: .875rem; background: rgba(var(--fg-rgb),0.18); border: 1px solid rgba(var(--fg-rgb),0.22); color: var(--fg); font: 400 .9375rem/1 var(--font-ui); cursor: pointer; transition: background 0.2s; }
+  a.send-link { text-decoration: none; box-sizing: border-box; }
+  .send-link-quiet { align-self: center; margin: -.5rem 0 .125rem; padding: .375rem .75rem; border: 0; background: none; color: var(--muted); font: 400 var(--ui-label)/1.4 var(--font-ui); text-decoration: underline; text-underline-offset: .1875rem; text-decoration-color: rgba(var(--fg-rgb),0.3); cursor: pointer; }
   .send-link:hover { background: rgba(var(--fg-rgb),0.22); }
-  .send-link svg { width: .9375rem; height: .9375rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   html { scroll-behavior: smooth; }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
   .site-foot {
@@ -1031,16 +1031,19 @@ body.chat-active .mon-area { display:none; }
     </section>
 
     <!-- A phone can't run Closedhand: it lives on a computer, and this phone
-         opens it. Two steps say the order; nothing here looks like a
-         download. The way on from a phone is sending yourself the link,
-         to open on the computer (send-link.js). -->
+         opens it. Three steps say the order; nothing here looks like a
+         download. The way on from a phone is signing up (/start), which
+         emails the download to open on the computer, or sending yourself
+         the link (send-link.js). -->
     <div class="first-steps handheld-only" id="firstSteps">
-      <p class="first-steps-lead"><strong>Download Closedhand on a computer</strong>Your assistant runs on a computer, so it can't be downloaded on a phone.</p>
+      <p class="first-steps-lead"><strong>Sign up here, then download on a computer</strong>Your assistant runs on a computer, so it can't be downloaded on a phone.</p>
       <ol>
-        <li><span class="first-step-n" aria-hidden="true">1</span><span><strong>On your computer</strong>Go to <span class="first-step-site">closedhand.com</span> to download and set it up</span></li>
-        <li><span class="first-step-n" aria-hidden="true">2</span><span><strong>On this phone</strong>Once setup is complete, talk to Closedhand in the chat apps you already use.</span></li>
+        <li><span class="first-step-n" aria-hidden="true">1</span><span><strong>On this phone</strong>Sign up and claim your personal URL.</span></li>
+        <li><span class="first-step-n" aria-hidden="true">2</span><span><strong>On your computer</strong>Open the email we send you to download and set up Closedhand.</span></li>
+        <li><span class="first-step-n" aria-hidden="true">3</span><span><strong>Back on this phone</strong>Once setup is complete, talk to Closedhand in the chat apps you already use.</span></li>
       </ol>
-      <button type="button" class="send-link" data-send-link><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-8"/></svg><span class="send-link-words">Send yourself the link</span></button>
+      <a class="send-link" id="startHere" href="/start">Sign up on this phone</a>
+      <button type="button" class="send-link-quiet" data-send-link><span class="send-link-words">Or send yourself the link</span></button>
     </div>
 
     <div class="ways computer-only" id="ways">

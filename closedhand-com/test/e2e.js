@@ -30,6 +30,8 @@ const env = {
   ADDRESS_WAITING_PER_NETWORK: '1000',
 };
 const idToken = claims => 'x.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.y';
+// What SES was asked to send, and whether it is refusing.
+const mailed = []; let mailDown = false;
 let db, server, base, sweep, nextClaims = null, challengeSecret = null;
 // Stand-in Google and Microsoft signing keys, for sign-ins a copy passes on
 // (claim-google, claim-microsoft).
@@ -47,7 +49,7 @@ const request = async (url, opts) => {
     const nonce = new URLSearchParams(opts.body).get('code');
     return new Response(JSON.stringify({ id_token: idToken({ ...nextClaims, nonce }) }));
   }
-  if (url.startsWith('https://email.ap-southeast-2.amazonaws.com/')) return new Response('{}');
+  if (url.startsWith('https://email.ap-southeast-2.amazonaws.com/')) { mailed.push(JSON.parse(opts.body)); return new Response('{}', { status: mailDown ? 500 : 200 }); }
   if (url === 'https://api.github.com/repos/Closedhand/Closedhand') return new Response(JSON.stringify({ stargazers_count: 7, forks_count: 2 }));
   // The newest release, and its file's own address handing over to GitHub's file storage.
   // The newest release is read from its update feed, never GitHub's API (which
@@ -117,7 +119,7 @@ const account = async cookie => (await fetch(base + '/api/account', { headers: {
 const json = (method, path, body, headers = {}) => fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body && JSON.stringify(body) });
 
 test('the website pages answer and old dashboard links lead to the finder', async () => {
-  for (const p of ['/', '/privacy', '/terms', '/ethos', '/architecture', '/open', '/account', '/pcl', '/benchmark', '/phone-access/pair']) assert.equal((await fetch(base + p)).status, 200, p);
+  for (const p of ['/', '/privacy', '/terms', '/ethos', '/architecture', '/open', '/start', '/account', '/pcl', '/benchmark', '/phone-access/pair']) assert.equal((await fetch(base + p)).status, 200, p);
   // Every stylesheet, script and image a page links to exists.
   const fs = require('node:fs'), path = require('node:path');
   for (const view of fs.readdirSync(path.join(__dirname, '..', 'views'))) {
@@ -346,6 +348,72 @@ test('personal URL: request, confirm, type the code, take a pass to the relay, c
   // An owner cannot take a second name, even from a new copy.
   const second = await json('POST', '/api/phone-enrollment/approve', { ticket: await ask(newCopy(), 'alex-two') }, signedIn(owner.cookie));
   assert.equal(second.status, 409); assert.match((await second.json()).error, /already has a personal URL, alex\.closedhand\.ai/);
+});
+
+// Signing up on a phone: the account and its personal URL first, Closedhand on
+// a computer later. The computer's setup is the usual one and asks nothing of
+// the phone: claiming with the same sign-in brings the personal URL.
+test('signing up on a phone holds a personal URL, emails the download, and setup with the same sign-in gets it', async () => {
+  const GOOGLE_APP = '123456789012-closedhanddesktop.apps.googleusercontent.com';
+  const { app } = createApp({ db, env: { ...env, GOOGLE_ASSOCIATED_CLIENT_IDS: 'google-client,' + GOOGLE_APP }, request });
+  const srv = await new Promise(r => { const s = app.listen(0, () => r(s)); });
+  const at = 'http://127.0.0.1:' + srv.address().port;
+  const now = Math.floor(Date.now() / 1000), site = { origin: 'https://closedhand.com' };
+  try {
+    const phone = await signIn('google', google('g-phone-nia', 'nia@example.com'), '/start');
+    assert.equal(phone.location, '/start');
+    const cookie = { cookie: phone.cookie, ...site };
+    const before = mailed.length, grants = async () => (await db.query('SELECT count(*)::int AS n FROM starter_grants')).rows[0].n, grantsBefore = await grants();
+    assert.equal((await json('POST', '/api/phone-signup', { acceptedTerms: true }, site)).status, 401, 'only signed in');
+    assert.equal((await json('POST', '/api/phone-signup', { acceptedTerms: true }, { cookie: phone.cookie, origin: 'https://evil.example' })).status, 403, 'only from the site');
+    assert.equal((await json('POST', '/api/phone-signup', {}, cookie)).status, 400, 'the Terms first');
+    assert.equal((await account(phone.cookie)).held, undefined, 'and nothing is held until then');
+
+    const done = await (await json('POST', '/api/phone-signup', { acceptedTerms: true }, cookie)).json();
+    assert.match(done.address, /^[a-z][a-z0-9-]+\.closedhand\.ai$/);
+    assert.deepEqual([done.email, done.provider, done.emailed], ['nia@example.com', 'google', true]);
+    assert.equal(mailed.length, before + 1);
+    const mail = mailed.at(-1), text = mail.Content.Simple.Body.Text.Data;
+    assert.deepEqual(mail.Destination.ToAddresses, ['nia@example.com']);
+    assert.ok(text.includes(done.address) && text.includes('https://closedhand.com/#ways') && text.includes('the same Google account (nia@example.com)'), text);
+    assert.doesNotMatch(text + mail.Content.Simple.Body.Html.Data, /\u2014/);
+    const seen = await account(phone.cookie);
+    assert.deepEqual([seen.held, seen.heldEmailed, seen.address, seen.url], [done.address, true, null, null], 'held, and not set up yet');
+    assert.ok((await db.query("SELECT terms_accepted_at FROM owners WHERE email = 'nia@example.com'")).rows[0].terms_accepted_at);
+    assert.equal(await grants(), grantsBefore, 'the free days wait for the computer');
+    assert.ok((await db.query('SELECT 1 FROM operator_notices WHERE text = $1', [`Closedhand: sign-up on a phone, nia@example.com (Google), holding ${done.address}. Not set up on a computer yet.`])).rowCount);
+
+    // Opened again: the same personal URL, and no second email unless asked, three a day.
+    assert.deepEqual(await (await json('POST', '/api/phone-signup', { acceptedTerms: true }, cookie)).json(), { address: done.address, email: 'nia@example.com', provider: 'google' });
+    for (const sent of [true, true, false]) assert.equal((await (await json('POST', '/api/phone-signup', { again: true }, cookie)).json()).emailed, sent);
+    assert.equal(mailed.length, before + 3);
+    // Another account naming the same address gets it no more mail.
+    const other = await signIn('microsoft', microsoft('11111111-2222-4333-8444-555555555555', '99999999-2222-4333-8444-555555555555', 'nia@example.com'), '/start');
+    assert.equal((await (await json('POST', '/api/phone-signup', { acceptedTerms: true }, { cookie: other.cookie, ...site })).json()).emailed, false);
+    assert.equal(mailed.length, before + 3);
+    // With the mail refused, the page is told it wasn't sent.
+    mailDown = true;
+    const tom = await signIn('google', google('g-phone-tom', 'tom@example.com'), '/start');
+    assert.equal((await (await json('POST', '/api/phone-signup', { acceptedTerms: true }, { cookie: tom.cookie, ...site })).json()).emailed, false);
+    assert.equal((await account(tom.cookie)).heldEmailed, false);
+    mailDown = false;
+
+    // The hold outlives the hourly tidying up, then lets the account go with it.
+    await db.query("UPDATE owners SET updated_at = now() - interval '2 days' WHERE email IN ('nia@example.com', 'tom@example.com')");
+    await db.query('UPDATE held_names SET release_at = now() WHERE hostname = $1', [(await account(tom.cookie)).held]);
+    await sweep();
+    assert.equal((await account(phone.cookie)).held, done.address);
+    assert.equal((await account(tom.cookie)).signedIn, false, 'never set up: forgotten once the hold ends');
+
+    // On the computer: connecting mail in setup claims with that sign-in, and gets that personal URL.
+    const copy = newCopy();
+    const idToken = signedToken({ iss: 'https://accounts.google.com', aud: GOOGLE_APP, sub: 'g-phone-nia', email: 'nia@example.com', email_verified: true, iat: now, exp: now + 3600 }, providerKeys.google.privateKey);
+    const claimed = await (await fetch(at + '/api/phone-enrollment/claim-google', { method: 'POST', headers: { 'Content-Type': 'application/json', ...copy.auth }, body: JSON.stringify({ idToken, acceptedTerms: true }) })).json();
+    assert.deepEqual([claimed.state, claimed.url], ['pending', 'https://' + done.address]);
+    const after = await account(phone.cookie);
+    assert.deepEqual([after.address, after.held], [done.address, undefined], 'the phone\'s page sees it and goes on to open it');
+    assert.deepEqual(await (await json('POST', '/api/phone-signup', { again: true }, cookie)).json(), { address: done.address, setUp: true }, 'nothing left to email');
+  } finally { mailDown = false; srv.close(); await db.query("DELETE FROM operator_notices WHERE text LIKE 'Closedhand: sign-up on a phone%'"); }
 });
 
 test('a confirmation link sent by somebody else cannot point your address at their computer', async () => {

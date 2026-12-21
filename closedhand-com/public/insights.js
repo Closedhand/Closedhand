@@ -426,7 +426,7 @@
   // Each visitor lately: where they are, their device and where they came
   // from, what they reached (download, sign-up), then every step in order.
   const STEP = { page: 'Opened', click: 'Pressed', leave: 'Left', download: 'Downloaded the Mac app', install: 'Fetched the install command',
-    ask: 'Asked the question box', message: 'Sent a message', 'signin-start': 'Started signing in', signin: 'Signed in', signup: 'Signed up', setup: 'Setup' };
+    ask: 'Asked the question box', message: 'Sent a message', 'signin-start': 'Started signing in', signin: 'Signed in', signup: 'Signed up', 'phone-signup': 'Signed up on a phone', setup: 'Setup' };
   const clock = v => new Date(v).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   let regions = null;
   try { regions = new Intl.DisplayNames(['en-GB'], { type: 'region' }); } catch (_) {}
@@ -450,6 +450,7 @@
       const s = v.setup;
       if (kinds.has('signup')) head.append(el('span', 'pill good', 'Signed up'));
       else if (s && !s.finished) head.append(el('span', 'pill warn', s.next ? 'Stopped at ' + s.next : 'In setup'));
+      else if (kinds.has('phone-signup')) head.append(el('span', 'pill warn', 'Signed up on a phone, not on a computer yet'));
       else if (kinds.has('download')) head.append(el('span', 'pill warn', 'Downloaded, no sign-up'));
       // The way in for anyone not on a Mac: a command to copy, so no download.
       else if (v.steps.some(x => x.kind === 'install' || (x.kind === 'click' && /Docker|^Copy$/.test(x.detail || '')))) head.append(el('span', 'pill warn', 'Looked at Docker, no sign-up'));

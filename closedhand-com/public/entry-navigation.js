@@ -12,7 +12,7 @@
   // Where a sign-in may go back to: the pages that sign in on the way, every
   // page whose header offers Sign in (account-nav.js), and the start of a
   // move to Railway, which signs in to send Railway's answer to a personal URL.
-  function signInReturn(value) { return localPath(value, ['/open', '/phone-access/pair', '/account', '/carry-on', '/subscribe', '/assistant-email/confirm',
+  function signInReturn(value) { return localPath(value, ['/open', '/start', '/phone-access/pair', '/account', '/carry-on', '/subscribe', '/assistant-email/confirm',
     '/', '/ethos', '/architecture', '/pcl', '/benchmark', '/pricing', '/privacy', '/terms', '/insights', '/railway/start'], '/open'); }
   function signInError(value) {
     const url = new URL(signInReturn(value), origin);

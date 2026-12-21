@@ -116,14 +116,15 @@ function register(app, { db, sessions, baseUrl, clients, request = fetch, pepper
       if (!claims || claims.nonce !== pending.nonce || !(claims.exp * 1000 > Date.now())) return fail('ID token rejected');
       const identity = provider.identity(claims, clients[key].id);
       if (!identity) return fail('identity rejected');
-      // Claiming a personal URL is where an account begins, and the only
-      // place a sign-in makes one. Everywhere else it only finds an account,
+      // Claiming a personal URL is where an account begins, from setup on a
+      // computer or signing up on a phone (/start), and the only place a
+      // sign-in makes one. Everywhere else it only finds an account,
       // and a sign-in with none goes back saying so: confirming Closedhand's
       // email address never makes a second account beside one made with an
       // account number, and Sign in in a page's header never leaves an empty
       // account holding an email (it did, from Pricing and seven more pages:
       // the pages that only find were listed, and those were not on the list).
-      const claiming = /^\/phone-access\/pair(?=[?#]|$)/.test(back);
+      const claiming = /^\/(phone-access\/pair|start)(?=[?#]|$)/.test(back);
       const owner = claiming ? await ownerFor(db, identity) : await findOwner(db, identity);
       // Said on the pages that can say it; from any other, on My Account.
       const says = /^\/(open|account|carry-on|subscribe|assistant-email\/confirm)(?=[?#]|$)/.test(back);

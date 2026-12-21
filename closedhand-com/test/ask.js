@@ -398,13 +398,13 @@ test('the page: the box and its script are on the home page, and what it says is
   // One short line on a phone and a computer alike, to the download below: a phone's longer
   // Send yourself the link version was too much writing under the box.
   assert.match(script, /unlock\.textContent = handheld \? PHONE_UNLOCKS : UNLOCKS;/);
-  assert.match(script, /var PHONE_UNLOCKS = 'Download to keep chatting, with images and actions';/, 'on one line on a phone, narrow ones too');
+  assert.match(script, /var PHONE_UNLOCKS = 'Sign up to keep chatting, with images and actions';/, 'on one line on a phone, narrow ones too');
   assert.match(script, /var ways = byId\(handheld \? 'firstSteps' : 'ways'\)/, "a phone's goes to the card that says to download on a computer");
-  // A phone's way on is the card's one "Send yourself the link" (send-link.js), sharing
+  // A phone's way on is the card's sign-up (/start), or its one "Send yourself the link" (send-link.js), sharing
   // closedhand.com to open on a computer; the box points to it as a computer's points to Download.
   const sendLink = fs.readFileSync(path.join(__dirname, '..', 'public', 'send-link.js'), 'utf8');
-  assert.match(home, /<div class="first-steps handheld-only" id="firstSteps">[\s\S]*?<button type="button" class="send-link" data-send-link>[\s\S]*?<span class="send-link-words">Send yourself the link<\/span><\/button>\n    <\/div>/);
-  assert.equal((home.match(/Send yourself the link/g) || []).length, 1, 'one such button on the page');
+  assert.match(home, /<div class="first-steps handheld-only" id="firstSteps">[\s\S]*?<a class="send-link" id="startHere" href="\/start">Sign up on this phone<\/a>\n\s*<button type="button" class="send-link-quiet" data-send-link><span class="send-link-words">Or send yourself the link<\/span><\/button>\n    <\/div>/);
+  assert.equal((home.match(/send yourself the link</g) || []).length, 1, 'one such button on the page');
   assert.match(sendLink, /if \(navigator\.share\) return navigator\.share\(\{ title: 'Closedhand', url: HERE \}\)/);
   assert.match(sendLink, /document\.dispatchEvent\(new CustomEvent\('ch-send-link'\)\);/);
   assert.match(script, /document\.addEventListener\('ch-send-link', went\);/, 'sending the link counts as going on to the download');
@@ -414,7 +414,7 @@ test('the page: the box and its script are on the home page, and what it says is
   // it to this box, without "demo", which read as a trial of something paid; "messages", as anything may be sent.
   assert.match(script, /line\.textContent = \(state\.left === 1 \? 'One message' : state\.left \+ ' messages'\) \+ ' left here';/);
   // Used up, phone and computer say the same: the download, and that it needs no card.
-  assert.match(script, /say\(null, \(windows \? 'Set up' : 'Download'\) \+ ' Closedhand below to carry on' \+ \(state\.turns\.length \? ': this conversation will be waiting in the web chat\. ' : '\. '\) \+ NO_CARD\);/);
+  assert.match(script, /say\(null, \(handheld \? 'Sign up' : windows \? 'Set up Closedhand' : 'Download Closedhand'\) \+ ' below to carry on' \+ \(state\.turns\.length \? ': this conversation will be waiting in the web chat\. ' : '\. '\) \+ NO_CARD\);/);
   assert.match(script, /if \(!\(state\.left > 0\)\) \{ note\.hidden = true; return; \}/);
   assert.match(script, /next = document\.createElement\('button'\);[\s\S]*?next\.addEventListener\('click', down\);/);
   // Accuracy and honesty come first: nothing invented, "I don't know" said plainly, working shown and

@@ -15,7 +15,7 @@ const crypto = require('node:crypto');
 const KEEP_DAYS = 365;
 // Steps only a browser running the page, or a person, makes.
 // Starting a sign-in is not one: it is a link any program can follow.
-const RAN = new Set(['arrive', 'click', 'leave', 'ask', 'message', 'signin', 'signup', 'setup']);
+const RAN = new Set(['arrive', 'click', 'leave', 'ask', 'message', 'signin', 'signup', 'phone-signup', 'setup']);
 // A browser with no screen of its own reports headless Chrome's 800x600 and
 // UTC: a program driving a real browser, which runs the page all the same.
 const HEADLESS = /^UTC, .*\b800x600 screen$/;
@@ -117,7 +117,7 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
   }
 
   // Every page a person opens (GET, HTML), with where they came from.
-  const pages = new Set(['/', '/ethos', '/architecture', '/pcl', '/benchmark', '/pricing', '/privacy', '/terms', '/open', '/account', '/carry', '/phone-access/pair', '/subscribe']);
+  const pages = new Set(['/', '/ethos', '/architecture', '/pcl', '/benchmark', '/pricing', '/privacy', '/terms', '/open', '/start', '/account', '/carry', '/phone-access/pair', '/subscribe']);
   function middleware(req, res, next) {
     if (req.method === 'GET' && pages.has(req.path)) record(req, 'page', { path: req.path, source: true });
     next();

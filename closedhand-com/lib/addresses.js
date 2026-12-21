@@ -29,6 +29,8 @@ const { ownerFor, addSignIn, signInsOf, anonymousOwner, isAnonymous } = require(
 const accountNumber = require('./account-number');
 const { connection, network } = require('./included-ai');
 const { field } = require('./operator-notices');
+const { sendEmail } = require('./ses');
+const { signupEmail } = require('./signup-email');
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 // Names a person could mistake for a Closedhand or mail service address.
@@ -461,6 +463,68 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
          code = EXCLUDED.code, attempts = 0, expires_at = EXCLUDED.expires_at, created_at = now()`,
       [t.secret_hash, owner, hostname, sealed]);
     res.json({ state: 'awaiting-code', url, code, ...(mine ? { move: true } : {}) });
+  }));
+
+  // Signing up on a phone, where Closedhand can't run: the account is made by
+  // the sign-in (lib/signin.js), and here a personal URL is held for it and
+  // the way to the download goes to its email, to open on a computer. Setup
+  // there claims with the same sign-in and is given the held name (heldName),
+  // so it goes through every step as it always does, the claim included.
+  // Nothing is set up, and no free days begin, until then. The name is held
+  // for 90 days, and once let go the account goes too (sweep, below).
+  const SIGNUP_HOLD_DAYS = 90, SIGNUP_EMAILS_A_DAY = 3;
+  const mail = { region: env.MAIL_SES_REGION, from: env.MAIL_FROM, key: env.MAIL_AWS_ACCESS_KEY_ID, secret: env.MAIL_AWS_SECRET_ACCESS_KEY };
+  const signupEmailsPerDay = Number.parseInt(env.SIGNUP_EMAILS_PER_DAY || '500', 10);
+  // Whether it went. A Microsoft work account's address is whatever its
+  // directory says, so an address is sent only a few a day whoever asks.
+  async function sendDownload(ownerId, person, hostname) {
+    const to = field(person.email, 254, /[^A-Za-z0-9.!#$%&'*+/=?^_`{|}~@-]/g);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to || '') || to !== person.email || Object.values(mail).some(v => !v) || !pepper) return false;
+    const toHash = crypto.createHmac('sha256', pepper).update('signup-email:' + to.toLowerCase()).digest('hex');
+    const free = await locked(db, async client => {
+      const n = (await client.query(
+        `SELECT count(*) FILTER (WHERE owner_id = $1 OR to_hash = $2)::int AS theirs, count(*)::int AS everyone
+         FROM signup_emails WHERE sent_at > now() - interval '1 day'`, [ownerId, toHash])).rows[0];
+      if (n.theirs >= SIGNUP_EMAILS_A_DAY || n.everyone >= signupEmailsPerDay) return false;
+      await client.query('INSERT INTO signup_emails (owner_id, to_hash) VALUES ($1, $2)', [ownerId, toHash]);
+      return true;
+    });
+    if (!free) return false;
+    try {
+      await sendEmail(mail, { to, ...signupEmail({ hostname, email: to, provider: person.provider, baseUrl }) }, request);
+      await db.query('UPDATE held_names SET emailed_at = now() WHERE hostname = $1 AND owner_id = $2', [hostname, ownerId]);
+      return true;
+    } catch (e) { console.error('[phone sign-up] email not sent:', e.message); return false; }
+  }
+  app.post('/api/phone-signup', wrap(async (req, res) => {
+    const owner = sessions.owner(req);
+    const person = owner && (await db.query('SELECT provider, email, terms_accepted_at FROM owners WHERE id = $1', [owner])).rows[0];
+    if (!person) return res.status(401).json({ error: 'Sign in to claim your personal URL.' });
+    if (req.headers.origin !== baseUrl) return res.status(403).json({ error: 'Open this page on closedhand.com.' });
+    if (person.provider === 'anonymous') throw new Refusal('This account was made with an account number, so it already has its Closedhand.');
+    if (!person.terms_accepted_at && req.body?.acceptedTerms !== true) return res.status(400).json({ error: 'Tick to agree to the Terms first.' });
+    const { hostname, first, has } = await locked(db, async client => {
+      const has = (await client.query('SELECT hostname FROM addresses WHERE owner_id = $1', [owner])).rows[0];
+      if (has) return { hostname: has.hostname, has: true };
+      const kept = await heldName(client, owner);
+      if (!kept && await working(client) >= limit) throw new Refusal(FULL);
+      const hostname = kept || await freeName(client);
+      await client.query(
+        `INSERT INTO held_names (hostname, owner_id, release_at) VALUES ($1, $2, now() + make_interval(days => $3))
+         ON CONFLICT (hostname) DO UPDATE SET release_at = GREATEST(held_names.release_at, EXCLUDED.release_at)`, [hostname, owner, SIGNUP_HOLD_DAYS]);
+      return { hostname, first: !kept };
+    });
+    // Closedhand is set up already: nothing to download.
+    if (has) return res.json({ address: hostname, setUp: true });
+    await agreed(db, owner, req.body);
+    if (first) {
+      await visits?.record(req, 'phone-signup', { detail: hostname, owner });
+      const who = notices && await notices.who(owner);
+      await notices?.queue(`Closedhand: sign-up on a phone, ${who.name}, holding ${hostname}. Not set up on a computer yet.`)
+        .catch(e => console.error('[operator] notice:', e.message));
+    }
+    const emailed = first || req.body?.again === true ? await sendDownload(owner, person, hostname) : null;
+    res.json({ address: hostname, email: person.email, provider: person.provider, ...(emailed === null ? {} : { emailed }) });
   }));
 
   // The copy types in the code its owner was shown. Each try is counted
@@ -928,13 +992,19 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
     res.set('Cache-Control', 'no-store');
     try {
       const owner = sessions.owner(req);
-      let url = null, address = null, email = null, provider = null, person = null, emailVerified = false;
+      let url = null, address = null, held = null, heldEmailed = false, email = null, provider = null, person = null, emailVerified = false;
       if (owner) {
         person = (await db.query('SELECT provider, email, email_verified FROM owners WHERE id = $1', [owner])).rows[0];
         if (person) ({ provider, email } = person), emailVerified = person.email_verified === true;
         const row = person && (await db.query('SELECT hostname, state FROM addresses WHERE owner_id = $1', [owner])).rows[0];
         if (row && validHostname(row.hostname)) address = row.hostname;
         if (row?.state === 'active' && validHostname(row.hostname)) url = 'https://' + row.hostname;
+        // Held for them until a computer claims it: signed up on a phone, or
+        // let go for lack of use.
+        if (person && !row && !req.query.brief) {
+          held = await heldName(db, owner);
+          heldEmailed = !!held && (await db.query('SELECT emailed_at FROM held_names WHERE hostname = $1', [held])).rows[0]?.emailed_at != null;
+        }
       }
       // The header of every page asks three things: whether anyone is signed
       // in, their email and the personal URL to open. The plan, its prices and
@@ -956,7 +1026,7 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
       const details = person ? await detailsOf(owner, req.headers['cf-ipcountry']) : { signIns: [] };
       // The uncensored LLM Closedhand provides, by the name people know it by.
       const model = includedAi.current()?.name || null;
-      res.json({ signedIn: !!person, provider, email, emailVerified, url, address, available: enabled(), includedAi: offered, ...(offered ? { includedAiModel: includedAi.current().chat } : {}), ...(model ? { model } : {}), ...details });
+      res.json({ signedIn: !!person, provider, email, emailVerified, url, address, ...(held ? { held, heldEmailed } : {}), available: enabled(), includedAi: offered, ...(offered ? { includedAiModel: includedAi.current().chat } : {}), ...(model ? { model } : {}), ...details });
     } catch (e) {
       console.error('[addresses] account:', e.message);
       res.status(503).json({ error: 'Could not look up your account. Please try again.' });
@@ -976,6 +1046,7 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
     await db.query("DELETE FROM addresses WHERE activated_at IS NULL AND created_at < now() - interval '24 hours'");
     await db.query('DELETE FROM held_names WHERE release_at <= now()');
     await db.query('DELETE FROM retired_names WHERE release_at <= now()');
+    await db.query("DELETE FROM signup_emails WHERE sent_at < now() - interval '1 day'");
     if ((await db.query("SELECT 1 FROM relay_seen WHERE seen_at > now() - interval '3 hours'")).rowCount) await releaseIdle(db, idleDays);
     await db.query(
       `DELETE FROM owners o WHERE o.updated_at < now() - interval '1 day'

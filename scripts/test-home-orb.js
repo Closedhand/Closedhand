@@ -74,10 +74,12 @@ test('only phones and tablets get the ring, and the header is the way in on ever
   assert.match(home, /function paused\(\) \{ return !onScreen \|\| document\.hidden; \}|function sync\(\) \{\n\s+if \(still \|\| !onScreen \|\| document\.hidden\) smoke\.pause\(\);/);
 });
 
-test('a phone sees the two steps in order and nothing that looks like a download', () => {
-  assert.match(home, /<p class="first-steps-lead"><strong>Download Closedhand on a computer<\/strong>Your assistant runs on a computer, so it can't be downloaded on a phone\.<\/p>/, "a phone is told plainly it can't download it");
-  assert.match(home, /<li><span class="first-step-n" aria-hidden="true">1<\/span><span><strong>On your computer<\/strong>Go to <span class="first-step-site">closedhand\.com<\/span> to download and set it up<\/span><\/li>/);
-  assert.match(home, /<li><span class="first-step-n" aria-hidden="true">2<\/span><span><strong>On this phone<\/strong>Once setup is complete, talk to Closedhand in the chat apps you already use\.<\/span><\/li>/);
+test('a phone sees the three steps in order and nothing that looks like a download', () => {
+  assert.match(home, /<p class="first-steps-lead"><strong>Sign up here, then download on a computer<\/strong>Your assistant runs on a computer, so it can't be downloaded on a phone\.<\/p>/, "a phone is told plainly it can't download it");
+  assert.match(home, /<li><span class="first-step-n" aria-hidden="true">1<\/span><span><strong>On this phone<\/strong>Sign up and claim your personal URL\.<\/span><\/li>/);
+  assert.match(home, /<li><span class="first-step-n" aria-hidden="true">2<\/span><span><strong>On your computer<\/strong>Open the email we send you to download and set up Closedhand\.<\/span><\/li>/);
+  assert.match(home, /<a class="send-link" id="startHere" href="\/start">Sign up on this phone<\/a>/, 'the way on from a phone');
+  assert.match(home, /<li><span class="first-step-n" aria-hidden="true">3<\/span><span><strong>Back on this phone<\/strong>Once setup is complete, talk to Closedhand in the chat apps you already use\.<\/span><\/li>/);
   assert.match(home, /\.first-steps-lead \{ margin: 0 0 \.25rem; text-align: center;/, "the lead sits in the middle of the screen");
   assert.doesNotMatch(home, /first-steps-have/, 'the header signs in, not the foot of the steps');
   assert.doesNotMatch(home, /data-get=|get-sheet|Send link/, 'no Mac app or Docker buttons on a phone, no send sheet');
@@ -236,7 +238,7 @@ test("signing in to find a Closedhand never makes an account: the other provider
   assert.equal(rows.length, 1, 'and nothing was made for it');
   assert.equal(await ownerFor(db, { provider: 'microsoft', subject: 't:o', email: 'mira@example.com' }), 'o2', 'claiming still makes one');
   const signin = read('closedhand-com/lib/signin.js');
-  assert.match(signin, /const claiming = \/\^\\\/phone-access\\\/pair\(\?=\[\?#\]\|\$\)\/\.test\(back\);\n\s*const owner = claiming \? await ownerFor\(db, identity\) : await findOwner\(db, identity\);/, 'only claiming a personal URL makes an account');
+  assert.match(signin, /const claiming = \/\^\\\/\(phone-access\\\/pair\|start\)\(\?=\[\?#\]\|\$\)\/\.test\(back\);/, 'only claiming a personal URL makes an account, in setup or on a phone');
   assert.match(signin, /if \(!owner\) return res\.redirect\(navigation\.noAccount\(says \? back : '\/account', key\)\);/);
   const nav = require('../closedhand-com/public/entry-navigation');
   assert.equal(nav.noAccount('/open?next=%2Fdashboard', 'microsoft'), '/open?next=%2Fdashboard&none=microsoft');
@@ -247,7 +249,7 @@ test("signing in to find a Closedhand never makes an account: the other provider
   for (const [f, page] of [['closedhand-com/public/open.js', 'closedhand-com/views/open.html'], ['closedhand-com/public/account.js', 'closedhand-com/views/account.html']]) {
     assert.match(read(f), /window\.closedhandNoAccount\(\$\('none-note'\), none/, f);
     assert.match(read(page), /<div class="none-note" id="none-note" role="status" hidden><\/div>/, page);
-    assert.match(read(page), /<script src="\/no-account\.js" defer><\/script>\n  <script src="\/send-link\.js" defer><\/script>/, page);
+    assert.match(read(page), /<script src="\/no-account\.js" defer><\/script>/, page);
   }
   assert.match(read('closedhand-com/public/open.js'), /window\.closedhandNoAccount\(\$\('none-note'\), none\);\n\s*\$\('newcomer'\)\.hidden = true;/, 'one way for newcomers, not two');
   {
@@ -264,8 +266,8 @@ test("signing in to find a Closedhand never makes an account: the other provider
       return { text: text(note), way: way && (way.href || way.attrs['data-send-link'] !== undefined && 'send-link'), hidden: note.hidden };
     };
     const phone = say('Mozilla/5.0 (iPhone)', true, null), mac = say('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', false, null), pc = say('Mozilla/5.0 (Windows NT 10.0)', false, null), back = say('Mozilla/5.0 (Macintosh)', false, 'https://sample.closedhand.ai');
-    assert.equal(phone.text, 'No Closedhand account uses this Google sign-in yetYour Closedhand assistant runs on a computer and needs to be set up there to create your account.Send yourself the link');
-    assert.equal(phone.way, 'send-link');
+    assert.equal(phone.text, 'No Closedhand account uses this Google sign-in yetNew to Closedhand? Sign up here, then set Closedhand up on your computer from the email we send you.Sign up on this phone');
+    assert.equal(phone.way, '/start');
     assert.equal(mac.way, '/download/mac');
     assert.match(mac.text, /Download free for Mac$/);
     assert.equal(pc.way, '/');
@@ -452,4 +454,22 @@ test('the account number box says what the number is, on every page that has it'
     assert.match(read('closedhand-com/views/' + v), /<label for="number">Account number<\/label>\n\s+<p class="number-note">The number you were shown at setup if you chose to use Closedhand anonymously, with no email\.<\/p>/, v);
   }
   assert.match(read('closedhand-com/public/site.css'), /\.number-note \{ margin: -\.25rem 0 \.625rem; font-size: \.8125rem;/);
+});
+
+test('signing up on a phone says a computer is needed, asks for the Terms first, and never opens Closedhand partway through setup', () => {
+  const start = read('closedhand-com/views/start.html'), js = read('closedhand-com/public/start.js');
+  assert.match(start, /Claim your personal URL here, then set Closedhand up on your computer\./);
+  assert.match(start, /<input type="checkbox" id="terms-box">/);
+  assert.match(js, /addEventListener\('click', e => \{ if \(!ticked\(\)\) return e\.preventDefault\(\); agreed\.set\(true\); \}\)/, 'both sign-ins wait for the box');
+  // The URL works once setup claims it, with steps still to do on the computer.
+  assert.match(js, /if \(data\.url\) return ready\(\);/);
+  assert.doesNotMatch(js.slice(js.indexOf('function ready()'), js.indexOf('async function claim(')), /location\.(replace|href|assign)/);
+  // Google refuses to sign anyone in inside another app's own browser.
+  const inside = new Function('ua', js.match(/const inside = (.*);/)[1].replace(/^/, 'return ') + ';');
+  const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ';
+  assert.equal(inside(iphone + 'Mobile/15E148 Twitter for iPhone/11.40'), true);
+  assert.equal(inside(iphone + 'Version/26.1 Mobile/15E148 Safari/604.1'), false);
+  assert.equal(inside(iphone + 'CriOS/143.0 Mobile/15E148 Safari/604.1'), false);
+  assert.equal(inside('Mozilla/5.0 (Linux; Android 16; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/143.0 Mobile Safari/537.36'), true);
+  assert.equal(inside('Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36'), false);
 });

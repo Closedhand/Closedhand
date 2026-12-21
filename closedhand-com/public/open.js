@@ -171,6 +171,9 @@
         say(automatic ? 'Opening your Closedhand…' : '');
         // On the computer running Closedhand, opening it there comes first.
         if (automatic && !(await lookingHere) && automatic) location.replace(url);
+      } else if (data.held) {
+        // Signed up on a phone, and not set up on a computer yet.
+        location.replace('/start');
       } else {
         show('not-set-up');
         $('not-set-up-who').textContent = 'No personal URL is linked to ' + who + ' yet.';

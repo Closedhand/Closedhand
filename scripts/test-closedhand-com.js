@@ -169,6 +169,7 @@ test('bug receipts and sign-in return paths stay narrow', () => {
   // The automatic claim's link survives the sign-in round trip whole.
   const auto = '/phone-access/pair#t=abc.def&state=' + 'a'.repeat(32) + '&back=http%3A%2F%2Flocalhost%3A3000%2Fsetup&via=google&hint=sam%40example.com&tried=1';
   assert.equal(navigation.signInReturn(auto), auto);
+  assert.equal(navigation.signInReturn('/start'), '/start', 'signing up on a phone comes back to it');
   assert.equal(navigation.signInReturn('/carry-on'), '/carry-on', 'the carry-on link signs in, then goes on');
   assert.equal(navigation.signInReturn('/insights'), '/insights', "a page's Sign in comes back to that page");
   assert.equal(navigation.signInReturn('/'), '/');
@@ -252,7 +253,7 @@ test('My Closedhand: signed in without a personal URL means Setup is not finishe
   const js = fs.readFileSync(path.join(__dirname, '..', 'closedhand-com', 'public', 'open.js'), 'utf8');
   assert.match(js, /\$\('local-link'\)\.hidden = !\['find', 'not-set-up', 'connecting'\]\.includes\(screen\)/);
   assert.doesNotMatch(html, /Looks like you don|class="route"|get-sheet/, 'no guess, no diagram, no send sheet');
-  assert.match(html, /<p class="aside" id="newcomer" hidden>New to Closedhand\? <a class="computer-only" href="\/">Download it<\/a><span class="handheld-only">Set it up on a computer at closedhand\.com\.<\/span><\/p>/);
+  assert.match(html, /<p class="aside" id="newcomer" hidden>New to Closedhand\? <a class="computer-only" href="\/">Download it<\/a><a class="handheld-only" href="\/start">Sign up on this phone<\/a><\/p>/);
   assert.equal(navigation.LOCAL, 'http://localhost:3000');
   // Where the browser can't look on this computer (Safari), the address that
   // Closedhand left here (carry.js) opens it, once its personal URL answers,

@@ -44,7 +44,7 @@ test("each kind of computer is shown what it can run", () => {
   const pc = home.slice(home.indexOf('id="wayWindows"'), home.indexOf('id="wayDocker"'));
   assert.match(pc, /<code>irm https:\/\/closedhand\.com\/install\.ps1 \| iex<\/code><button type="button" data-copy-install>Copy<\/button>/);
   assert.doesNotMatch(pc, /curl|\| sh/, "nothing that needs a Unix shell");
-  assert.match(read("closedhand-com/public/ask.js"), /\(windows \? 'Set up' : 'Download'\) \+ ' Closedhand below to carry on'/);
+  assert.match(read("closedhand-com/public/ask.js"), /windows \? 'Set up Closedhand' : 'Download Closedhand'\) \+ ' below to carry on'/);
   assert.ok(read("README.md").includes("irm https://closedhand.com/install.ps1 | iex"));
 });
 

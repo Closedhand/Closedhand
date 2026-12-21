@@ -10,7 +10,7 @@
   const providerName = p => p === 'microsoft' ? 'Microsoft' : 'Google';
   const show = screen => {
     for (const id of ['signed-out', 'details', 'deleted']) $(id).hidden = id !== screen;
-    $('plus').hidden = screen !== 'details' || !(data?.plus?.available || ['first-month', 'plus', 'ended', 'maintainer', 'ahead'].includes(data?.plan?.name));
+    $('plus').hidden = screen !== 'details' || !((data?.plus?.available && !data.held) || ['first-month', 'plus', 'ended', 'maintainer', 'ahead'].includes(data?.plan?.name));
   };
   let data = null;
   async function load() {
@@ -48,8 +48,8 @@
     if (away && await window.closedhandAnswers(data.url)) return location.replace(data.url + '/dashboard#account' + (['welcome', 'extended', 'ahead', 'carrying'].includes(back) ? '/' + back : ''));
     show('details');
     $('why-here').hidden = !away;
-    $('acct-address').textContent = data.address || 'No personal URL yet';
-    $('acct-address-note').textContent = data.address ? 'Your personal URL' : 'Setup on your computer gives Closedhand one.';
+    $('acct-address').textContent = data.address || data.held || 'No personal URL yet';
+    $('acct-address-note').textContent = data.address ? 'Your personal URL' : data.held ? 'Held for you until you set Closedhand up on your computer.' : 'Setup on your computer gives Closedhand one.';
     // Every account connected at setup signs in here, the first one first.
     const signIns = data.signIns && data.signIns.length ? data.signIns : [{ provider: data.provider, email: data.email }];
     $('acct-who').textContent = data.anonymous ? 'Signed in with your account number' : signIns.map(s => providerName(s.provider) + (s.email ? ': ' + s.email : '')).join(' · ');
