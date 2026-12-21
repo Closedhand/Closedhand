@@ -52,7 +52,7 @@ test('a task steps with the chat model and the stronger model writes its answer'
   // The answer: the stronger model's, thinking in full, with no tools.
   assert.match(agents, /const writer = finalText\.trim\(\) && !pageWritten \? thinkerFor\(userId, userStore, currentTask\?\.runtime\) : null;/);
   assert.match(agents, /lastStatus = "Thinking it through to write your answer";\n\s*showLive\(lastStatus\);/, 'said on the line: it can think for two minutes with no step to show');
-  assert.match(agents, /createAgentResponse\(writer\.client, \{ model: writer\.model, effort: "strong", max_tokens: 8000, system: systemPrompt, \.\.\.request\(asked\), \.\.\.\(change \? \{ tools: \[change\] \} : \{ tool_choice: \{ type: "none" \} \}\) \}, provider, \{ timeoutMs: THINK_MS \}\);/);
+  assert.match(agents, /createAgentResponse\(writer\.client, \{ model: writer\.model, effort: "strong", max_tokens: 8000, system: systemPrompt, \.\.\.\(change \? pages\.onlyCalls\(request\(asked\), \[change\]\) : \{ \.\.\.request\(asked\), tool_choice: \{ type: "none" \} \}\) \}, provider, \{ timeoutMs: THINK_MS \}\);/);
   assert.match(agents, /if \(endsTask\(e\)\) throw e;\n\s+console\.log\(`Agent \$\{taskId\} answer not from the stronger model/, "a failure leaves the steps' own answer; a stop ends the task");
   assert.match(agents, /const endsTask = \(e\) => e\?\.code === "TASK_STOPPED" \|\| e\?\.code === "TASK_BUDGET_EXCEEDED";/);
   // Strong effort sends no thinking switch to the TEE's models: they think in full.
@@ -62,6 +62,32 @@ test('a task steps with the chat model and the stronger model writes its answer'
   // A routine's run is marked light, a question's thought.
   assert.match(read('lib/scheduling.js'), /startAgent\(targetUserId, deliverPlatform, targetChatId, schedule\.prompt, [^\n]*, from, \{ light: true \}\);/);
   assert.match(agents, /\.\.\.\(options\.light \? \{ light: true \} : \{\}\), \.\.\.\(options\.thought \? \{ thought: true \} : \{\}\) \}\);/);
+});
+
+test('a page call is sent with the page calls alone, whatever the chat had loaded', async () => {
+  assert.match(read('lib/agents.js'), /ask: \(m\) => createAgentResponse\(by\.client, \{[^\n]*\.\.\.require\("\.\/page-writer"\)\.onlyCalls\(request\(m\), require\("\.\/page-writer"\)\.PAGE_CALLS\.map/);
+  const { request } = require('../lib/model-wire');
+  const { announcement } = require('../lib/announced-tools');
+  const { onlyCalls } = require('../lib/page-writer');
+  const tool = (name) => ({ name, description: `${name}.`, input_schema: { type: 'object', properties: {} } });
+  const page = [tool('save_report'), tool('agent_report_update')];
+  const messages = [
+    { role: 'user', content: [{ type: 'text', text: 'Fill in the allotment form for Dara.' }] },
+    announcement([tool('drive_search'), tool('calendar_list')]),
+    { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'drive_search', input: {} }] },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'Plot 14' }] },
+  ];
+  const wasFetch = global.fetch; let sent = null;
+  global.fetch = async (url, o) => { sent = JSON.parse(o.body); return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }), { status: 200, headers: { 'content-type': 'application/json' } }); };
+  const conn = { backend: 'custom', provider: 'other', baseUrl: 'https://llm.invalid/v1', apiKey: 'fixture', capabilities: {} };
+  try {
+    await request(conn, { model: 'm', max_tokens: 9, messages, tools: page });
+    const before = sent;
+    assert.equal(before.tools.length, 4, 'as they are, the announced tools join the list');
+    await request(conn, { model: 'm', max_tokens: 9, ...onlyCalls({ messages, tools: [tool('other')] }, page) });
+    assert.deepEqual(sent.tools.map((t) => t.function.name), ['save_report', 'agent_report_update']);
+    assert.deepEqual(sent.messages, before.messages, 'and nothing said or found is left out');
+  } finally { global.fetch = wasFetch; }
 });
 
 test('a question that needs careful thought goes to a task before the fast model answers', () => {
