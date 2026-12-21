@@ -10,7 +10,7 @@ const { fairUseMonth } = require('./months');
 const { needsOf } = require('./needs');
 
 const REPO = 'Closedhand/Closedhand';
-const INSTALL_SCRIPT = `https://raw.githubusercontent.com/${REPO}/main/install.sh`;
+const INSTALL_SCRIPT = `https://raw.githubusercontent.com/${REPO}/main/install`;
 const GITHUB_TTL = 15 * 60000;
 // The workflows on main whose last run the page shows.
 const WORKFLOWS = { checks: 'Checks', mac: 'Build desktop app', images: 'Build self-host images' };
@@ -37,16 +37,20 @@ function register(app, { db, sessions, render, env = process.env, request = fetc
     }
   };
 
-  // The short install command, curl -fsSL https://closedhand.com/install | sh.
+  // The short install commands: curl -fsSL https://closedhand.com/install | sh,
+  // and irm https://closedhand.com/install.ps1 | iex on Windows. A browser that
+  // opens either (someone on Windows did, and got a script to read) goes to the
+  // ways to get Closedhand instead, which show the line for its computer.
   // Adds one to today's count (nothing about who asked) and sends curl on to
   // the script in the repository. A count that fails never stops an install.
-  app.get('/install', async (req, res) => {
+  app.get(['/install', '/install.ps1'], async (req, res) => {
+    if (/\btext\/html\b/.test(req.get('accept') || '')) return res.set({ 'Cache-Control': 'no-store', Vary: 'Accept' }).redirect(302, '/#ways');
     visits?.record(req, 'install', { always: true });
     try {
       await db.query(`INSERT INTO install_fetches (day, fetches) VALUES (current_date, 1)
         ON CONFLICT (day) DO UPDATE SET fetches = install_fetches.fetches + 1`);
     } catch (e) { console.error('[install] Could not count a fetch:', e.message); }
-    res.set('Cache-Control', 'no-store').redirect(302, INSTALL_SCRIPT);
+    res.set('Cache-Control', 'no-store').redirect(302, INSTALL_SCRIPT + (req.path === '/install.ps1' ? '.ps1' : '.sh'));
   });
 
   // Download free for Mac: the newest release's file, sent straight from

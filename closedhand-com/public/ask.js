@@ -155,7 +155,9 @@
   // On a computer the conversation moves into Closedhand (carry.js), so it
   // continues; a phone's line says keep chatting (its browser is not where
   // Closedhand is), short enough for one line on narrow phones too.
-  var UNLOCKS = 'Download to continue this conversation, plus image generation, agentic assistance and more';
+  // A Windows PC has steps to follow there, not a download.
+  var windows = document.documentElement.classList.contains('windows');
+  var UNLOCKS = (windows ? 'Set up Closedhand' : 'Download') + ' to continue this conversation, plus image generation, agentic assistance and more';
   var PHONE_UNLOCKS = 'Download to keep chatting, with images and actions';
   function unlockLine() {
     if (unlock) { unlock.hidden = false; return; }
@@ -221,7 +223,7 @@
   // none left stays where it is.
   function over(asked) {
     box.classList.add('done');
-    say(null, 'Download Closedhand below to carry on' + (state.turns.length ? ': this conversation will be waiting in the web chat. ' : '. ') + NO_CARD);
+    say(null, (windows ? 'Set up' : 'Download') + ' Closedhand below to carry on' + (state.turns.length ? ': this conversation will be waiting in the web chat. ' : '. ') + NO_CARD);
     note.hidden = true;
     foldAway(asked);
     if (asked) call();
@@ -432,5 +434,5 @@
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(input.value); }
   });
   // Going on to the download after asking is counted, and nothing else is.
-  ['macAppLink', 'copyInstall'].forEach(function (id) { var el = byId(id); if (el) el.addEventListener('click', went); });
+  document.querySelectorAll('#macAppLink, [data-copy-install]').forEach(function (el) { el.addEventListener('click', went); });
 })();

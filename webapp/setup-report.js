@@ -24,7 +24,7 @@ function computerOf() {
   let disk = null;
   try { const s = require("fs").statfsSync(os.homedir()); disk = Math.round(s.bavail * s.bsize / 1e9); } catch (_) {}
   computer = {
-    kind: mac ? "Mac" : process.platform,
+    kind: mac ? "Mac" : process.env.CLOSEDHAND_ON_WINDOWS ? "Windows" : process.platform,
     model: mac ? run("sysctl", ["-n", "hw.model"]) : null,
     chip: os.cpus()[0]?.model || null,
     memoryGb: Math.round(os.totalmem() / 1e9),

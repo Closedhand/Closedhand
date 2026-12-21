@@ -34,6 +34,12 @@ Assistants from the big AI labs run on their servers, with their models, on thei
 curl -fsSL https://closedhand.com/install | sh
 ```
 
+On Windows, open Docker Desktop, then run this in PowerShell instead:
+
+```powershell
+irm https://closedhand.com/install.ps1 | iex
+```
+
 Or, if piping a script into your shell is what you self-host to avoid, download it, read it (it is short) and run it:
 
 ```sh

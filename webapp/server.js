@@ -2179,7 +2179,7 @@ app.get("/api/move/status", (req, res) => {
 app.get("/api/update", async (req, res) => {
   const releases = require("./release-check");
   const s = await releases.status();
-  res.json({ newer: s.newer, kind: s.kind, line: s.kind === "docker" ? releases.INSTALL_LINE : null });
+  res.json({ newer: s.newer, kind: s.kind, ...(s.kind === "docker" ? releases.step() : { where: null, line: null }) });
 });
 
 // BYOK spend: daily token rollups for Usage in My Account, with what they cost. Registered after

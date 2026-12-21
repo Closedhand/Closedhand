@@ -893,6 +893,13 @@ test('the insights page shows everything closedhand.com holds, and only to a Goo
   assert.equal(install.status, 302);
   assert.equal(install.headers.get('location'), 'https://raw.githubusercontent.com/Closedhand/Closedhand/main/install.sh');
   await fetch(base + '/install', { redirect: 'manual' });
+  const windows = await fetch(base + '/install.ps1', { redirect: 'manual' });
+  assert.equal(windows.headers.get('location'), 'https://raw.githubusercontent.com/Closedhand/Closedhand/main/install.ps1');
+  // Opened in a browser, either one shows the ways instead of a script, and counts as no install.
+  for (const p of ['/install', '/install.ps1']) {
+    const seen = await fetch(base + p, { redirect: 'manual', headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' } });
+    assert.equal(seen.headers.get('location'), '/#ways', p);
+  }
 
   // Download for Mac goes straight to the file in GitHub's storage, never
   // through a github.com page.
@@ -950,7 +957,7 @@ test('the insights page shows everything closedhand.com holds, and only to a Goo
   assert.ok('you' in data.urls && 'you' in data.managed && 'you' in data.email, 'each with the maintainer\'s share beside it');
   assert.equal(typeof data.managed.you.maintainer, 'number', 'the maintainer\'s own Managed Models, counted apart from free days and subscriptions');
   assert.ok(data.weeks.every(w => 'you_accounts' in w && 'you_claimed' in w));
-  assert.equal(data.installs.total, before + 2);
+  assert.equal(data.installs.total, before + 3);
   assert.equal(data.weeks.length, 8);
   assert.equal(data.weeks.at(-1).installs >= 2, true, 'this week counts today\'s fetches');
   assert.equal(data.weeks.at(-1).accounts >= 1, true, 'this week counts the accounts made today');

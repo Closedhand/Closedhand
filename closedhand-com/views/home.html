@@ -8,7 +8,9 @@
 <script>
   // A Mac is marked before anything is drawn: its download stands alone, as
   // the Docker way is for other computers.
+  // A Windows PC is too: what it can run comes first there, as steps.
   if (/Macintosh/.test(navigator.userAgent)) document.documentElement.classList.add('mac');
+  else if (/Windows NT/.test(navigator.userAgent)) document.documentElement.classList.add('windows');
 </script>
 <script>
   // On a phone or tablet the still smoke ring is the first thing in view:
@@ -632,6 +634,12 @@ body.chat-active .mon-area { display:none; }
   }
   .way-docker { margin-top: .875rem; }
   html.mac .way-docker { display: none; }
+  html:not(.windows) .way-windows, html.windows :is(.way-app, .way-docker) { display: none; }
+  .way-windows .first-steps { max-width: 35rem; padding: 1rem 1.125rem; }
+  .way-windows .first-steps li { align-items: start; }
+  .way-windows .first-steps li a { color: var(--fg); text-decoration: underline; text-underline-offset: .1875rem; text-decoration-color: rgba(var(--fg-rgb),0.3); }
+  .way-windows .install { margin: .5rem 0 0; width: 100%; box-sizing: border-box; }
+  .way-windows .install code { font-size: .8125rem; word-break: normal; overflow-wrap: anywhere; }
   .way-docker > summary { display: inline; list-style: none; cursor: pointer; font-size: var(--ui-label); line-height: 1.55; color: var(--muted); text-decoration: underline; text-underline-offset: .1875rem; text-decoration-color: rgba(var(--fg-rgb),0.3); }
   .way-docker > summary::-webkit-details-marker { display: none; }
   .way-docker > summary:hover, .way-docker[open] > summary { color: var(--fg); }
@@ -1042,11 +1050,24 @@ body.chat-active .mon-area { display:none; }
           <span class="way-meta" id="macAppNote"></span>
         </p>
       </div>
+      <!-- On a Windows PC: Docker Desktop, then one line in PowerShell
+           (install.ps1). The Mac download is a quiet line under it. -->
+      <div class="way way-windows" id="wayWindows">
+        <div class="first-steps">
+          <p class="first-steps-lead"><strong>Set up Closedhand on this PC</strong>On Windows, Closedhand runs in Docker Desktop, which is free for personal use.</p>
+          <ol>
+            <li><span class="first-step-n" aria-hidden="true">1</span><span><strong>Install Docker Desktop</strong>Download it from <a href="https://www.docker.com/products/docker-desktop/" rel="noopener">docker.com</a> and open it.</span></li>
+            <li><span class="first-step-n" aria-hidden="true">2</span><span><strong>Open PowerShell</strong>Press the Windows key, type PowerShell and press Enter.</span></li>
+            <li><span class="first-step-n" aria-hidden="true">3</span><span><strong>Paste this line and press Enter</strong>Setup opens in your browser when it finishes.<span class="install"><code>irm https://closedhand.com/install.ps1 | iex</code><button type="button" data-copy-install>Copy</button></span></span></li>
+          </ol>
+        </div>
+        <p class="ways-note"><a href="https://github.com/Closedhand/Closedhand/blob/main/install.ps1" rel="noopener">Read the install script first</a><a href="/download/mac">Download for a Mac instead</a></p>
+      </div>
       <details class="way way-docker" id="wayDocker">
         <summary>Not on a Mac? Run it with Docker</summary>
         <div class="install">
           <code id="installLine">curl -fsSL https://closedhand.com/install | sh</code>
-          <button type="button" id="copyInstall">Copy</button>
+          <button type="button" id="copyInstall" data-copy-install>Copy</button>
         </div>
         <p class="ways-note"><a href="https://github.com/Closedhand/Closedhand#readme" rel="noopener">Read the install script first</a></p>
       </details>
@@ -1424,12 +1445,15 @@ body.chat-active .mon-area { display:none; }
 
 <script>
 (function () {
-  var btn = document.getElementById('copyInstall'), line = document.getElementById('installLine');
-  btn.addEventListener('click', function () {
+  document.querySelectorAll('[data-copy-install]').forEach(function (btn) { btn.addEventListener('click', function () {
+    var line = btn.parentNode.querySelector('code');
     var done = function () { btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = 'Copy'; }, 1800); };
     function fallback() { var r = document.createRange(); r.selectNodeContents(line); var s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand('copy'); done(); } catch (e) {} }
     if (navigator.clipboard) navigator.clipboard.writeText(line.textContent).then(done, fallback); else fallback();
-  });
+  }); });
+  // Sent here for the ways to get Closedhand (every "Get Closedhand", and
+  // /install opened in a browser): the line for this computer is open.
+  if (location.hash === '#ways') document.getElementById('wayDocker').open = true;
   // Pressed: the smoke ring swells once, and "Downloading…" shows with a line
   // running along the button for as long as the file takes on an ordinary home
   // connection (50 Mbps, so about two minutes; never under 30 seconds or over

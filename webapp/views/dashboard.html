@@ -5225,7 +5225,7 @@
         if (!r.ok) return;
         var u = await r.json();
         if (!u.newer || u.kind !== 'docker') return;
-        document.getElementById('update-text').textContent = 'A new version of Closedhand is out. To update, open Terminal on the computer running Closedhand and run:';
+        document.getElementById('update-text').textContent = 'A new version of Closedhand is out. To update, open ' + u.where + ' on the computer running Closedhand and run:';
         document.getElementById('update-cmd').textContent = u.line;
         document.getElementById('update-line').hidden = false;
         document.getElementById('update-note').hidden = false;

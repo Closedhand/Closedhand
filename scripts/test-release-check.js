@@ -66,6 +66,7 @@ test("a failed check says nothing new and asks again in an hour", async () => {
 
 test("the step is the installer line", () => {
   assert.equal(releases.howToUpdate("docker"), "To update, open Terminal on the computer running Closedhand and run: curl -fsSL https://closedhand.com/install | sh");
+  assert.equal(releases.howToUpdate("docker", { CLOSEDHAND_ON_WINDOWS: "1" }), "To update, open PowerShell on the computer running Closedhand and run: irm https://closedhand.com/install.ps1 | iex");
   assert.equal(releases.howToUpdate(null), "");
   assert.match(read("install.sh"), /a plain re-run already upgrades and keeps your data/, "running the line again is an update");
   assert.match(read("install.sh"), /else say "Opening Closedhand in your browser: \$DASH_URL"; fi/, "an update opens Closedhand, not the setup page");
@@ -88,5 +89,5 @@ test("a Fixed notice carries the step, and Settings shows it", () => {
   assert.match(read("webapp/server.js"), /app\.get\("\/api\/update", async \(req, res\) => \{/);
   const dash = read("webapp/views/dashboard.html");
   assert.match(dash, /<div class="update-note" id="update-note" hidden>/);
-  assert.match(dash, /'A new version of Closedhand is out\. To update, open Terminal on the computer running Closedhand and run:'/);
+  assert.match(dash, /'A new version of Closedhand is out\. To update, open ' \+ u\.where \+ ' on the computer running Closedhand and run:'/);
 });
