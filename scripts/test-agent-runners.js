@@ -41,12 +41,12 @@ function database(initial = {}) {
   } };
 }
 function harness(options = {}) {
-  const db=database(options.tables), calls=[], sends=[], modules=new Map(), intervals=[];
+  const db=database(options.tables), calls=[], strongCalls=[], sends=[], modules=new Map(), intervals=[];
   const store={ profile:{ settings:{llm_provider:"custom"},display_name:"Fixture" }, notes:{},connections:[], conversations:[], save:async()=>{}, markDirty(){} };
   const ctx={ store:{}, runWithInheritedContext:fn=>fn(), activeUserId:"user", openQuestions:{} };
   const tools=["get_tool_details","search_cache","sandbox_file_download","web_search","sandbox_browse",...(options.tools||[])].map(name=>({name,description:name,input_schema:{type:"object",properties:{}}}));
   const llm={ getUserLLMClient:()=>({client:{messages:{create:async p=>{calls.push(p);return options.model ? options.model(p,calls.length,db) : {stop_reason:"end_turn",content:[{type:"text",text:"The confirmed time is 20:00."}],usage:{input_tokens:100,output_tokens:20}};}}},model:"fixture"}),
-    resolveUserModel:()=>"fixture", getInternalClient:()=>llm.getUserLLMClient(), getStrongerClient:()=>null };
+    resolveUserModel:()=>"fixture", getInternalClient:()=>llm.getUserLLMClient(), getStrongerClient:()=>options.stronger ? {client:{messages:{create:async p=>{strongCalls.push(p);return options.stronger(p,strongCalls.length);}}},model:"stronger"} : null };
   const stubs={ "context":ctx,"db":{supabase:db},"../user-store":{UserStore:{load:async()=>structuredCloneStore()},supabase:db},
     "user-mutex":{acquireUserMutex:async(id,fn)=>fn()},"storage":{swapToCloudStore:s=>{ctx.activeUserStore=s;ctx.store=s;},syncAdapterBack(){},cleanupUserContext(){}},
     "tools/handlers":{isInternalTool:()=>true,handleInternalTool:async(name,input)=>{sends.push({name,input});return options.tool ? options.tool(name,input) : {success:true,source:"fixture",time:"20:00"};}},
@@ -74,7 +74,7 @@ function harness(options = {}) {
         return require(request);
       }},{filename:file});return module.exports;
   }
-  return {db,calls,sends,ctx,load,intervals,store};
+  return {db,calls,strongCalls,sends,ctx,load,intervals,store};
 }
 async function until(predicate){for(let i=0;i<200;i++){if(predicate())return;await new Promise(r=>setTimeout(r,2));}throw Error("Fixture did not finish");}
 const row=(extra={})=>({id:"task",user_id:"user",platform:"dashboard",chat_id:"dashboard",goal:"Read departure",status:"pending",model:"fixture",runtime:{},messages:[],tools_used:[],pending_notes:[],created_at:new Date().toISOString(),...extra});
@@ -324,6 +324,45 @@ test("an answer whose chat app is offline waits and goes once it is back, once",
   assert.equal(h.sends[0][2], "The train leaves at 20:00.");
   assert.equal(h.db.tables.agent_tasks[0].delivery_status, "sent");
   assert.equal(h.store.conversations.length, 1, "and the conversation holds it");
+});
+
+// The quick model kept an unconfirmed number in a visa form's page; the
+// stronger one, which had said to leave it out, only wrote the chat answer
+// (2026-12-21).
+test("a page in a question that needs careful thought is written by the stronger model, the quick one's as its draft", async () => {
+  const use = (name, input, id) => ({ type: "tool_use", id, name, input });
+  const quick = (p, n) => (n === 1 ? { stop_reason: "tool_use", content: [use("save_report", { title: "Allotment form", content: "Plot size: 10 rods", reason: "to sign" }, "q1")], usage: { input_tokens: 10, output_tokens: 5 } }
+    : { stop_reason: "end_turn", content: [{ type: "text", text: "The page is ready; the plot size is still open." }], usage: { input_tokens: 10, output_tokens: 5 } });
+  const better = { title: "Allotment form", content: "Plot size: to confirm", reason: "to sign" };
+  const run = async (stronger, options = { thought: true }) => {
+    const h = harness({ tools: ["save_report"], model: quick, stronger });
+    await h.load("agents").startAgent("user", "web", "self", "Fill in the allotment form so I can sign it", null, null, options);
+    await until(() => ["completed", "partial"].includes(h.db.tables.agent_tasks[0].status));
+    return { h, saved: h.sends.filter((x) => x.name === "save_report").map((x) => x.input.content), row: h.db.tables.agent_tasks[0] };
+  };
+  const good = await run(() => ({ stop_reason: "tool_use", content: [{ type: "text", text: "Checked." }, use("save_report", better, "functions.save_report:0")], usage: { input_tokens: 10, output_tokens: 5 } }));
+  assert.deepEqual(good.saved, ["Plot size: to confirm"], "its page is the one saved, once");
+  assert.equal(good.h.strongCalls.length, 1, "one long turn: the chat answer is the quick model's");
+  assert.equal(good.row.result, "The page is ready; the plot size is still open.");
+  const sent = JSON.stringify(good.h.strongCalls[0].messages);
+  assert.match(sent, /Write the page now/); assert.match(sent, /10 rods/, "with the draft");
+  const used = good.row.messages.flatMap((m) => (Array.isArray(m.content) ? m.content : []));
+  const call = used.find((b) => b.type === "tool_use"), answer = used.find((b) => b.type === "tool_result");
+  assert.match(call.id, /^toolu_/); assert.equal(answer.tool_use_id, call.id, "each call has its result");
+  // No page from it, cut off, or failed: the draft is saved.
+  const say = (text) => ({ stop_reason: "end_turn", content: [{ type: "text", text }], usage: { input_tokens: 10, output_tokens: 5 } });
+  assert.deepEqual((await run((p, n) => say("I will write it."))).saved, ["Plot size: 10 rods"]);
+  assert.deepEqual((await run((p, n) => (n === 1 ? { ...say(""), stop_reason: "max_tokens", content: [use("save_report", { title: "Allotment form", content: "Plot" }, "x")] } : say("Done.")))).saved, ["Plot size: 10 rods"]);
+  assert.deepEqual((await run((p, n) => { if (n === 1) throw new Error("busy"); return say("Done."); })).saved, ["Plot size: 10 rods"]);
+  // The stronger model busy: the chat model writes it again, thinking in full.
+  const again = harness({ tools: ["save_report"], stronger: () => { throw new Error("busy"); },
+    model: (p, n) => (n === 2 ? { stop_reason: "tool_use", content: [use("save_report", better, "z")], usage: { input_tokens: 10, output_tokens: 5 } } : quick(p, n)) });
+  await again.load("agents").startAgent("user", "web", "self", "Fill in the allotment form so I can sign it", null, null, { thought: true });
+  await until(() => ["completed", "partial"].includes(again.db.tables.agent_tasks[0].status));
+  assert.deepEqual(again.sends.filter((x) => x.name === "save_report").map((x) => x.input.content), ["Plot size: to confirm"]);
+  assert.match(JSON.stringify(again.calls[1].messages), /Write the page now/);
+  // An ordinary task's page stays the quick model's.
+  assert.deepEqual((await run(() => say("Done."), {})).saved, ["Plot size: 10 rods"]);
 });
 
 // Asked in the main chat about a project, the answer came to the chat but was

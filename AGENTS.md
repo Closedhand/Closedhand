@@ -263,7 +263,7 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   know it by. The uncensored LLM Closedhand provides is Closedhand Abliterated, the
   name closedhand.com gives it: one LLM of Closedhand's, which switches between abliterated models to
   fit each job (a fast one for chat, quick checks and a task's steps, a stronger one for a question
-  that needs careful thought and for a task's answer), every one in a TEE. Closedhand Abliterated is shown by that name with "Uncensored and running in a TEE, so nobody
+  that needs careful thought, a formal document they will sign or submit, and a task's answer), every one in a TEE. Closedhand Abliterated is shown by that name with "Uncensored and running in a TEE, so nobody
   but you can read what goes in or comes out.", and asked which LLM it runs on, Closedhand says so
   ("I run on Closedhand Abliterated, which switches between abliterated models to fit each job, all
   in a TEE."). Nothing people read names the models behind it, or says Closedhand built them. That Closedhand switches to
