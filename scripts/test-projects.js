@@ -616,7 +616,7 @@ test("a routine can belong to a project: it runs with the project and reports in
   const delivery = read("lib/task-delivery.js");
   assert.match(delivery, /const own = project && message && message\.trimStart\(\)\.startsWith\(project\.emoji\) \? message\.trimStart\(\)\.slice\(project\.emoji\.length\)\.trimStart\(\) : message;\n(?:[^\n]*\n){2}\s*const marked = project && said \? `\$\{project\.emoji\} \$\{said\.trimStart\(\)\}` : said;/, "once, at the start, with the emoji");
   assert.match(delivery, /const inParts = \(t\) => \(project && t \? require\("\.\/follow-on"\)\.markEach\(require\("\.\/follow-on"\)\.withBreaks\(t\), project\.emoji\)/, "and on every part it is sent in");
-  assert.match(delivery, /if \(sentText && project\) await require\("\.\/projects"\)\.said\(row\.user_id, project, sentText\);\n\s*else if \(sentText\)/, "kept in the project's conversation, not the general one");
+  assert.match(delivery, /const inPlace = !!\(project && row\.runtime\?\.inPlace\);\n\s*if \(sentText && project\) await require\("\.\/projects"\)\.said\(row\.user_id, project, sentText, \{ copied: inPlace \}\);\n\s*if \(sentText && \(!project \|\| inPlace\)\)/, "kept in the project's conversation, and in the general one only when asked there");
   assert.match(read("migrations/069_routines_in_projects.sql"), /ALTER TABLE automations ADD COLUMN IF NOT EXISTS project_id uuid REFERENCES projects\(id\) ON DELETE SET NULL;/);
   const server = read("webapp/server.js");
   assert.match(server, /async function routineProject\(userId, id\) \{[\s\S]{0,300}\.eq\("status", "active"\)\.maybeSingle\(\);/);
@@ -653,7 +653,7 @@ test("a task, a routine and each agent of a team in a project work from the proj
   const agents = read("lib/agents.js");
   assert.match(agents, /const systemPrompt = buildAgentSystemPrompt\(subGoal, userStore\) \+ toolScope\.catalog \+ \(limits\.brief \|\| ""\)/, "each agent of a team");
   assert.match(agents, /\+ await require\("\.\/projects"\)\.brief\(userId, projectId, "TASK"\);/, "a task");
-  assert.match(agents, /\{ request: snapshot, threadId: ctx\.activeThreadId \|\| null, \.\.\.\(project \? \{ projectId: project\.id \} : \{\}\), \.\.\.\(options\.light \? \{ light: true \} : \{\}\), \.\.\.\(options\.thought \? \{ thought: true \} : \{\}\) \}\);/, "started in the project's conversation");
+  assert.match(agents, /\{ request: snapshot, threadId: ctx\.activeThreadId \|\| null, \.\.\.\(project \? \{ projectId: project\.id, \.\.\.\(turn\.inPlace \? \{ inPlace: true \} : \{\}\) \} : \{\}\), \.\.\.\(options\.light \? \{ light: true \} : \{\}\), \.\.\.\(options\.thought \? \{ thought: true \} : \{\}\) \}\);/, "started in the project's conversation");
   assert.match(read("lib/agent-team.js"), /runPart\(userId, subGoal, platform, chatId, model, \{ \.\.\.limits, onStep, acts: m\.acts, brief: opts\.brief \}\)/);
   assert.match(read("lib/automations.js"), /brief: await require\("\.\/projects"\)\.brief\(userId, config\.project_id, "WORK", \{ files: false \}\),/, "a routine's team");
   assert.match(read("webapp/server.js"), /\.\.\.\(project \? \{ projectId: project \} : \{\}\) \} \} : \{\}\),/, "a task started on the dashboard with a project chosen");

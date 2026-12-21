@@ -100,7 +100,7 @@ test("background progress: a live line on the web and in chat apps, and elsewher
   assert.equal(box.live("Searching the web... (8m so far)", 8 * 60000), "Searching the web · 8 min");
   assert.equal(box.still("Searching the web... (8m so far)", 8 * 60000), "Still on it, about 8 minutes in: searching the web. I'll send the answer here when it's done.");
   assert.match(agents, /if \(!hasWebChatConnection\(userId\)\) return;/, "the web chat's line follows every task, whichever app it came from (2026-12-10)");
-  assert.match(agents, /sendToUser\(userId, \{ type: "agent_progress", taskId, title: resumeState\?\.title \|\| null, action: progressParts\(status, 0\)\.action, startedAt, project: projectId \|\| null, sandbox: watched, waiting, content: liveLine\(status, Date\.now\(\) - startTime\) \}\);/);
+  assert.match(agents, /sendToUser\(userId, \{ type: "agent_progress", taskId, title: resumeState\?\.title \|\| null, action: progressParts\(status, 0\)\.action, startedAt, project: projectId \|\| null, inPlace: !!resumeState\?\.runtime\?\.inPlace, sandbox: watched, waiting, content: liveLine\(status, Date\.now\(\) - startTime\) \}\);/);
   // By time, not by steps: a task of a few slow steps went ten minutes
   // without a word (2026-12-01). At the start of every step.
   assert.match(agents, /const CHAT_STILL_FIRST_MS = 3 \* 60 \* 1000;\nconst CHAT_STILL_EVERY_MS = 5 \* 60 \* 1000;\nconst CHAT_STILL_MOST = 2;/);
@@ -113,7 +113,7 @@ test("background progress: a live line on the web and in chat apps, and elsewher
   assert.match(agents, /if \(!require\("\.\/status-feed"\)\.isHidden\(block\.name\)\) \{\n\s*lastStatus = describeAgentProgress\(block\.name, toolCallCount, \[\.\.\.toolsUsed\], model, Date\.now\(\) - startTime, block\.input\);\n\s*showLive\(lastStatus\);\n\s*\}\n\s*let result = await withinAllowance\(/, "each step as it starts (scripts/test-progress-text.js)");
   assert.match(agents, /const progressEntry = \{ text: friendlyStatus, action: progressParts\(friendlyStatus, 0\)\.action,/, "kept, for the line after a reload");
   const server = read("webapp/server.js");
-  assert.match(server, /return \{ id: t\.id, title: t\.title \|\| null, action, startedAt: t\.created_at, project: \(t\.runtime && t\.runtime\.projectId\) \|\| null, sandbox: \(asked && asked\.kind === "sign_in"\) \|\| \(t\.tools_used \|\| \[\]\)\.includes\("sandbox_browse"\), waiting: !!asked \};/);
+  assert.match(server, /return \{ id: t\.id, title: t\.title \|\| null, action, startedAt: t\.created_at, project: \(t\.runtime && t\.runtime\.projectId\) \|\| null, inPlace: !!\(t\.runtime && t\.runtime\.inPlace\), sandbox: \(asked && asked\.kind === "sign_in"\) \|\| \(t\.tools_used \|\| \[\]\)\.includes\("sandbox_browse"\), waiting: !!asked \};/);
   assert.match(server, /res\.json\(\{ active, completedToday, completedTotal, failed, avgDuration, running \}\);/);
   assert.match(read("lib/task-delivery.js"), /sendToUser\(String\(row\.user_id\), \{ type: "agent_progress", taskId: row\.id, done: true \}\)/, "the line goes when the result lands, wherever it lands");
   const page = read("webapp/views/index.html");
@@ -124,8 +124,22 @@ test("background progress: a live line on the web and in chat apps, and elsewher
   const clock = {};
   vm.runInNewContext(page.slice(page.indexOf("  function liveAge(ms) {"), page.indexOf("  function tickLive() {")) + "\nthis.age = liveAge;", clock);
   assert.deepEqual([0, 42e3, 12 * 60e3 + 5e3, 63 * 60e3].map(clock.age), ["0:00", "0:42", "12:05", "1 h 3 min"]);
-  assert.match(page, /if \('project' in msg && \(msg\.project \|\| null\) !== \(_openProject \? _openProject\.id : null\)\) \{ if \(line\) line\.remove\(\); return; \}/);
-  assert.match(page, /if \(hasMessages\) running\.forEach\(function \(t\) \{ agentLiveLine\(\{ taskId: t\.id, title: t\.title \|\| null, action: t\.action, startedAt: t\.startedAt, project: t\.project \|\| null, sandbox: !!t\.sandbox, waiting: !!t\.waiting, restore: true \}\); \}\);/);
+  assert.match(page, /if \(!lineShowsHere\(msg\)\) \{ if \(line\) line\.remove\(\); return; \}/);
+  // Asked in Chat about a project, the line is in Chat, and in the project's
+  // conversation; a task of the project's own stays out of Chat (2026-12-21).
+  const where = (open, msg) => {
+    const box = { _openProject: open ? { id: open } : null };
+    vm.runInNewContext(page.slice(page.indexOf("  function lineShowsHere(msg) {"), page.indexOf("  function agentLiveLine(msg) {")) + "\nthis.shows = lineShowsHere;", box);
+    return box.shows(msg);
+  };
+  assert.equal(where(null, { project: "p1", inPlace: true }), true, "asked in Chat about the project");
+  assert.equal(where("p1", { project: "p1", inPlace: true }), true, "and with the project open");
+  assert.equal(where("p2", { project: "p1", inPlace: true }), false);
+  assert.equal(where(null, { project: "p1" }), false, "the project's own work");
+  assert.equal(where(null, { project: null }), true);
+  assert.equal(where("p1", { project: null }), false);
+  assert.equal(where("p1", { done: true }), true, "no project said: wherever it is");
+  assert.match(page, /if \(hasMessages\) running\.forEach\(function \(t\) \{ agentLiveLine\(\{ taskId: t\.id, title: t\.title \|\| null, action: t\.action, startedAt: t\.startedAt, project: t\.project \|\| null, inPlace: !!t\.inPlace, sandbox: !!t\.sandbox, waiting: !!t\.waiting, restore: true \}\); \}\);/);
   assert.match(page, /if \(msg\.restore && line\.querySelector\('\.agent-live-text'\)\.textContent\) \{ tickLive\(\); return; \}/, "the poll brings a line back, never overwrites the live step");
   assert.match(page, /if \(!running\.some\(function \(t\) \{ return agentLiveId\(t\.id\) === el\.id; \}\)\) finishLive\(el\);/);
   assert.match(page, /line\.querySelector\('\.agent-live-text'\)\.textContent = said \|\| 'Done';/);

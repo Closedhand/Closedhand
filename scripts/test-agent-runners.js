@@ -326,6 +326,24 @@ test("an answer whose chat app is offline waits and goes once it is back, once",
   assert.equal(h.store.conversations.length, 1, "and the conversation holds it");
 });
 
+// Asked in the main chat about a project, the answer came to the chat but was
+// kept only in the project's conversation, gone from the chat after a reload
+// (2026-12-21).
+test("an answer about a project, asked in the main chat, is kept in the chat and in the project", async () => {
+  for (const inPlace of [true, false]) {
+    const kept = [];
+    const h = harness({
+      stubs: { projects: { warm: async () => [{ id: "p1", emoji: "\u{1F4E6}", name: "House move" }], said: async (...args) => { kept.push(args); } } },
+      tables: { agent_tasks: [row({ platform: "web", chat_id: "self", status: "completed", delivery_status: "pending", completed_at: new Date().toISOString(), result: "The van fits everything.", runtime: { projectId: "p1", ...(inPlace ? { inPlace: true } : {}) } })] },
+    });
+    await h.load("task-delivery", true).deliverFinished();
+    assert.equal(h.sends[0][2], "\u{1F4E6} The van fits everything.", "said in the chat, with its emoji");
+    assert.equal(kept.length, 1, "kept in the project");
+    assert.equal(!!kept[0][3]?.copied, inPlace, "marked there as in the chat too");
+    assert.deepEqual(h.store.conversations.map((m) => [m.content, m.filedTo]), inPlace ? [["\u{1F4E6} The van fits everything.", "p1"]] : [], inPlace ? "and in the chat it was asked in" : "a project's own task stays in the project");
+  }
+});
+
 test("an answer is kept in the conversation as it was sent, so the web chat never shows it twice", async () => {
   const h = harness({ tables: { agent_tasks: [row({ platform: "web", chat_id: "self", status: "completed", delivery_status: "pending", completed_at: new Date().toISOString(), result: "Couldn't send it \u2014 the sandbox computer won't start." })] } });
   await h.load("task-delivery", true).deliverFinished();

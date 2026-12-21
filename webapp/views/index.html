@@ -5321,12 +5321,21 @@ var weatherGlyph = (function() {
       tl.classList.add('handing');
     });
   }
+  // Its project's conversation, or Chat for no project. Asked in Chat about a
+  // project, it is answered there (lib/projects.js answerInPlace), so its line
+  // is there too: shown only in the project's, it vanished from Chat at its
+  // first step and the wait looked stuck (2026-12-21).
+  function lineShowsHere(msg) {
+    if (!('project' in msg)) return true;
+    var open = _openProject ? _openProject.id : null;
+    return (msg.project || null) === open || (!!msg.inPlace && !open);
+  }
   function agentLiveLine(msg) {
     var line = document.getElementById(agentLiveId(msg.taskId));
     // quiet: its work goes on in a newer task (lib/agents.js pauseForSignIn),
     // so it goes without a word, never "Done".
     if (msg.done) { if (line) { if (msg.quiet) line.remove(); else finishLive(line); } return; }
-    if ('project' in msg && (msg.project || null) !== (_openProject ? _openProject.id : null)) { if (line) line.remove(); return; }
+    if (!lineShowsHere(msg)) { if (line) line.remove(); return; }
     var action = msg.action || String(msg.content || '').replace(/ · \d+ min$/, '') || 'Working on it';
     if (!line) {
       line = document.createElement('div');
@@ -6117,7 +6126,7 @@ var weatherGlyph = (function() {
       // Each running task's live line, in the conversation it belongs to; a
       // line whose task has ended finishes.
       var running = Array.isArray(data.running) ? data.running : [];
-      if (hasMessages) running.forEach(function (t) { agentLiveLine({ taskId: t.id, title: t.title || null, action: t.action, startedAt: t.startedAt, project: t.project || null, sandbox: !!t.sandbox, waiting: !!t.waiting, restore: true }); });
+      if (hasMessages) running.forEach(function (t) { agentLiveLine({ taskId: t.id, title: t.title || null, action: t.action, startedAt: t.startedAt, project: t.project || null, inPlace: !!t.inPlace, sandbox: !!t.sandbox, waiting: !!t.waiting, restore: true }); });
       document.querySelectorAll('.agent-live:not(.done)').forEach(function (el) {
         if (!running.some(function (t) { return agentLiveId(t.id) === el.id; })) finishLive(el);
       });
