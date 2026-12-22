@@ -793,20 +793,20 @@ app.post("/exec", (req, res) => {
 // its time connecting. Steps queue and run one at a time on Closedhand's tab;
 // a step that hangs past its time takes the process with it, and the next
 // step starts a fresh one.
-let browseChild = null, browseBuf = "", browseSeq = 0, browseQueue = Promise.resolve();
+let browseChild = null, browseSeq = 0, browseQueue = Promise.resolve();
 let browseBusy = 0, lastBrowseAt = 0;
-const browseWaiting = new Map(); // id -> { resolve, reject, timer }
+const browseWaiting = new Map(); // id -> { resolve, reject, timer, child }
 function browseProcess() {
   if (browseChild && browseChild.exitCode === null && !browseChild.killed) return browseChild;
   let cmd = PYTHON, args = ["-u", "-m", "browser_helper", "serve"];
   if (SANDBOX_PROFILE) { args = ["-f", SANDBOX_PROFILE, cmd, ...args]; cmd = "/usr/bin/sandbox-exec"; }
   const child = spawn(cmd, args, { cwd: WORKSPACE, env: execEnv(), stdio: ["pipe", "pipe", "pipe"] });
-  browseBuf = "";
+  let buf = "";
   child.stdout.on("data", (d) => {
-    browseBuf += d.toString();
+    buf += d.toString();
     let nl;
-    while ((nl = browseBuf.indexOf("\n")) >= 0) {
-      const line = browseBuf.slice(0, nl); browseBuf = browseBuf.slice(nl + 1);
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl); buf = buf.slice(nl + 1);
       let msg; try { msg = JSON.parse(line); } catch { continue; }
       const waiting = browseWaiting.get(msg.id);
       if (!waiting) continue;
@@ -814,7 +814,9 @@ function browseProcess() {
     }
   });
   child.stderr.on("data", (d) => { const t = d.toString().trim(); if (t) console.error("[browse]", truncate(t, 400)); });
-  const fail = (why) => { for (const [id, w] of browseWaiting) { clearTimeout(w.timer); w.reject(new Error(why)); browseWaiting.delete(id); } };
+  // Only its own steps: a stopped process is gone a moment after the next step
+  // has started on a fresh one.
+  const fail = (why) => { for (const [id, w] of browseWaiting) { if (w.child !== child) continue; clearTimeout(w.timer); w.reject(new Error(why)); browseWaiting.delete(id); } };
   child.on("exit", () => { if (browseChild === child) browseChild = null; fail("The browser helper stopped. Try the step again."); });
   child.on("error", (e) => { if (browseChild === child) browseChild = null; fail(e.message); });
   browseChild = child;
@@ -828,8 +830,9 @@ function browseRequest(body, timeout) {
       try { browseChild && browseChild.kill("SIGKILL"); } catch {}
       reject(new Error(`The browser step was still running after ${Math.round(timeout / 1000)} seconds and was stopped.`));
     }, timeout);
-    browseWaiting.set(id, { resolve, reject, timer });
-    browseProcess().stdin.write(JSON.stringify({ id, ...body }) + "\n");
+    const child = browseProcess();
+    browseWaiting.set(id, { resolve, reject, timer, child });
+    child.stdin.write(JSON.stringify({ id, ...body }) + "\n");
   });
   const next = browseQueue.then(run, run);
   browseQueue = next.catch(() => {});

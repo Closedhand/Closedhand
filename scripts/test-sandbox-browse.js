@@ -26,7 +26,7 @@ function agentQueue(answer) {
       const child = new EventEmitter();
       child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
       child.exitCode = null; child.killed = false;
-      child.kill = () => { child.killed = true; child.emit("exit"); };
+      child.kill = () => { child.killed = true; setTimeout(() => child.emit("exit"), 5); }; // a moment later, as a real one does
       child.stdin = { write: (line) => { const req = JSON.parse(line); answer(req, (result) => child.stdout.emit("data", Buffer.from(JSON.stringify({ id: req.id, result }) + "\n"))); } };
       spawned.push({ cmd, args, child });
       return child;
@@ -57,6 +57,15 @@ test("a step that hangs is stopped, and the next starts a fresh process", async 
   assert.deepEqual(await browseRequest({ op: "step", step: { action: "outline" } }, 500), { ok: true });
   assert.equal(spawned.length, 2);
   assert.equal(spawned[0].child.killed, true);
+});
+
+test("a stopped process fails its own step only, not the one waiting behind it", async () => {
+  const { browseRequest, spawned } = agentQueue((req, reply) => { if (req.op !== "batch") setTimeout(() => reply({ did: req.op }), 40); });
+  const [slow, next] = await Promise.allSettled([browseRequest({ op: "batch", steps: [] }, 50), browseRequest({ op: "where" }, 1000)]);
+  assert.match(slow.reason.message, /was stopped/);
+  assert.deepEqual(next.value, { did: "where" });
+  spawned[1].child.emit("exit");
+  assert.deepEqual(await browseRequest({ op: "settle" }, 1000), { did: "settle" }, "one that stops by itself is replaced");
 });
 
 test("the agent guards the endpoint and knows when Closedhand is browsing", () => {
