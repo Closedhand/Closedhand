@@ -73,12 +73,26 @@ test("a change to a routine they asked for is made from a job too; one something
   assert.match(await gate.lastingAsk({ userId: "u1", store: {}, toolName: "automation_update", input: change, said: "what does that page say?" }), /^\*\*Change the routine "[^"]+"\*\*[\s\S]*Reply "yes" to change it/);
 });
 
+// A job set to switch a routine on at 7am was refused the tool and the routine
+// never ran (2026-12-17).
+test("a job switches a routine on or off when they asked, and asks when they did not", async () => {
+  for (const [toolName, way] of [["automation_resume", "on"], ["automation_pause", "off"]]) {
+    const ask = (said) => gate.lastingAsk({ userId: "u1", store: {}, toolName, input: { name: "marrow-vine-table-check" }, said });
+    answer = true;
+    assert.equal(await ask(`switch ${way} the Marrow & Vine check`), null, toolName);
+    const card = `**Switch ${way} the routine "Marrow vine table check"**\n\nReply "yes" to switch it ${way}, or "no" to leave it.`;
+    assert.equal(await ask(""), card);
+    answer = false;
+    assert.equal(await ask("what does that page say?"), card);
+  }
+});
+
 test("a job takes only the chat's own request as their words, and may make or change a routine", () => {
   const agents = read("lib/agents.js");
   assert.match(agents, /sendGate\.lastingAsk\(\{[^\n]*said: handed \? goal : ""/);
   assert.match(agents, /const handed = currentTask\?\.runtime\?\.request;/);
   const excluded = agents.match(/const EXCLUDED_TOOLS = new Set\(\[([\s\S]*?)\]\)/)[1];
-  for (const name of ["automation_create", "automation_update"]) assert.ok(!excluded.includes(`"${name}"`), name);
+  for (const name of ["automation_create", "automation_update", "automation_pause", "automation_resume"]) assert.ok(!excluded.includes(`"${name}"`), name);
   for (const name of ["automation_delete", "skill_manage"]) assert.ok(excluded.includes(`"${name}"`), name);
 });
 

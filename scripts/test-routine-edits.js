@@ -105,8 +105,8 @@ test("chat has every power over routines the Agents tab has, and a background ru
   const src = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
   assert.match(src("lib/pulse.js"), /"automation_create", "automation_update", "automation_delete", "automation_pause", "automation_resume"/);
   // A task makes or changes one through sendGate.lastingAsk (test-routine-asks.js).
-  assert.match(src("lib/agents.js"), /"automation_delete", "automation_pause", "automation_resume"/);
+  assert.match(src("lib/agents.js"), /const EXCLUDED_TOOLS = new Set\(\[[^\]]*"automation_delete"/);
   const gate = require("../lib/send-gate");
-  assert.ok(gate.lastingCard("automation_update", { name: "x" }));
+  for (const n of ["automation_update", "automation_pause", "automation_resume"]) assert.ok(gate.lastingCard(n, { name: "x" }), n);
   assert.match(require("../lib/confirm-card").taskChangeCard("automation_delete", { name: "old-watch" }), /Delete the routine "Old watch"/);
 });
