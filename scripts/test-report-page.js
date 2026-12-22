@@ -200,9 +200,9 @@ test("dividers render, the title is not repeated, empty headers and unedited rep
 test("every page is under Pages, a week on the list then Archived, whichever chat or agent made it", () => {
   const server = read("webapp/server.js");
   const list = server.slice(server.indexOf('app.get("/api/pages"'), server.indexOf("\napp.", server.indexOf('app.get("/api/pages"') + 1));
-  assert.doesNotMatch(server, /app\.delete\("\/api\/pages\/:id"/, "a page is deleted from the page itself");
+  assert.doesNotMatch(server, /app\.delete\("\/api\/pages\/:id"/, "a page deleted by its own Delete, or several at once from the list");
   const dash = read("webapp/views/dashboard.html");
-  assert.match(dash, /'<div class="auto-card card-stretch-host">' \+\n\s*'<a class="auto-card-header card-open card-stretch" href="\/page\/' \+ encodeURIComponent\(p\.id\) \+ '">'/, "the whole card opens it, as a project's does");
+  assert.match(dash, /'<div class="auto-card card-stretch-host" data-pick="' \+ escAttribute\(p\.id\) \+ '" data-pick-name="' \+ escAttribute\(p\.title \|\| 'Untitled page'\) \+ '">' \+\n\s*'<a class="auto-card-header card-open card-stretch" href="\/page\/' \+ encodeURIComponent\(p\.id\) \+ '">'/, "the whole card opens it, as a project's does");
   assert.doesNotMatch(dash, /confirmPageDelete|>Open page<\/button>' \+\n\s*'<button class="agent-del" title="Delete this page"/);
   assert.match(list, /\.is\("dataset_id", null\)\.lt\("last_opened_at", cutoff\)\.order\("last_opened_at", \{ ascending: false \}\)/, "Archived: not used for a week");
   assert.match(list, /\.is\("dataset_id", null\)\.gte\("last_opened_at", cutoff\)\.order\("last_opened_at", \{ ascending: false \}\)/, "the list: used this week, most recent first");
@@ -224,7 +224,7 @@ test("a saved agent's page is linked in its message, and removing a run keeps it
   assert.match(handlers, /note: run\?\.kind === "agent" \|\| run\?\.kind === "automation"/);
   const delivery = read("lib/task-delivery.js");
   assert.match(delivery, /\.eq\(table === "automation_runs" \? "automation_run_id" : "task_id", row\.id\)/);
-  assert.match(delivery, /const reportId = await reportFor\(db, row, table\) \|\| await tablePage\(row, table, report, destinations\) \|\| await answerPage\(db, row, table, report, destinations\);/);
+  assert.match(delivery, /const reportId = await reportFor\(db, row, table\) \|\| await tablePage\(row, table, report, destinations, store\) \|\| await answerPage\(db, row, table, report, destinations, store\);/);
   const sql = read("migrations/052_pages.sql");
   assert.match(sql, /FOREIGN KEY \(task_id\) REFERENCES agent_tasks\(id\) ON DELETE SET NULL;/);
   assert.match(sql, /ADD COLUMN IF NOT EXISTS automation_run_id uuid REFERENCES automation_runs\(id\) ON DELETE SET NULL;/);

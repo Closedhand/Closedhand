@@ -1,7 +1,7 @@
 // A table in a chat app (lib/chat-tables.js). No chat app shows one, so an
 // answer's figures arrived as a grid of pipes and dashes. There each table
-// goes as one line per row, and the answer is also kept as a page with the
-// table laid out, linked under it. Invented figures throughout.
+// goes as one line per row, and an answer whose table is too big for a phone's
+// picture is also kept as a page with the table laid out, linked under it. Invented figures throughout.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -12,6 +12,10 @@ const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 const tables = require("../lib/chat-tables");
 
 const ANSWER = "Two vans cover it.\n\n[[next]]\n\n| | Buy | Rent |\n|---|---|---|\n| Small van | £18k | £400/mo |\n| **Large van**, refrigerated | £31k | - |\n\nRenting wins under two years.";
+
+// Wider than a phone's picture can show.
+const wide = (text) => text.replace("| | Buy | Rent |\n|---|---|---|", "| | Buy | Rent | Tax | Fuel | Park | Repairs |\n|---|---|---|---|---|---|---|");
+const WIDE = wide(ANSWER);
 
 test("each row goes as a line, its first cell the label, bold where the app shows bold", () => {
   assert.equal(tables.flatten(ANSWER, "whatsapp_linked"),
@@ -56,12 +60,12 @@ function stubs(saved, updated) {
   };
 }
 
-test("a chat answer with a table is kept as a page, linked under the answer, and the chat gets lines", async (t) => {
+test("a chat answer with a table too big for a picture is kept as a page, linked under the answer, and the chat gets lines", async (t) => {
   const saved = [], updated = [];
   const mod = load(stubs(saved, updated), t);
-  const out = await mod.forChatApp({ userId: "u1", platform: "whatsapp_linked", text: ANSWER, asked: "Should we buy or rent the vans for the market stall this year, given we only trade on Saturdays and the market moves to the harbour in spring?" });
+  const out = await mod.forChatApp({ userId: "u1", platform: "whatsapp_linked", text: WIDE, asked: "Should we buy or rent the vans for the market stall this year, given we only trade on Saturdays and the market moves to the harbour in spring?" });
   assert.equal(saved.length, 1);
-  assert.equal(saved[0].content, "Two vans cover it.\n\n| | Buy | Rent |\n|---|---|---|\n| Small van | £18k | £400/mo |\n| **Large van**, refrigerated | £31k | - |\n\nRenting wins under two years.", "the whole answer, the table as a table");
+  assert.equal(saved[0].content, wide("Two vans cover it.\n\n| | Buy | Rent |\n|---|---|---|\n| Small van | £18k | £400/mo |\n| **Large van**, refrigerated | £31k | - |\n\nRenting wins under two years."), "the whole answer, the table as a table");
   assert.equal(saved[0].title, "Should we buy or rent the vans for the market stall this year, given we only trade on Saturdays and the…", "named after the question at first");
   assert.match(out, /^Two vans cover it\.\n\n\[\[next\]\]\n\n\*\*Small van\*\*: Buy £18k, Rent £400\/mo\n[\s\S]*Renting wins under two years\.\n\nOpen the page: https:\/\/example\.test\/page\/page-1$/);
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -71,12 +75,22 @@ test("a chat answer with a table is kept as a page, linked under the answer, and
 test("no second page when the turn made one, and none in the web chat or without a table", async (t) => {
   const saved = [], updated = [];
   const mod = load(stubs(saved, updated), t);
-  assert.equal(await mod.forChatApp({ userId: "u1", platform: "telegram", text: ANSWER, asked: "vans?", madePage: true }), tables.flatten(ANSWER, "telegram"));
-  const linked = ANSWER + "\n\nOpen the page: https://example.test/page/abc";
+  assert.equal(await mod.forChatApp({ userId: "u1", platform: "telegram", text: WIDE, asked: "vans?", madePage: true }), tables.flatten(WIDE, "telegram"));
+  assert.equal(await mod.forChatApp({ userId: "u1", platform: "telegram", text: ANSWER, asked: "vans?" }), tables.flatten(ANSWER, "telegram"), "a table the picture shows whole needs no page");
+  const linked = WIDE + "\n\nOpen the page: https://example.test/page/abc";
   assert.equal(await mod.forChatApp({ userId: "u1", platform: "telegram", text: linked, asked: "vans?" }), tables.flatten(linked, "telegram"));
-  assert.equal(await mod.forChatApp({ userId: "u1", platform: "web", text: ANSWER, asked: "vans?" }), ANSWER);
+  assert.equal(await mod.forChatApp({ userId: "u1", platform: "web", text: WIDE, asked: "vans?" }), WIDE);
   assert.equal(await mod.forChatApp({ userId: "u1", platform: "whatsapp_linked", text: "No table here.", asked: "vans?" }), "No table here.");
   assert.equal(saved.length, 0);
+});
+
+test("a task's page is given a short title when what was asked is long", async (t) => {
+  const saved = [], updated = [], s = stubs(saved, updated);
+  const mod = load(s, t), db = s["../user-store"].supabase;
+  await mod.keepAsPage("u1", ANSWER, { title: "Find out whether buying or renting two vans is better for the Saturday market", db, store: {} });
+  await mod.keepAsPage("u1", ANSWER, { title: "Van costs", db, store: {} });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(updated, [{ title: "Buying or renting vans" }], "a short name is kept");
 });
 
 test("a run's page belongs to its run, so its delivery links it", async () => {
@@ -117,6 +131,6 @@ test("every way an answer reaches a chat app goes through it", () => {
   assert.match(read("lib/messaging.js"), /message = require\("\.\/chat-tables"\)\.flatten\(whole, platform\);/, "background answers, Pulse and reminders");
   assert.match(read("lib/chat-format.js"), /require\("\.\/chat-tables"\)\.flatten\(String\(text\), "whatsapp_linked"\)/, "WhatsApp, a turn from elsewhere copied into the person's own chat included");
   const delivery = read("lib/task-delivery.js");
-  assert.match(delivery, /const reportId = await reportFor\(db, row, table\) \|\| await tablePage\(row, table, report, destinations\) \|\| await answerPage\(db, row, table, report, destinations\);/, "a run's answer");
+  assert.match(delivery, /const reportId = await reportFor\(db, row, table\) \|\| await tablePage\(row, table, report, destinations, store\) \|\| await answerPage\(db, row, table, report, destinations, store\);/, "a run's answer");
   assert.doesNotMatch(delivery, /needsTableAdaptation/, "no model call to rewrite a table");
 });
