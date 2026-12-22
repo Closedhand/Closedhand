@@ -577,3 +577,51 @@ test("a task's step ends with the task's time allowance and with its Stop", asyn
   assert.match((await stopped).error, /stopped/);
   assert.match(src, /let result = await withinAllowance\(async \(\) => \{[\s\S]{0,400}await runTool\(\);[\s\S]{0,300}return require\("\.\/sandbox"\)\.afterPreparing\(userId, first, \(\) => \{ showLive\(lastStatus\); return runTool\(\); \}, showLive\);\n\s+\}, startTime \+ AGENT_TIMEOUT_MS \+ teamMs, require\("\.\/task-model"\)\.currentTask\(\)\?\.signal\);/, "the wait for the sandbox computer counts too");
 });
+// A routine on a timetable, an event or a chain starts where nobody's settings
+// are loaded. Its model was looked up there, so every scheduled run ended with
+// "Choose a chat model in Settings" before it began, kept nowhere and told to
+// nobody.
+const said=(text)=>({stop_reason:"end_turn",content:text?[{type:"text",text}]:[]});
+const watch=(extra={})=>({id:"auto",user_id:"user",name:"harbour-table-watch",status:"active",task_prompt:"Check the Harbour Room for a table. Stay silent unless there is one.",task_model:"fast",task_max_duration:900,platform:"telegram",chat_id:"9",...extra});
+const scheduled=(options={})=>{
+  const h=harness({tables:{automations:[watch(options.auto)]},...options});
+  const asInTheBot=h.load("llm");asInTheBot.resolveUserModel=()=>{if(!h.ctx.activeUserStore)throw Error("Choose a chat model in Settings.");return "fixture";};
+  return h;
+};
+const finished=(h)=>until(()=>["success","partial","failed"].includes(h.db.tables.automation_runs?.[0]?.status));
+test("a routine starts on its timetable with nobody's settings loaded, and runs on the person's model",async()=>{
+  const h=scheduled();
+  await h.load("automations").executeAutomationRun("auto","user",{triggered_by:"scheduled",platform:"telegram",chatId:"9"});await finished(h);
+  const [run]=h.db.tables.automation_runs;
+  assert.equal(run.status,"success");assert.equal(run.model,"fixture");assert.equal(run.delivery_status,"pending");assert.equal(run.full_report,"The confirmed time is 20:00.");
+});
+test("a routine told to stay silent sends nothing when there is nothing to tell, and says so to someone who ran it by hand",async()=>{
+  for(const [by,status] of [["scheduled","sent"],["event","sent"],["chat","pending"],["manual","pending"]]) {
+    const h=scheduled({model:()=>said("[[nothing]]")});
+    await h.load("automations").executeAutomationRun("auto","user",{triggered_by:by,platform:"telegram",chatId:"9"});await finished(h);
+    const [run]=h.db.tables.automation_runs;
+    assert.equal(run.status,"success",by);assert.equal(run.delivery_status,status,by);assert.equal(run.full_report,"It ran and found nothing to tell you.",by);
+    assert.equal(h.calls.length,1,by);
+  }
+});
+test("a routine that writes nothing at all is told how to stay silent",async()=>{
+  const h=scheduled({model:(p,n)=>said(n===1?"":"[[nothing]]")});
+  await h.load("automations").executeAutomationRun("auto","user",{triggered_by:"scheduled",platform:"telegram",chatId:"9"});await finished(h);
+  assert.equal(h.calls.length,2);assert.match(JSON.stringify(h.calls[1].messages),/write only \[\[nothing\]\]/);
+  assert.equal(h.db.tables.automation_runs[0].delivery_status,"sent");
+});
+test("a step that found nothing starts no next step",async()=>{
+  for(const [text,runs] of [["[[nothing]]",1],["A table at 19:30.",2]]) {
+    const h=harness({tables:{automations:[watch({chain_target_id:"next"}),watch({id:"next",name:"next"})]},model:()=>said(text)});
+    await h.load("automations").executeAutomationRun("auto","user",{triggered_by:"scheduled"});
+    await until(()=>h.db.tables.automation_runs.length===runs&&h.db.tables.automation_runs.every(r=>r.status==="success"));
+    await new Promise(r=>setTimeout(r,20));assert.equal(h.db.tables.automation_runs.length,runs);
+  }
+});
+test("only a run started by hand shows its steps in the chat",async()=>{
+  for(const [by,lines] of [["scheduled",0],["event",0],["chat",1]]) {
+    const h=scheduled({model:(p,n)=>n<=5?{stop_reason:"tool_use",content:[{type:"tool_use",id:"t"+n,name:"web_search",input:{query:"q"+n}}]}:said("A table at 19:30.")});
+    await h.load("automations").executeAutomationRun("auto","user",{triggered_by:by,platform:"telegram",chatId:"9"});await finished(h);
+    assert.equal(h.sends.filter(Array.isArray).length,lines,by);
+  }
+});
