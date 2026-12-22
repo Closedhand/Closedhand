@@ -18,6 +18,7 @@ function database(initial = {}) {
     const q = { select() { return q; }, eq(k,v) { filters.push(r => r[k] === v); return q; },
       in(k,v) { filters.push(r => v.includes(r[k])); return q; },
       lt(k,v) { filters.push(r => r[k] < v); return q; },
+      neq(k,v) { filters.push(r => r[k] !== v); return q; }, not(k) { filters.push(r => r[k] != null); return q; },
       or() { filters.push(r => !r.lease_until || new Date(r.lease_until).getTime() < Date.now()); return q; },
       order() { return q; }, limit(n) { count=n; return q; }, single() { single=true; return q; },
       insert(v) { operation="insert";value=v;return q; }, update(v) { operation="update";value=v;return q; },
@@ -602,6 +603,28 @@ test("a routine told to stay silent sends nothing when there is nothing to tell,
     const [run]=h.db.tables.automation_runs;
     assert.equal(run.status,"success",by);assert.equal(run.delivery_status,status,by);assert.equal(run.full_report,"It ran and found nothing to tell you.",by);
     assert.equal(h.calls.length,1,by);
+  }
+});
+// Stopped on its last step, a routine watching for a table messaged that there
+// was none: the write-up was never given the routine's own task.
+test("a routine stopped early keeps to its own rules on when to speak",async()=>{
+  const told="1 May: 19:00 free at the Harbour Room.";
+  for(const [by,answer,status,report] of [["scheduled","[[nothing]]","sent","It ran and found nothing to tell you."],["scheduled","2 May: 18:30 free.","pending",/^This stopped before it finished: [\s\S]*2 May: 18:30 free\.\n\nIt will try again at its next scheduled time\.$/],["manual","No table was free.","pending",/No table was free/]]) {
+    const asks=[];
+    const {stopReason,goAgain}=require("../lib/task-delivery");
+    const h=scheduled({auto:{trigger_type:"scheduled"},stubs:{"task-delivery":{deliverFinished:async()=>{},stopReason,goAgain}},model:(p)=>{
+      const words=JSON.stringify(p.messages);
+      if(/stopped early/.test(words)){asks.push(p.messages[0].content);return said(answer);}
+      return {stop_reason:"tool_use",content:[{type:"tool_use",id:`t${Math.random()}`,name:"web_search",input:{query:"Harbour Room"}}]};
+    }});
+    h.db.tables.automation_runs=[{id:"before",automation_id:"auto",user_id:"user",delivery_status:"sent",full_report:told,status:"success",created_at:"2026-01-01T00:00:00.000Z"}];
+    await h.load("automations").executeAutomationRun("auto","user",{triggered_by:by,platform:"telegram",chatId:"9"});
+    const run=()=>h.db.tables.automation_runs.find((r)=>r.id!=="before");
+    await until(()=>["partial","failed"].includes(run()?.status));
+    assert.equal(run().delivery_status,status,answer);
+    if(typeof report==="string")assert.equal(run().full_report,report);else assert.match(run().full_report,report);
+    assert.equal(asks.length,1);assert.match(asks[0],/TASK:\nCheck the Harbour Room for a table\. Stay silent unless there is one\./);
+    assert.equal(/ALREADY TOLD THEM:\n1 May: 19:00 free/.test(asks[0]),by==="scheduled",by);
   }
 });
 test("a routine that writes nothing at all is told how to stay silent",async()=>{

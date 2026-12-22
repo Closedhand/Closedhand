@@ -379,7 +379,7 @@ test("a background job that failed with nothing to show says what and why, and h
   assert.equal(stopReason(new Error("This task reached its work allowance. Keep the findings gathered so far.")), "it reached the work allowance for one task");
   assert.equal(stopReason(Object.assign(new Error("NEAR AI couldn't prove its enclave just now, so nothing was sent. Try again in a minute."), { status: 503 })), "the connection to the LLM provider kept dropping", "never \"something went wrong\"");
   const outcome = fs.readFileSync(path.join(__dirname, "..", "lib", "task-outcome.js"), "utf8");
-  assert.match(outcome, /if \(report\) report \+= "\\n\\nSay \\"try again\\" and I'll start it fresh\.";/, "unfinished, it says how to go again, in the failed note's words");
+  assert.match(outcome, /\$\{require\("\.\/task-delivery"\)\.goAgain\(row\)\}/, "unfinished, it says how to go again, in the failed note's words");
   // A passing failure is waited out within the task's ten minutes, and a call
   // that never started is asked once more, as one that ran out of time is.
   const model = fs.readFileSync(path.join(__dirname, "..", "lib", "task-model.js"), "utf8");
@@ -470,9 +470,18 @@ test("a stopped task that was to make something says whether it was made, not ho
 
 // The steps are a limit too: a task once used all 50 in nine minutes, warned
 // only of the clock.
-test("an agent is warned of whichever limit runs out first, steps included", () => {
-  const src = fs.readFileSync(path.join(__dirname, "..", "lib", "agents.js"), "utf8");
-  assert.match(src, /const steps = iteration \/ MAX_ITERATIONS;\n\s+const share = Math\.max\(usedShare, work, steps\);/);
-  assert.match(src, /: share === steps \? `\$\{stepsLeft\} step\$\{stepsLeft === 1 \? "" : "s"\} of your step allowance remain`/);
-  assert.match(src, /if \(share >= 0\.85 && allowanceNotes < 2\)/);
+test("a task and a routine are warned of whichever limit runs out first, steps included", () => {
+  const { allowanceNote } = require("../lib/task-model");
+  const at = (step, told, elapsedMs = 0) => allowanceNote({ elapsedMs, timeoutMs: 900000, step, steps: 50, told });
+  assert.equal(at(29, 0), null);
+  assert.match(at(30, 0).note, /20 steps of your step allowance remain\. If the evidence already answers/);
+  assert.equal(at(35, 1), null, "said once");
+  assert.match(at(43, 1).note, /7 steps of your step allowance remain\. Make no more tool calls\./);
+  assert.equal(at(49, 2), null);
+  assert.match(at(2, 0, 800000).note, /about 2 minutes of your time allowance remain/);
+  for (const f of ["agents.js", "automations.js"]) {
+    const src = fs.readFileSync(path.join(__dirname, "..", "lib", f), "utf8");
+    assert.match(src, /const MAX_ITERATIONS = 50;/, f);
+    assert.match(src, /allowanceNote\(\{ elapsedMs: Date\.now\(\) - startTime - teamMs, timeoutMs(: AGENT_TIMEOUT_MS)?, step: iteration, steps: MAX_ITERATIONS, told: allowanceNotes \}\)/, f);
+  }
 });
