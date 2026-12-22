@@ -83,7 +83,7 @@ test("the bot sends every step but a card fill through the lasting connection, a
   assert.equal((browse.match(/sandboxExec\(/g) || []).length, 1, "only the card and address fills run as a one-off script");
   assert.match(browse, /code = wallet\.fillScript\(secret, [^\n]+\);[\s\S]*?code = wallet\.addressScript\(address, [^\n]+\);[\s\S]*?await sandboxExec\(userId, "python", code, 60000\);/);
   const defs = read("lib/tools/definitions.js");
-  assert.match(defs, /enum: \["outline", "read_pages", "batch", "screenshot", "scrape_text", "extract_data", "click", "fill", "press", "wait_for", "eval_js", "upload", "download", "fill_card", "fill_address"\]/);
+  assert.match(defs, /enum: \["outline", "read_pages", "batch", "screenshot", "scrape_text", "extract_data", "click", "fill", "press", "wait_for", "eval_js", "upload", "download", "fill_card", "fill_address", "crypto_request"\]/);
   assert.match(defs, /ref: \{\n\s*type: "number",\n\s*description: "For click, fill, press, wait_for and upload: the \[number\] of the element in the latest outline\./);
   assert.match(read("lib/sandbox.js"), /async function sandboxBrowse\(userId, body, timeoutMs = 60000\) \{/);
 });

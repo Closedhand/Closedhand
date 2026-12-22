@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <script src="/theme.js"></script>
+  <title>__TITLE__ | Closedhand</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/fonts.css">
+  <link rel="stylesheet" href="/interface.css">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: var(--bg); color: rgba(var(--fg-rgb), calc(0.92 + 0.0736 * var(--ink-lift, 0)));
+      font-family: 'DM Sans', system-ui, sans-serif; font-size: 0.9375rem; line-height: 1.55;
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem 1rem;
+      -webkit-font-smoothing: antialiased;
+    }
+    .pay { width: min(27rem, 100%); }
+    .pay > .ch-brand { display: flex; margin-bottom: 2rem; text-decoration: none; color: inherit; }
+    h1 { font-family: 'Fraunces', Georgia, serif; font-size: 1.75rem; font-weight: 500; line-height: 1.2; margin-bottom: 0.875rem; overflow-wrap: anywhere; }
+    p { color: rgba(var(--fg-rgb), calc(0.65 + 0.2275 * var(--ink-lift, 0))); }
+    .ch-lede { font-size: 1.0625rem; color: rgba(var(--fg-rgb), calc(0.8 + 0.16 * var(--ink-lift, 0))); }
+    dl { margin: 1.5rem 0 1.75rem; border-top: 1px solid rgba(var(--fg-rgb), 0.14); }
+    dl > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.625rem 0; border-bottom: 1px solid rgba(var(--fg-rgb), 0.14); }
+    dt { color: rgba(var(--fg-rgb), calc(0.65 + 0.2275 * var(--ink-lift, 0))); white-space: nowrap; }
+    dd { text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    dd.address { font-family: 'SF Mono', Menlo, monospace; font-size: 0.8125rem; user-select: all; -webkit-user-select: all; }
+    .do { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; }
+    .do .cta { text-decoration: none; }
+    .after { margin-top: 1.75rem; font-size: 0.875rem; }
+  </style>
+</head>
+<body>
+  <!-- A shop's crypto payment request, opened on a phone from a chat app, which
+       can't open a wallet itself (webapp/pay-page.js, lib/crypto-checkout.js). -->
+  <main class="pay">
+    <a class="ch-brand" href="/"><img src="/fist.png" alt=""><span>Closedhand</span></a>
+    <h1>__TITLE__</h1>
+    <p class="ch-lede">__LEDE__</p>
+    __REQUEST__
+  </main>
+  <script>
+    var copy = document.getElementById('copy');
+    if (copy) copy.addEventListener('click', function () {
+      navigator.clipboard.writeText(document.getElementById('address').textContent).then(function () {
+        copy.textContent = 'Copied';
+        setTimeout(function () { copy.textContent = 'Copy address'; }, 2000);
+      }).catch(function () { getSelection().selectAllChildren(document.getElementById('address')); });
+    });
+  </script>
+</body>
+</html>

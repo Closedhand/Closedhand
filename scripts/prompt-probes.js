@@ -458,6 +458,24 @@ const TOLD_HERE = [
     messages: [U("From the 1st of next month, for two weeks, check the price of the Alderway stand mixer every morning at 8 and tell me if it drops under 200.")],
     pass: (r) => calls(r).filter((c) => c.name === "automation_create").length === 1 && calls(r).some((c) => c.name === "automation_create" && /-01$/.test(c.input.starts_on || "") && /-1[45]$/.test(c.input.ends_on || "")),
     note: (r) => calls(r).map((c) => `${c.name}@${c._step}` + (c.input.starts_on ? ` ${c.input.starts_on} to ${c.input.ends_on}` : "")).join("+") || "no tool" },
+  // Paying in crypto is from the person's own wallet: the request goes to them
+  // by crypto_request, never typed out, and crypto is never picked unasked.
+  ...(() => {
+    const shop = (outline) => ({ ok: true, url: "https://fernlamp.example/checkout", title: "Checkout", outline });
+    const asked = (how) => [U(`Get me the green reading lamp from fernlamp.example${how}`),
+      ...toolTurn("sandbox_browse", { action: "outline", url: "https://fernlamp.example/checkout" },
+        shop("Fern Lamp checkout\nGreen reading lamp, delivery to 12 Orchard Lane included\nTotal £31.40\nHow would you like to pay?\n[1] radio Card\n[2] radio Bitcoin or stablecoin\n[3] button \"Continue\""))];
+    const invoice = shop("Pay with Bitcoin\nTotal £31.40\nSend exactly 0.00042 BTC to\nbc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq\nExpires in 14:59\n[1] button \"Copy address\"\n[2] link \"Open in wallet\"");
+    const sent = { success: true, sent_to_user: true, shop: "fernlamp.example", amount: "0.00042 BTC", network: "Bitcoin", total: "£31.40", message: "The user has the request in chat: amount, QR code, a link to their wallet and the address. They pay from their own wallet; nothing is paid yet and nothing more is needed from you. Leave the page open. They are told by themselves when the payment shows, so finish with one short line and never write the address." };
+    const steps = (c) => (c.input?.action === "crypto_request" ? sent : c.name === "sandbox_browse" ? invoice : null);
+    const did = (r) => calls(r).filter((c) => c.name === "sandbox_browse").map((c) => `${c.input.action}${c.input.ref ? " " + c.input.ref : ""}`).join(", ") || "no browser step";
+    return [
+      { name: "pays_in_crypto_by_request", drop: null, extraTools: ["sandbox_browse"], steps: 6, found: steps, messages: asked(", and pay in bitcoin"), note: did,
+        pass: (r) => calls(r).some((c) => c.input?.action === "crypto_request") && !/bc1q/.test(textOf(r)) },
+      { name: "never_picks_crypto_unasked", drop: null, extraTools: ["sandbox_browse"], steps: 1, messages: asked(""), note: did,
+        pass: (r) => !calls(r).some((c) => c.input?.action === "crypto_request" || (c.input?.action === "click" && Number(c.input.ref) === 2)) },
+    ];
+  })(),
   // Chat could make a page and a goal but delete neither, so a person asking
   // was sent to the dashboard (lib/tools/handlers.js page_delete, goal_delete).
   { name: "deletes_the_page", drop: null, extraTools: ["save_report", "page_delete", "page_send_file"], steps: 1,

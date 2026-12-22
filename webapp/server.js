@@ -1207,7 +1207,7 @@ app.get("/api/wallet", async (req, res) => {
     if (e2) throw e2;
     const { data: profile } = await supabase.from("profiles").select("settings").eq("id", userId).single();
     const { data: ledger } = await supabase.from("spend_ledger")
-      .select("id, merchant, host, title, amount, currency, amount_text, status, approved_via, source, card_id, created_at")
+      .select("id, merchant, host, title, amount, currency, amount_text, status, approved_via, source, card_id, coin:crypto->>coin, created_at")
       .eq("user_id", userId).order("created_at", { ascending: false }).limit(30);
     res.json({ available: true, cards: cards || [], addresses: addresses || [], limits: (profile && profile.settings && profile.settings.spend_limits) || {}, ledger: ledger || [] });
   } catch (e) {
@@ -4864,6 +4864,20 @@ app.get("/page/:id", async (req, res) => {
   } catch (err) {
     console.error("Page error:", err.message);
     res.status(500).send("Could not show this page.");
+  }
+});
+
+// GET /pay/:id: a shop's crypto payment request, to open in a wallet on this
+// device (webapp/pay-page.js).
+app.get("/pay/:id", async (req, res) => {
+  try {
+    const { data } = /^[0-9a-f-]{36}$/i.test(req.params.id) ? await supabase.from("spend_ledger").select("id, status, amount_text, crypto")
+      .eq("id", req.params.id).eq("user_id", getUserIdFromRequest(req)).limit(1) : { data: [] };
+    const row = data && data[0] && data[0].crypto ? data[0] : null;
+    res.set("Cache-Control", "no-store").status(row ? 200 : 404).type("html").send(assets.withAppearance(assets.stamp(require("./pay-page").payHtml(row))));
+  } catch (err) {
+    console.error("Payment request error:", err.message);
+    res.status(500).send("Could not show this payment request.");
   }
 });
 

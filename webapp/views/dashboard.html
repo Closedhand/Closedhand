@@ -5474,7 +5474,7 @@
           // The page's title without the site's own name before it ("Amazon.co.jp: ", "Example Shop | ").
           var item = String(r.title || '').replace(/^\s*[\w-]+(\.[\w-]+)+\s*[:|]\s*/, '').trim();
           if (item.toLowerCase().indexOf(shop.toLowerCase()) === 0) item = item.slice(shop.length).replace(/^\s*[:|\-]\s*/, '').trim() || item;
-          var label = { completed: 'Paid', auto: 'Paid without asking', approved: 'You approved', asked: 'No answer from you', declined: 'You said no', refused: 'Blocked by your limits', failed: 'Did not go through' }[r.status] || r.status;
+          var label = r.coin && r.status === 'asked' ? 'Waiting for you to pay' : { completed: 'Paid', auto: 'Paid without asking', approved: 'You approved', asked: 'No answer from you', declined: 'You said no', refused: 'Blocked by your limits', failed: 'Did not go through' }[r.status] || r.status;
           var tone = { completed: 'ok', auto: 'ok', approved: 'ok', refused: 'bad', failed: 'bad' }[r.status] || 'quiet';
           return '<div class="wallet-card-row ledger-row"><div class="ledger-main">' +
             '<span class="ledger-shop">' + escHtml(shop) + (amount ? '<span class="ledger-amount">' + escHtml(amount) + '</span>' : '') + '</span>' +

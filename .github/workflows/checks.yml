@@ -180,7 +180,7 @@ jobs:
         run: node --test scripts/test-connections-tab.js
 
       - name: Wallet password check and addresses
-        run: node --test scripts/test-wallet-confirm.js scripts/test-wallet-addresses.js
+        run: node --test scripts/test-wallet-confirm.js scripts/test-wallet-addresses.js scripts/test-crypto-checkout.js
 
       - name: Nothing before the login gate is open by accident
         run: node --test scripts/test-api-before-gate.js

@@ -64,7 +64,7 @@ test("the code goes to every linked chat app, else to the person's email", async
   // Telegram the code comes with a button that copies it in one tap.
   assert.deepEqual(sent[0][2], { copy: "482915" });
   const messaging = require("fs").readFileSync(require("path").join(__dirname, "..", "lib", "messaging.js"), "utf8");
-  assert.match(messaging, /const copy = options\.copy \? \{ reply_markup: \{ inline_keyboard: \[\[\{ text: "Copy code", copy_text: \{ text: String\(options\.copy\) \} \}\]\] \} \} : undefined;\n\s*const tgResult = await ctx\.bot\.sendMessage\(chatId, message, copy\);/);
+  assert.match(messaging, /const copy = options\.copy \? \{ reply_markup: \{ inline_keyboard: \[\[\{ text: options\.copyLabel \|\| "Copy code", copy_text: \{ text: String\(options\.copy\) \} \}\]\] \} \} : undefined;\n\s*const tgResult = await ctx\.bot\.sendMessage\(chatId, message, copy\);/);
   sent.length = 0;
   const twice = await deliver("u1", "482915", "", { db: db([{ platform: "whatsapp", platform_user_id: "dead" }, { platform: "whatsapp_linked", platform_user_id: "7" }]), sendToPlatform, sendToOwner });
   assert.deepEqual(twice, ["your WhatsApp"], "a failed WhatsApp route falls through to the linked one");

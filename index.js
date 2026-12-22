@@ -232,6 +232,8 @@ async function main() {
   // A connected service's long job (a video, say), checked in the background
   // and carried on in its chat when it ends (lib/tool-waits.js).
   require("./lib/tool-waits").start();
+  // Crypto payment requests still open are watched again (lib/crypto-checkout.js).
+  require("./lib/crypto-checkout").start();
   // Messages held in quiet hours go when they end (lib/proactive.js).
   require("./lib/proactive").start();
   // Reply drafts Closedhand made on its own go after 24 hours if untouched (lib/prepared-drafts.js).

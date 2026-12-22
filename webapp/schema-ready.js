@@ -7,7 +7,7 @@
 // and scripts/test-schema-ready.js fails when it is not the folder's newest.
 // The bot's run took about 10 seconds on a new Mac; past LIMIT_MS the webapp
 // goes on regardless, as it did before, and says so.
-const NEWEST = "111_page_copies.sql";
+const NEWEST = "112_crypto_checkout.sql";
 const LIMIT_MS = 2 * 60 * 1000;
 
 let waiting = null;

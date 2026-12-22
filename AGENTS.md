@@ -417,6 +417,12 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   (`lib/send-gate.js` `lastingAsk`). A question for a yes says what would happen in words: no cron
   lines, web addresses, request methods, ids or the LLM's own instructions
   (`lib/cron-words.js`, `lib/plain-change.js`; `scripts/test-routine-asks.js` checks).
+- Paying in crypto is always from the person's own wallet: Closedhand never holds coins or keys. At a
+  checkout, code (`lib/crypto-request.js`), never the LLM, reads the shop's address and amount and checks
+  them, and passes on nothing where they disagree or the network isn't named. The request goes to the chat
+  as an amount, a QR code, a wallet link and the address, and Closedhand says when the shop has seen the
+  payment (`lib/crypto-checkout.js`). The Wallet in Settings stays cards and addresses. Crypto is never
+  chosen unasked. `scripts/test-crypto-checkout.js` checks.
 - A chat app shows an answer as well as the web chat does, with what that app has. What the web chat
   draws, and a table a phone can read, go as a picture with the answer as its caption
   (`lib/answer-pictures.js`, in the web chat's own icons and colours: a new kind of drawing is made in
