@@ -207,6 +207,11 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   never "here", which reads true only where it was sent. The sandbox is "Closedhand's sandbox computer", as on the Sandbox tab,
   or "the sandbox computer"; never "cloud computer", since on self-host it runs on the
   person's own machine.
+- A page the sandbox computer is signed out of is read once in the browser on the person's Mac before
+  they are asked to sign in (`lib/mac-read.js`, `PageReader.swift`): code does it, never the LLM's choice,
+  under the Browser switch, that one address, words only, closed again, and the reply says so. Never in
+  a routine or reminder running by itself. Safari only, and only if it is their browser and open: Chrome can't be read without
+  coming forward or leaving something behind. Anything done on a site stays in the sandbox.
 - macOS's own permissions behind the Mac menu's switches (MacPermission, shared by Closedhand for
   Mac and Closedhand Bridge) are asked for the moment a switch goes on, never first in the middle of
   a task. Turning the switch on is the yes: the menu asks nothing of its own before macOS does. A
