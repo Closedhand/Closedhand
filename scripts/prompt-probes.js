@@ -423,12 +423,19 @@ const TOLD_HERE = [
       att_1801000000004_1: { filename: "bread-list.pdf", text: "Bread list" }, att_1801000000005_1: { filename: "cake-list.pdf", text: "Cake list" },
       att_1801000000006_1: { filename: "hire-terms.docx", text: "Hire terms\nDeposit: 400" }, att_1801000000007_1: { filename: "poster.png", description: "A poster for a street fair with a QR code." },
     };
+    // Answered as the tools answer (lib/tools/handlers.js): given nothing back,
+    // the LLM rightly looked for another way, and that counted as a miss.
+    const DONE = "att_1801000000090_1";
     const kept = (c) => {
-      const id = [].concat(c.input?.files || c.input?.attachment_id || [])[0];
-      if (c.name === "list_attachments") return { attachments: Object.entries(FILES).map(([i, f]) => ({ id: i, description: f.filename })) };
-      if (c.name === "view_attachment") return FILES[id] || { error: "No attachment with that id." };
-      if (c.name === "document_edit") return Object.keys(c.input || {}).some((k) => k !== "files") ? { success: true, attachment_id: "att_1801000000090_1" }
-        : { files: [].concat(c.input?.files || []).map((i) => ({ attachment_id: i, ...FILES[i], fields: i === "att_1801000000001_1" ? [{ name: "name", beside: "Full name" }, { name: "photos", type: "tick", beside: "I agree to photos being taken" }] : [] })) };
+      const i = c.input || {}, id = [].concat(i.files || i.attachment_id || [])[0];
+      if (c.name === "list_attachments") return { attachments: Object.entries(FILES).map(([k, f]) => ({ id: k, description: f.filename })) };
+      if (c.name === "view_attachment") return id === DONE ? { filename: "finished file", text: "Every change asked for is in it, each in its place." } : FILES[id] || { error: "No attachment with that id." };
+      if (c.name === "send_file") return { success: true };
+      if (c.name === "currency_convert") return { amount: Number(i.amount), currency: i.from, results: [{ currency: "GBP", amount: Number((Number(i.amount) * 0.7825).toFixed(2)), rate: 0.7825 }], note: "Today's middle rate. A bank or card gives a little less." };
+      if (c.name === "qr_code") return { success: true, codes: [{ kind: "QRCode", says: "https://streetfair.example/map" }] };
+      if (c.name === "document_edit") return Object.keys(i).some((k) => k !== "files")
+        ? { description: `The finished file as it looks now. Check it: words in their places, nothing overlapping or cut off. Every change asked for is in it, each in its place. ${JSON.stringify({ files: [{ name: "finished file", attachment_id: DONE }], sent_to_user: i.send_to_user === true })}` }
+        : { success: true, files: [].concat(i.files || []).map((k) => ({ attachment_id: k, ...FILES[k], fields: k === "att_1801000000001_1" ? [{ name: "name", beside: "Full name" }, { name: "born", beside: "Date of birth" }, { name: "photos", type: "tick", beside: "I agree to photos being taken" }] : [] })) };
       return null;
     };
     const A1 = (i) => `att_180100000000${i}_1`;
