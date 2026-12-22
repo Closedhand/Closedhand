@@ -8362,6 +8362,19 @@ app.get("/api/sandbox/editables", async (req, res) => {
   catch (e) { res.json({ rects: [] }); }
 });
 
+// What the hidden browser has open while Closedhand works there, shown over
+// the sandbox computer's screen (agent /desktop/hidden). A sandbox computer
+// from before it had this has nothing to show.
+app.get("/api/sandbox/hidden", async (req, res) => {
+  const userId = getUserIdFromRequest(req);
+  const info = await getSandboxInfo(userId).catch(() => null);
+  if (!info) return res.status(404).json({ working: false });
+  res.set("Cache-Control", "no-store");
+  const seen = /^[0-9a-f]{16}$/.test(req.query.seen || "") ? `?seen=${req.query.seen}` : "";
+  try { res.json(await sandboxFetch(info, "GET", `/desktop/hidden${seen}`, null, 12000)); }
+  catch (e) { res.json({ working: false }); }
+});
+
 // The phone's own browser bar, standing in for Chrome's while the screen is
 // phone-shaped (agent /desktop/phone-browser).
 app.post("/api/sandbox/phone-browser", async (req, res) => {

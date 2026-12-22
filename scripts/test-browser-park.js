@@ -83,7 +83,8 @@ test("nothing is tidied while the person's pointer moves", async () => {
 
 test("only work in this browser starts the quiet spell again, not the hidden one's", () => {
   assert.match(server, /if \(DRIVES_SCREEN\.test\(String\(code \|\| ""\)\)\) browserUsed\(\);/);
-  assert.match(server, /const onScreen = engine !== "headless";\n  if \(onScreen\) browserUsed\(\);/);
+  assert.match(server, /const onScreen = engine !== "headless";/);
+  assert.match(server, /if \(onScreen\) \{ browserUsed\(\); hiddenDoneAt = 0; \}/);
   assert.match(server, /const PARK_AFTER_MS = 10 \* 60 \* 1000;/);
   const { box } = parker([], {});
   assert.ok(box.drives.test("p.chromium.connect_over_cdp(os.environ['CDP_URL'])"));

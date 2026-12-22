@@ -105,3 +105,42 @@ test('the web chat wakes the sandbox computer as it opens, and on coming back af
   assert.match(page, /document\.addEventListener\('visibilitychange', wake\);/);
   assert.match(fs.readFileSync(path.join(__dirname, '..', 'desktop/workspace/host.js'), 'utf8'), /Date\.now\(\) - this\.lastUse < 15 \* 60 \* 1000/, 'the 15 minutes it sleeps after');
 });
+
+// Work in the hidden browser drew nothing on the screen, so a task said to be
+// using the sandbox computer looked stopped to whoever opened it (2026-12-22).
+// While there is some, the page open there shows in a small window over it.
+test('work in the hidden browser shows on the screen, and only while there is some', async () => {
+  const vm = require('node:vm');
+  const agent = fs.readFileSync(path.join(__dirname, '..', 'sandbox-image/agent/server.js'), 'utf8');
+  const from = agent.indexOf('const HIDDEN_LINGER_MS');
+  let tabs = [{ type: 'page', url: 'about:blank', webSocketDebuggerUrl: 'blank' }], data = 'cGljdHVyZQ==', asked = 0;
+  const box = {
+    Date, URL, Array, crypto: require('node:crypto'), HEADLESS_PORT: 9223, auth() {}, app: { get() {} },
+    httpJson: async () => { asked++; return tabs; },
+    cdpCall: async () => { if (!data) throw new Error('busy'); return { data }; },
+  };
+  vm.runInNewContext(agent.slice(from, agent.indexOf('app.get("/desktop/hidden"', from)) + '\nthis.view = hiddenView; this.set = (steps, done) => { hiddenSteps = steps; hiddenDoneAt = done; };', box);
+  const view = async (seen = '') => JSON.parse(JSON.stringify(await box.view(seen)));
+
+  assert.deepEqual(await view(), { working: false });
+  assert.equal(asked, 0, 'the hidden browser is left alone when nothing runs there');
+  box.set(1, 0);
+  assert.deepEqual(await view(), { working: true }, 'starting: no page yet');
+  tabs = [...tabs, { type: 'page', url: 'https://www.oldmill.example/book?table=2', webSocketDebuggerUrl: 'mill' }];
+  const first = await view();
+  assert.equal(first.site, 'oldmill.example', 'the site by name, not the whole address');
+  assert.equal(first.picture, data);
+  assert.deepEqual(await view(first.mark), { working: true, site: 'oldmill.example', mark: first.mark }, 'the same picture is not sent twice');
+  data = null;
+  assert.deepEqual(await view(first.mark), { working: true, site: 'oldmill.example' }, 'a page too busy to draw keeps its window');
+  box.set(0, Date.now() - 5000);
+  assert.equal((await view()).working, true, 'kept between steps, while the LLM thinks');
+  box.set(0, Date.now() - 21000);
+  assert.deepEqual(await view(), { working: false });
+  assert.match(agent, /if \(onScreen\) \{ browserUsed\(\); hiddenDoneAt = 0; \}/, 'gone as soon as the work moves to the screen');
+  assert.match(agent, /if \(hiddenWork\) \{ hiddenSteps--; hiddenDoneAt = Date\.now\(\); \}/);
+
+  const page = fs.readFileSync(path.join(__dirname, '..', 'webapp/views/index.html'), 'utf8');
+  assert.match(page, /if \(document\.hidden \|\| !\(_monScreenOn \|\| window\._monDesktopMode\)\)/, 'asked only while the screen runs and is looked at, so a sleeping sandbox computer is not woken');
+  assert.match(page, /site\.textContent = name;/, "a site's name is only ever text");
+});

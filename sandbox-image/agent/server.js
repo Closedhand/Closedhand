@@ -871,6 +871,30 @@ async function ensureHeadless() {
 function stopHeadless() {
   if (headlessChild) { try { headlessChild.kill(); } catch {} headlessChild = null; }
 }
+// What the hidden browser has open, for whoever is looking at the sandbox
+// computer's screen: work there showed nothing on it, so a task said to be
+// using the sandbox looked stopped (2026-12-22). Working lasts a little past
+// each step, since the LLM thinks between them, and ends at once when a step
+// runs on the screen itself. The picture goes only when it differs from the one
+// the asker has (seen), and nothing of it is kept.
+const HIDDEN_LINGER_MS = 20 * 1000;
+let hiddenSteps = 0, hiddenDoneAt = 0;
+async function hiddenView(seen) {
+  if (!hiddenSteps && Date.now() - hiddenDoneAt > HIDDEN_LINGER_MS) return { working: false };
+  const tabs = await httpJson(`http://127.0.0.1:${HEADLESS_PORT}/json/list`, 1500).catch(() => null);
+  const page = (Array.isArray(tabs) ? tabs : []).find((t) => t.type === "page" && t.webSocketDebuggerUrl && /^https?:/.test(t.url || ""));
+  if (!page) return { working: true };
+  const site = new URL(page.url).hostname.replace(/^www\./, "");
+  const shot = await cdpCall(page.webSocketDebuggerUrl, "Page.captureScreenshot", { format: "jpeg", quality: 40 }).catch(() => null);
+  if (!shot || !shot.data) return { working: true, site };
+  const mark = crypto.createHash("sha256").update(shot.data).digest("hex").slice(0, 16);
+  return { working: true, site, mark, ...(mark === seen ? {} : { picture: shot.data }) };
+}
+app.get("/desktop/hidden", auth, async (req, res) => {
+  try { res.json(await hiddenView(String(req.query.seen || ""))); }
+  catch (e) { res.status(503).json({ error: e.message }); }
+});
+
 setInterval(() => { if (headlessChild && !browseBusy && Date.now() - lastHeadlessAt > HEADLESS_IDLE_MS) { stopHeadless(); console.log("[browser] stopped the hidden browser after ten quiet minutes"); } }, 60 * 1000).unref();
 
 app.post("/browse", async (req, res) => {
@@ -884,7 +908,9 @@ app.post("/browse", async (req, res) => {
   if (engine !== undefined && engine !== "visible" && engine !== "headless") return res.status(400).json({ error: "engine must be visible or headless" });
   const timeout = Math.min(timeout_ms || 60000, MAX_TIMEOUT);
   const onScreen = engine !== "headless";
-  if (onScreen) browserUsed();
+  const hiddenWork = !onScreen && ["step", "batch", "read_pages"].includes(op);
+  if (onScreen) { browserUsed(); hiddenDoneAt = 0; }
+  if (hiddenWork) hiddenSteps++;
   const before = onScreen ? new Set(await pageIds()) : null;
   browseBusy++;
   try {
@@ -903,6 +929,7 @@ app.post("/browse", async (req, res) => {
     res.json({ error: e.message });
   } finally {
     browseBusy--; lastBrowseAt = Date.now();
+    if (hiddenWork) { hiddenSteps--; hiddenDoneAt = Date.now(); }
     if (onScreen) {
       browserUsed();
       if (before.size) for (const id of await pageIds()) if (!before.has(id)) botTabs.add(id);
