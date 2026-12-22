@@ -73,6 +73,7 @@ _blank_since = {}
 BLANK_FOR_S = 60
 # How long pages drawn by their own scripts are given to say something.
 WORDS_WAIT_MS = 4000
+WORDS_ENOUGH = 1500  # characters: a page's worth, read without waiting for more
 
 # The sandbox computer holds no passkeys, and no phone can reach it to lend
 # one, so a site asking for a passkey put up the browser's own dialog, which
@@ -391,11 +392,14 @@ _WORDS_JS = """() => {
 }"""
 
 
-def _wait_for_words(pages):
+def _wait_for_words(pages, enough=WORDS_ENOUGH):
     """A page drawn by its own scripts is empty at first. Read then, a booking
     page gave no words at all and was opened twice more to be read
     (2026-12-21). Waits until each says something and has stopped growing, or
-    has a page's worth; a page with plenty already costs one look."""
+    has a page's worth; a page with plenty already costs one look. A page's worth
+    was 200 characters, which a restaurant's name, address and footer came to
+    half a second before its times were drawn, so its dates read as having
+    none (2026-12-22)."""
     until = time.monotonic() + WORDS_WAIT_MS / 1000
     seen, waiting = {}, list(pages)
     while waiting:
@@ -408,7 +412,7 @@ def _wait_for_words(pages):
             said, steady = seen.get(page, (None, 0))
             steady = steady + 1 if n and n == said else 0
             seen[page] = (n, steady)
-            if n < 200 and steady < 3:
+            if n < enough and steady < 3:
                 still.append(page)
         waiting = still
         if not waiting or time.monotonic() >= until:
@@ -427,9 +431,10 @@ def _goto(page, url, timeout=30000):
     page.goto(url, wait_until="domcontentloaded", timeout=timeout)
     try:
         page.wait_for_load_state("networkidle", timeout=5000)
+        enough = 200  # nothing more is on its way
     except Exception:
-        pass  # never settles: carry on with what has rendered
-    _wait_for_words([page])
+        enough = WORDS_ENOUGH  # never settles: carry on with what has rendered
+    _wait_for_words([page], enough)
     _mark(page)
     # A consent tool draws its dialog while the page is still busy, so by
     # here it is up: cleared now, with no wait of its own, as a wait on

@@ -239,10 +239,13 @@ h._page(ctx, 'https://shop.example/'); assert not left.closed, 'not at once: a w
 h._blank_since[left] -= 61
 h._page(ctx, 'https://shop.example/')
 assert left.closed and not popup.closed and not site.closed
-late, full, short, never = Page(words=[0, 0, 400]), Page(words=[900]), Page(words=[40]), Page(words=[0])
-h._wait_for_words([late]); assert late.waited == 500, late.waited
+late, full, short, never = Page(words=[0, 0, 400]), Page(words=[2000]), Page(words=[40]), Page(words=[0])
+h._wait_for_words([late]); assert late.waited == 1250, late.waited
+assert late.words == [400]
 h._wait_for_words([full]); assert full.waited == 0
 h._wait_for_words([short]); assert 0 < short.waited <= 1000, 'a short page is not waited out'
+dates = Page(words=[193, 275, 275, 769]); h._wait_for_words([dates]); assert dates.words == [769], 'read before its times were drawn'
+h._wait_for_words([Page(words=[275])], 200)
 h.WORDS_WAIT_MS = 50; h._wait_for_words([never])
 assert h._pace('a' * 40) == 25 and h._pace('a' * 3000) * 3000 <= 3000
 print('ok')
