@@ -194,8 +194,8 @@ test("the first press goes ahead when what it presses is there just as it was re
 test("Closedhand's pointer is drawn on the screen the person can watch, and nowhere else", () => {
   const helper = read("sandbox-image/agent/browser_helper.py");
   assert.match(helper, /_on_screen = engine == "visible"/);
-  assert.match(helper, /_point_at\(page, elements\[index\]\)\n\s+elements\[index\]\.scroll_into_view_if_needed\(\)\n\s+elements\[index\]\.click\(\)/, "it goes there, then the press is a real one");
-  assert.match(helper, /_point_at\(page, page\.locator\(selector\)\.first, along=0\.9\)\n\s+page\.click\(selector\)/);
+  assert.match(helper, /_point_at\(page, elements\[index\]\)\n\s+elements\[index\]\.scroll_into_view_if_needed\(\)\n\s+try:\n\s+elements\[index\]\.click\(timeout=timeout\)/, "it goes there, then the press is a real one");
+  assert.match(helper, /_point_at\(page, page\.locator\(selector\)\.first, along=0\.9\)\n[\s\S]{0,2200}\n\s+page\.click\(selector, timeout=timeout\)\n/);
   assert.match(helper, /_hide_pointer\(page\)\n\s+img = page\.screenshot\(/, "never in a picture for the LLM");
   assert.match(helper, /_hide_pointer\(page\)\n\s+_clear_in_the_way\(page, wait_ms=/, "nor on a page handed to the person");
   assert.match(helper, /'pointer-events': 'none'/);
@@ -221,7 +221,7 @@ class Context:
     def new_page(s): p = Page(); s.pages.append(p); return p
 ctx = Context()
 def ask(page, js, arg=None, timeout=0):
-    if 'trim().length' in js: return page.words.pop(0) if len(page.words) > 1 else page.words[0]
+    if js == h._WORDS_JS: return page.words.pop(0) if len(page.words) > 1 else page.words[0]
     if 'childElementCount' in js: return page.name != 'opening'
     if 'window.name =' in js: page.name = page.name or h.TAB_MARKER; return None
     return page.name

@@ -384,6 +384,13 @@ def _mark(page):
         pass
 
 
+# How much a page says. "Loading" and nothing to press is nothing yet.
+_WORDS_JS = """() => {
+  const n = ((document.body && document.body.innerText) || '').trim().length;
+  return n < 40 && !document.querySelector('a[href], button, input, select, textarea') ? 0 : n;
+}"""
+
+
 def _wait_for_words(pages):
     """A page drawn by its own scripts is empty at first. Read then, a booking
     page gave no words at all and was opened twice more to be read
@@ -395,7 +402,7 @@ def _wait_for_words(pages):
         still = []
         for page in waiting:
             try:
-                n = _ask(page, "() => ((document.body && document.body.innerText) || '').trim().length", timeout=500)
+                n = _ask(page, _WORDS_JS, timeout=500)
             except Exception:
                 continue  # not a page that can be asked: read as it is
             said, steady = seen.get(page, (None, 0))
@@ -457,11 +464,12 @@ def _where(page, context=None):
 
 _OUTLINE_JS = r"""
 (limit) => {
-  // Everything a person could act on, numbered in page order, with the
-  // headings between them: the page as a short list, and a step acts on a
-  // number. The numbers are written onto the elements (data-ch-ref) and the
-  // next outline replaces them.
-  for (const el of document.querySelectorAll('[data-ch-ref]')) el.removeAttribute('data-ch-ref');
+  // Everything a person could act on, numbered, with the headings between
+  // them: the page as a short list, and a step acts on a number. The numbers
+  // are written onto the elements (data-ch-ref), and an element keeps its own
+  // for as long as the page is open: numbered afresh each time, a menu's or a
+  // calendar's items lost theirs as it closed, and half the steps of a
+  // booking pressed numbers that were gone (2026-12-22).
   const ACT = 'a[href], button, input:not([type=hidden]), textarea, select, summary, [contenteditable=""], [contenteditable="true"], [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=radio], [role=switch], [role=option], [role=textbox], [role=combobox], [role=searchbox]';
   const shown = (el) => {
     const r = el.getBoundingClientRect();
@@ -507,23 +515,55 @@ _OUTLINE_JS = r"""
     if (tag === 'select') return 'combobox';
     return tag;
   };
+  const FIELD = /^(INPUT|TEXTAREA|SELECT)$/;
   const name = (el) => {
+    // A field is called what its label calls it. Left out, a form read as a
+    // row of nameless boxes, and the LLM wrote scripts to find out which was
+    // which (2026-12-22).
+    if (FIELD.test(el.tagName) && !el.getAttribute('aria-label') && el.labels && el.labels.length) {
+      const said = Array.from(el.labels).map((l) => {
+        const c = l.cloneNode(true);
+        for (const f of Array.from(c.querySelectorAll('input, textarea, select, button'))) f.remove();
+        return c.textContent;
+      }).join(' ');
+      if (words(said, 80)) return words(hideCards(said), 80);
+    }
+    if (el.tagName === 'SELECT') return words(el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('name'), 80);
     const img = el.querySelector && el.querySelector('img[alt]');
     return words(hideCards(el.getAttribute('aria-label') || el.getAttribute('title') || el.innerText ||
       el.getAttribute('placeholder') || el.getAttribute('alt') || (img ? img.getAttribute('alt') : '')), 80);
   };
-  const lines = [];
-  let n = 0, more = 0;
-  for (const el of document.body ? document.body.querySelectorAll('h1, h2, h3, ' + ACT) : []) {
+  const lines = [], has = new Map(), listed = new Set();
+  let count = 0, more = 0, last = 0;
+  for (const el of document.querySelectorAll('[data-ch-ref]')) {
+    const its = Number(el.getAttribute('data-ch-ref'));
+    // A page that copies an element copies its number too.
+    if (!its || has.has(its)) { el.removeAttribute('data-ch-ref'); continue; }
+    has.set(its, el);
+    last = Math.max(last, its);
+  }
+  // Nothing behind a site's open dialog can be pressed until it is answered,
+  // so the dialog comes first and what is behind it after.
+  const over = Array.from(document.querySelectorAll('dialog[open]')).filter((x) => x.matches(':modal') && shown(x)).pop();
+  let all = document.body ? Array.from(document.body.querySelectorAll('h1, h2, h3, ' + ACT)) : [];
+  if (over) {
+    all = all.filter((el) => over.contains(el)).concat(all.filter((el) => !over.contains(el)));
+    lines.push('(a dialog is open over the page, and only what it holds can be used until it is answered or closed)');
+  }
+  let behind = false;
+  for (const el of all) {
     if (!shown(el)) continue;
+    if (over && !behind && !over.contains(el)) { behind = true; lines.push('(behind the dialog)'); }
     if (/^H[1-3]$/.test(el.tagName) && !el.matches(ACT)) {
       const t = words(el.innerText, 100);
       if (t) lines.push('#'.repeat(Number(el.tagName[1])) + ' ' + t);
       continue;
     }
-    if (n >= limit) { more++; continue; }
-    n++;
+    if (count >= limit) { more++; continue; }
+    count++;
+    const n = Number(el.getAttribute('data-ch-ref')) || ++last;
     el.setAttribute('data-ch-ref', String(n));
+    listed.add(n);
     const k = kind(el);
     let line = '[' + n + '] ' + k;
     const label = name(el);
@@ -532,10 +572,27 @@ _OUTLINE_JS = r"""
     if (href && !href.startsWith('javascript:')) line += ' -> ' + href.slice(0, 80);
     if (k === 'password' || ((k === 'textbox' || k === 'combobox') && secret(el))) { if (el.value) line += ' (filled)'; }
     else if (k === 'textbox' && el.value) line += ' = "' + words(hideCards(el.value), 60) + '"';
-    if (el.checked) line += ' (checked)';
+    if (el.tagName === 'SELECT' && !secret(el)) {
+      const all = Array.from(el.options).map((x) => words(x.text, 40)).filter(Boolean);
+      const now = el.selectedOptions[0];
+      if (now) line += ' = "' + words(now.text, 40) + '"';
+      line += ' (choices: ' + all.slice(0, 25).join(' | ') + (all.length > 25 ? ' | and ' + (all.length - 25) + ' more' : '') + ')';
+    } else if (/^(date|time|month|week|datetime-local|range|number)$/.test(el.type || '') && k !== 'textbox') {
+      if (el.value) line += ' = "' + el.value + '"';
+    }
+    // A switch, a tab or a menu says how it stands only here.
+    const aria = (n) => el.getAttribute('aria-' + n);
+    if (/^(switch|checkbox|radio|menuitemcheckbox|menuitemradio)$/.test(k) && aria('checked')) line += k === 'switch' ? (aria('checked') === 'true' ? ' (on)' : ' (off)') : aria('checked') === 'true' ? ' (checked)' : '';
+    else if (aria('pressed')) line += aria('pressed') === 'true' ? ' (on)' : ' (off)';
+    else if (aria('selected') === 'true') line += ' (selected)';
+    if (aria('expanded')) line += aria('expanded') === 'true' ? ' (open)' : ' (closed)';
+    if (el.checked && !aria('checked')) line += ' (checked)';
     if (el.disabled) line += ' (disabled)';
     lines.push(line);
   }
+  // What else has a number (a closed menu's items) and what each says now, for
+  // the checks before paying and sending, never for the LLM.
+  window.__chOthers = Array.from(has).filter(([n]) => !listed.has(n)).slice(0, 500).map(([n, el]) => '[' + n + '] ' + kind(el) + ' "' + name(el) + '"');
   if (more) lines.push('... and ' + more + ' more further on; scroll, or read a part with scrape_text');
   return lines.join('\n');
 }
@@ -1055,6 +1112,35 @@ def _hide_pointer(page):
             pass
 
 
+# Why a step's element cannot be used at all, or null.
+_STOPPED_JS = r"""
+([selector, numbered]) => {
+  let all;
+  try { all = Array.from(document.querySelectorAll(selector)); } catch (e) { return null; }
+  if (!all.length) return numbered ? 'That number is no longer on the page, which has changed since it was read. Use the numbers in this outline.' : null;
+  const over = Array.from(document.querySelectorAll('dialog[open]')).filter((x) => x.matches(':modal')).pop();
+  if (over && !all.some((el) => over.contains(el))) return 'A dialog is open over the page and has to be answered or closed first. It is in this outline.';
+  return null;
+}
+"""
+
+# Which choice of a list is meant: by its words, exactly or as the only one that
+# contains them, never the first of several. The site's own value for it only
+# when no words match: "2" can be its value for "4 guests".
+_CHOICE_JS = r"""
+(el, said) => {
+  const norm = (t) => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const all = Array.from(el.options).filter((o) => !o.disabled), want = norm(said);
+  if (!want) return null;
+  const exact = all.find((o) => norm(o.text) === want);
+  if (exact) return exact.index;
+  const near = all.filter((o) => norm(o.text).includes(want));
+  if (near.length) return near.length === 1 ? near[0].index : null;
+  const code = all.find((o) => norm(o.value) === want);
+  return code ? code.index : null;
+}
+"""
+
 # The longest a text takes to type, whatever its length: at 25 ms a letter a
 # long one ran past the time a step has.
 TYPING_MS = 6000
@@ -1134,8 +1220,15 @@ def _do(page, context, step):
         page.wait_for_timeout(600)
         return dict({"pressed": key}, **_where(page, context))
     if action == "eval_js":
+        script = step.get("script")
         try:
-            value = page.evaluate(step.get("script"))
+            try:
+                value = page.evaluate(script)
+            except Exception as e:
+                # Written as the body of a function: nothing of it ran.
+                if "Illegal return statement" not in str(e):
+                    raise
+                value = page.evaluate("async () => {" + script + "\n}")
         except Exception as e:
             return dict({"ok": False, "error": str(e)}, **_where(page, context))
         try:
@@ -1249,12 +1342,24 @@ def _do(page, context, step):
         page.wait_for_timeout(1200)
         return dict({"uploaded": [f["name"] for f in files]}, **_where(page, context))
     if action in ("click", "fill"):
+        key = "clicked" if action == "click" else "filled"
+        # A number is written on what was there when the page was read, so one
+        # that is gone never comes back, and nothing behind an open dialog can
+        # be pressed. Said at once: these waited 6 and 30 seconds for nothing
+        # while the person watched a still screen (2026-12-22).
+        stopped = page.evaluate(_STOPPED_JS, [selector, step.get("ref") not in (None, "")])
+        if stopped:
+            return dict({key: False, "error": stopped, "outline": _outline(page)}, **_where(page, context))
+        # What has a number is in the page already: closed, it opens at once or
+        # not at all.
+        if step.get("ref") not in (None, ""):
+            timeout = min(timeout, 2000)
         try:
             page.wait_for_selector(selector, timeout=timeout, state="visible")
         except Exception:
-            key = "clicked" if action == "click" else "filled"
             return dict({key: False,
-                         "error": f"No visible element matched {selector!r} within {timeout}ms.",
+                         "error": "That number is on the page but closed or hidden now: open what holds it first, in the same batch if you like."
+                                  if step.get("ref") not in (None, "") else f"No visible element matched {selector!r} within {timeout}ms.",
                          "hint": "Do not guess again. Act on a [number] from this outline with ref.",
                          "outline": _outline(page)}, **_where(page, context))
 
@@ -1278,16 +1383,49 @@ def _do(page, context, step):
                 return dict({"clicked": False,
                              "error": f"Selector {selector!r} matched {len(elements)} elements, no index {index}.",
                              "outline": _outline(page)}, **_where(page, context))
+            # A dropdown opens outside the page, where no key or press reaches
+            # it: arrows and Enter meant for its list sent the form instead,
+            # empty (2026-12-22).
+            if elements[index].evaluate("el => el.tagName === 'SELECT'"):
+                return dict({"clicked": False, "error": "This is a dropdown, which is not opened: choose with fill, its text one of the choices in the outline.",
+                             "outline": _outline(page)}, **_where(page, context))
             _point_at(page, elements[index])
             elements[index].scroll_into_view_if_needed()
-            elements[index].click()
+            try:
+                elements[index].click(timeout=timeout)
+            except Exception as e:
+                return dict({"clicked": False, "error": f"It could not be pressed, something may be over it: {str(e).split(chr(10))[0][:160]}",
+                             "outline": _outline(page)}, **_where(page, context))
             page.wait_for_timeout(600)
             _mark(page)  # the click may have followed a link to another origin
             return dict({"clicked": True, "selector": selector, "index": index,
                          "matches": len(elements)}, **_where(page, context))
 
         _point_at(page, page.locator(selector).first, along=0.9)
-        page.click(selector)
+        # A list to choose from takes one of its choices, and a date or a
+        # slider its value: neither can be typed into letter by letter.
+        sort = page.eval_on_selector(selector, "el => el.tagName === 'SELECT' ? 'select' : /^(date|time|month|week|datetime-local|range|color)$/.test(el.type || '') ? 'value' : ''")
+        if sort:
+            said = str(step.get("text") or "").strip()
+            try:
+                if sort == "select":
+                    choice = page.eval_on_selector(selector, _CHOICE_JS, said)
+                    if choice is None:
+                        return dict({"filled": False, "error": f"The list has no choice {said!r}, or more than one like it.",
+                                     "outline": _outline(page)}, **_where(page, context))
+                    page.select_option(selector, index=choice, timeout=timeout)
+                else:
+                    page.fill(selector, said, timeout=timeout)
+                    if said and not page.input_value(selector, timeout=timeout):
+                        raise ValueError(f"The box did not take {said!r}.")
+            except Exception as e:
+                hint = "A date is typed as 2027-01-31, a time as 19:30." if sort == "value" else None
+                return dict({"filled": False, "error": f"{type(e).__name__}: {str(e)[:200]}", "hint": hint, "outline": _outline(page)}, **_where(page, context))
+            if step.get("submit"):
+                page.keyboard.press("Enter")
+                page.wait_for_timeout(1200)
+            return dict({"filled": True, "selector": selector, "submitted": bool(step.get("submit"))}, **_where(page, context))
+        page.click(selector, timeout=timeout)
         # Whatever the box held goes first: typing after it added to it, so a
         # name filled twice came out as both names.
         page.fill(selector, "")
@@ -1393,6 +1531,11 @@ def _hidden_end(engine, context, page, hosts, out, want_probe=False):
         _sync_out(context, hosts)
     if engine == "headless" or want_probe:
         out["probe"] = _probe(page)
+    if isinstance(out.get("outline"), str):
+        try:
+            out["others"] = "\n".join(page.evaluate("() => window.__chOthers || []"))
+        except Exception:
+            out["others"] = ""
     return out
 
 

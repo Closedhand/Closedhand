@@ -115,7 +115,7 @@ test("the page outline never reads a card or a password back", () => {
     field({ name: "city", "aria-label": "City" }, "Lisbon"),
   ];
   const document = { querySelectorAll: () => [], body: { querySelectorAll: () => els } };
-  const outline = vm.runInNewContext(`(${js})(50)`, { document, getComputedStyle: () => ({ visibility: "visible", display: "block", opacity: "1" }) });
+  const outline = vm.runInNewContext(`(${js})(50)`, { document, window: {}, getComputedStyle: () => ({ visibility: "visible", display: "block", opacity: "1" }) });
   assert.doesNotMatch(outline, /4111|4242|123"|hunter2/, outline);
   assert.match(outline, /\[1\] textbox "Card number" \(filled\)/);
   assert.match(outline, /\[2\] textbox "Security code" \(filled\)/);

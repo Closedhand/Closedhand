@@ -400,7 +400,8 @@ class El:
     def __init__(self, name, shown): self.name, self.shown = name, shown
     def is_visible(self): return self.shown
     def scroll_into_view_if_needed(self): pass
-    def click(self): clicked.append(self.name)
+    def evaluate(self, js): return False
+    def click(self, timeout=None): clicked.append(self.name)
 class Page:
     url = "https://chat.example.com/inbox"
     def __init__(self, els): self.els = els

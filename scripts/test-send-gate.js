@@ -376,3 +376,9 @@ test("a script that listens to the page's requests is not one that presses Send"
   assert.equal(run(`${listens} [...document.querySelectorAll("button")].find((b) => b.innerText === "Send").click();`), "sandbox", "a Send is still a Send");
   assert.equal(run(`const x = new XMLHttpRequest(); x.send("Hi"); b.click();`), "sandbox");
 });
+
+test("ticking a box that says send is not pressing Send", () => {
+  const label = (ref) => ({ 1: 'checkbox "Send me offers" (checked)', 2: 'button "Send"' })[ref] || "";
+  assert.equal(gate.browserSend("sandbox_browse", { action: "click", ref: 1 }, label), null);
+  assert.equal(gate.browserSend("sandbox_browse", { action: "click", ref: 2 }, label), "sandbox");
+});

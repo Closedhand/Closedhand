@@ -176,3 +176,96 @@ test("a file a site gives is downloaded and kept, and only the person's own file
   assert.match(read("lib/agents.js"), /- A document someone else issued \(a ticket, receipt, invoice, statement, letter, ID\) is only ever the real one: an attachment, the file a link in their mail leads to \(sandbox_browse download, then upload\), or one the person sends you when asked\. Never make, draw, edit or piece one together, however true its details: handed to a company, a stand-in is a forgery\./);
   assert.match(read("lib/engine.js"), /never invent a fact, a figure, a detail or a document \(a ticket, receipt or letter someone else issued is only ever the one they sent\)/);
 });
+
+// A form's dropdown and date box could not be set at all, and the outline gave
+// neither a field's label nor a list's choices, so the only way through a form
+// was a script the person watching saw nothing of (2026-12-22).
+test("a field is called by its label, a list shows its choices, and a list and a date can be set", () => {
+  assert.match(helper, /if \(FIELD\.test\(el\.tagName\) && !el\.getAttribute\('aria-label'\) && el\.labels && el\.labels\.length\)/);
+  assert.match(helper, /line \+= ' \(choices: ' \+ all\.slice\(0, 25\)\.join\(' \| '\)/);
+  assert.match(helper, /if \(el\.tagName === 'SELECT' && !secret\(el\)\) \{/, "a card's month and year are not read back");
+  assert.match(helper, /page\.select_option\(selector, index=choice, timeout=timeout\)/);
+  const js = /_CHOICE_JS = r"""\n([\s\S]*?)\n"""/.exec(helper)[1];
+  const choice = vm.runInNewContext(js);
+  const list = (...texts) => ({ options: texts.map((t, index) => ({ text: t, value: String(index), index, disabled: false })) });
+  assert.equal(choice(list("Select", "Harbour Road", "Harbour Central"), "harbour central"), 2);
+  assert.equal(choice(list("Select", "Harbour Road", "Harbour Central"), "Harbour"), null, "two are like it: none is picked");
+  assert.equal(choice(list("1 guest", "2 guests", "4 guests"), "4"), 2, "the only one that says it");
+  assert.equal(choice(list("1 guest", "2 guests", "4 guests"), "2"), 1, "the words people see, not the site's value 2 for 4 guests");
+  assert.equal(choice(list("Daily", "Weekly"), "Monthly"), null);
+  assert.equal(choice(list("Daily", "Weekly"), ""), null);
+});
+
+// Pressing a dropdown and then its arrows and Enter sent the form behind it,
+// empty: its list opens outside the page, where no key reaches it. A date the
+// box refused was called filled (2026-12-22).
+test("a dropdown is never pressed open, a refused value is said, and a switch says how it stands", () => {
+  assert.match(helper, /if elements\[index\]\.evaluate\("el => el\.tagName === 'SELECT'"\):\n\s+return dict\(\{"clicked": False, "error": "This is a dropdown, which is not opened: choose with fill/);
+  assert.ok(helper.indexOf("This is a dropdown, which is not opened") < helper.indexOf("elements[index].click(timeout=timeout)"), "before anything is pressed");
+  assert.match(helper, /if said and not page\.input_value\(selector, timeout=timeout\):\n\s+raise ValueError/);
+  assert.match(helper, /k === 'switch' \? \(aria\('checked'\) === 'true' \? ' \(on\)' : ' \(off\)'\)/);
+  assert.match(helper, /if "Illegal return statement" not in str\(e\):\n\s+raise\n/, "only a script of which nothing ran is run again");
+});
+
+// A press that could not land held the screen still: 30 seconds behind a
+// site's dialog, 6 for a number no longer on the page (2026-12-22).
+test("a press that cannot land is said at once", () => {
+  const js = /_STOPPED_JS = r"""\n([\s\S]*?)\n"""/.exec(helper)[1];
+  const button = {}, inDialog = {};
+  const dialog = { matches: (q) => q === ":modal", contains: (el) => el === inDialog };
+  const stopped = (found, open, numbered = true) => vm.runInNewContext(js, { document: { querySelectorAll: (q) => (q === "dialog[open]" ? open : found) } })(["x", numbered]);
+  assert.match(stopped([], []), /no longer on the page/);
+  assert.equal(stopped([], [], false), null, "a selector may still turn up");
+  assert.equal(stopped([button], []), null);
+  assert.match(stopped([button], [dialog]), /A dialog is open over the page/);
+  assert.equal(stopped([inDialog], [dialog]), null);
+  assert.ok(helper.indexOf("page.evaluate(_STOPPED_JS") < helper.indexOf('page.wait_for_selector(selector, timeout=timeout, state="visible")'));
+  assert.match(helper, /elements\[index\]\.click\(timeout=timeout\)/, "never Playwright's own 30 seconds");
+  assert.match(helper, /page\.click\(selector, timeout=timeout\)/);
+});
+
+// Told to work by script, the LLM pressed and typed where nobody watching
+// could see. Measured 2026-12-22 on six browser jobs, three times each way.
+test("the LLM is told to work a page by hand, and to script only to read", () => {
+  const defs = read("lib/tools/definitions.js");
+  assert.match(defs, /Work a page as a person would, since the user may be watching: click, fill and press what the outline numbers/);
+  assert.match(defs, /eval_js is for reading only/);
+  assert.doesNotMatch(defs, /do not navigate the way a person does/);
+  assert.match(defs, /What only appears part-way, such as a day in a calendar that opens, has no number yet: name it with selector/);
+});
+
+// Numbered afresh each time, a calendar's days lost their numbers as it closed
+// and half the steps of a booking pressed numbers that were gone (2026-12-22).
+// The checks before paying and sending are told what each closed thing says.
+test("an element keeps its number, and the checks know the ones not listed", () => {
+  const js = /_OUTLINE_JS = r"""\n([\s\S]*?)\n"""/.exec(helper)[1];
+  assert.match(js, /const n = Number\(el\.getAttribute\('data-ch-ref'\)\) \|\| \+\+last;/);
+  assert.match(js, /if \(!its \|\| has\.has\(its\)\) \{ el\.removeAttribute\('data-ch-ref'\); continue; \}/, "a copied element gets a number of its own");
+  assert.match(js, /all = all\.filter\(\(el\) => over\.contains\(el\)\)\.concat/, "an open dialog comes first, what is behind it after");
+  assert.match(helper, /out\["others"\] = "\\n"\.join\(page\.evaluate\("\(\) => window\.__chOthers \|\| \[\]"\)\)/);
+  const guard = require("../lib/spend-guard"), gate = require("../lib/send-gate");
+  guard.noteOutline("u-menu", '[1] button "Options" (closed)', '[7] menuitem "Pay now"\n[8] menuitem "Send"');
+  const open = (ref) => ({ _userId: "u-menu", action: "batch", steps: [{ action: "click", ref: 1 }, { action: "click", ref }] });
+  assert.equal(guard.spendIntent("sandbox_browse", open(7)).kind, "click", "Pay in a closed menu is still paying");
+  assert.equal(gate.browserSend("sandbox_browse", open(8), (r) => guard.refLabel("u-menu", r)), "sandbox", "and Send still sending");
+  guard.noteOutline("u-menu", '[7] button "Search"', '[7] menuitem "Pay now"');
+  assert.equal(guard.refLabel("u-menu", 7), 'button "Search"', "what is listed wins");
+  assert.equal(guard.refLabel("u-menu", 8), "", "nothing is carried over from the page before");
+  const handlers = read("lib/tools/handlers.js");
+  assert.match(handlers, /noteOutline\(userId, parsed\.outline, parsed\.others\);\n\s+delete parsed\.others;/, "and never reaches the LLM");
+  assert.match(handlers, /noteOutline\(userId, page\.outline, page\.others\);\n\s+delete page\.probe;\n\s+delete page\.others;/);
+});
+
+test("a number written into a selector or a script is looked up like any other", () => {
+  const guard = require("../lib/spend-guard"), gate = require("../lib/send-gate");
+  guard.noteOutline("u-written", '[7] button "Pay now"\n[8] button "Send"\n[9] button "Delete"\n[10] button "Next"');
+  const label = (ref) => guard.refLabel("u-written", ref);
+  const ways = (n) => [{ action: "click", ref: n }, { action: "click", selector: `[data-ch-ref="${n}"]` }, { action: "click", selector: `[data-ch-ref='${n}'] span` },
+    { action: "eval_js", script: `document.querySelector('[data-ch-ref="${n}"]').click()` }];
+  for (const step of [7, 8, 9, 10].flatMap(ways)) for (const call of [step, { action: "batch", steps: [step] }]) {
+    const said = JSON.stringify(call), n = Number(/(\d+)/.exec(said)[1]);
+    assert.equal(!!guard.spendIntent("sandbox_browse", { ...call, _userId: "u-written" }), n === 7, said);
+    assert.equal(gate.browserSend("sandbox_browse", call, label), n === 8 ? "sandbox" : null, said);
+    assert.equal(gate.browserAction("sandbox_browse", call, label)?.word || null, n === 9 ? "Delete" : null, said);
+  }
+});

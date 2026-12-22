@@ -22,6 +22,7 @@ function guard() {
     "./wallet": { lastCardFill: () => null, lastAddressFill: () => null, listCards: async () => [] },
     "./fx": { convert: async (v) => v },
     "./confirm-card": require("../lib/confirm-card"),
+    "./browse-engine": require("../lib/browse-engine"),
   };
   const context = { module: { exports: {} }, URL, console, Date, Map, Promise, Number, String, Math, require: (name) => stubs[name] || {} };
   vm.runInNewContext(fs.readFileSync(require.resolve("../lib/spend-guard"), "utf8"), context);

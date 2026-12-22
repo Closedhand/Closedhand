@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 function guard() {
-  const context = { module: { exports: {} }, URL, console, require: () => ({}) };
+  const context = { module: { exports: {} }, URL, console, require: (name) => (name === './browse-engine' ? require('../lib/browse-engine') : {}) };
   vm.runInNewContext(fs.readFileSync(require.resolve('../lib/spend-guard'), 'utf8'), context);
   return context.module.exports;
 }
