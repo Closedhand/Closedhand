@@ -175,6 +175,11 @@ def _get_browser(engine="visible"):
             contexts = list(b.contexts) if b.is_connected() else []
             if contexts:
                 context = max(contexts, key=lambda c: len(c.pages))
+                # A browser that closed since is_connected() was last told still
+                # counts as open: Playwright hears of it only while asking
+                # something. The hidden one is stopped after ten quiet minutes,
+                # so the first page of the next job failed (2026-12-22).
+                context.cookies("http://localhost/")
                 _no_passkeys(context)
                 return _pw, b, context
         except Exception:

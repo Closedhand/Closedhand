@@ -203,6 +203,44 @@ test("Closedhand's pointer is drawn on the screen the person can watch, and nowh
   assert.doesNotMatch(helper.slice(helper.indexOf('_POINTER_JS = r"""'), helper.indexOf("POINTER_STAYS_MS =")), /innerHTML|<style/, "sites that refuse inline markup show it too");
 });
 
+// The hidden browser is stopped after ten quiet minutes, and Playwright goes on
+// saying it is connected until something is asked of it.
+test("a browser that closed while nothing was asked of it is attached to again, not failed on", () => {
+  const { spawnSync } = require("node:child_process");
+  const script = String.raw`
+import sys, types; sys.path.insert(0, 'sandbox-image/agent')
+import browser_helper as h
+class Context:
+    def __init__(s, b): s.b, s.pages = b, []
+    def _ask(s):
+        if s.b.gone: s.b.told = True; raise RuntimeError('Target page, context or browser has been closed')
+    def cookies(s, urls=None): s._ask(); return []
+    def clear_cookies(s): s._ask()
+    def add_init_script(s, js): pass
+class Browser:
+    def __init__(s): s.gone = s.told = False; s.contexts = [Context(s)]
+    def is_connected(s): return not s.told
+    def close(s): pass
+made = []
+def connect(url, timeout=0): made.append((url, Browser())); return made[-1][1]
+pw = types.SimpleNamespace(chromium=types.SimpleNamespace(connect_over_cdp=connect), stop=lambda: None)
+api = types.ModuleType('playwright.sync_api'); api.sync_playwright = lambda: types.SimpleNamespace(start=lambda: pw)
+sys.modules['playwright'] = types.ModuleType('playwright'); sys.modules['playwright.sync_api'] = api
+h._PERSIST = True
+first = h._get_browser('headless')[2]
+assert h._get_browser('headless')[2] is first and len(made) == 1, 'one connection while it stays open'
+first.b.gone = True
+again = h._get_browser('headless')[2]
+assert again is not first and len(made) == 2, 'a fresh connection to the one running now'
+h._sync_in(again)
+assert h._get_browser('headless')[2] is again and h._get_browser('visible')[1] is not again.b
+print('ok')
+`;
+  const out = spawnSync("python3", ["-B", "-c", script], { cwd: path.join(__dirname, ".."), encoding: "utf8" });
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(out.stdout.trim(), "ok");
+});
+
 // Tabs piled up: a page that failed to open left its blank tab unclaimed and
 // the next step opened another. A page drawn late was read empty.
 test("a page that fails to open keeps its tab, blank tabs are closed, and a page drawn late is waited for", () => {
