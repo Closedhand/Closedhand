@@ -26,7 +26,8 @@ function agentQueue(answer, freed = () => 0) {
       const child = new EventEmitter();
       child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
       child.exitCode = null; child.killed = false;
-      child.kill = () => { child.killed = true; setTimeout(() => child.emit("exit"), 5); }; // a moment later, as a real one does
+      child.signals = [];
+      child.kill = (signal) => { child.killed = true; child.signals.push(signal); if (signal !== "SIGUSR1") setTimeout(() => child.emit("exit"), 5); }; // a moment later, as a real one does
       child.stdin = { write: (line) => { const req = JSON.parse(line); answer(req, (result, more = {}) => child.stdout.emit("data", Buffer.from(JSON.stringify({ id: req.id, result, ...more }) + "\n"))); } };
       spawned.push({ cmd, args, child });
       return child;
@@ -56,7 +57,7 @@ test("a step that hangs is stopped, and the next starts a fresh process", async 
   hang = false;
   assert.deepEqual(await browseRequest({ op: "step", step: { action: "outline" } }, 500), { ok: true });
   assert.equal(spawned.length, 2);
-  assert.equal(spawned[0].child.killed, true);
+  assert.deepEqual(spawned[0].child.signals, ["SIGUSR1", "SIGKILL"], "asked what it waits on, then stopped");
 });
 
 test("a stopped process fails its own step only, not the one waiting behind it", async () => {

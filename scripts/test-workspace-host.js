@@ -433,3 +433,36 @@ test('elsewhere the sandbox computer empties its own folder, its browser stopped
   assert.ok(files > wipe, "and every file kept for the account goes, not only those a row names");
   assert.doesNotMatch(del, /storagePaths/);
 });
+
+test('the guest sets its clock by the Mac\'s, from the refusal its gateway gives an unsigned request', async t => {
+  const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os');
+  const { execFile } = require('node:child_process');
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'ch-clock-'));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const host = Object.create(Workspace.prototype); host.options = { token };
+  const server = http.createServer((request, response) => host.forwardGateway(request, response));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const headers = await new Promise((resolve, reject) => http.request({ port: server.address().port, method: 'HEAD', path: '/' },
+    response => { response.resume(); resolve(response.rawHeaders.reduce((all, part, i) => all + part + (i % 2 ? '\r\n' : ': '), `HTTP/1.1 ${response.statusCode} \r\n`)); }).on('error', reject).end());
+  assert.match(headers, /^HTTP\/1\.1 403/);
+  const said = headers.match(/Date: (.*)\r/)[1], real = Date.parse(said) / 1000;
+  const script = path.join(__dirname, '../desktop/workspace/guest/clock.sh');
+  // One look, with the guest's own clock `late` seconds behind.
+  const look = async (late, answer = headers) => {
+    await fs.writeFile(path.join(directory, 'answer'), answer);
+    await fs.rm(path.join(directory, 'set'), { force: true }); await fs.rm(path.join(directory, 'slept'), { force: true });
+    const stand = { sleep: `[ ! -e "${directory}/slept" ] && touch "${directory}/slept"`, curl: `cat "${directory}/answer"`,
+      date: `case "$1" in -d) [ "$2" = "${said}" ] && echo ${real};; -s) echo "$2" > "${directory}/set";; *) echo ${real - late};; esac` };
+    for (const [name, body] of Object.entries(stand)) await fs.writeFile(path.join(directory, name), '#!/bin/sh\n' + body + '\n', { mode: 0o755 });
+    const out = await new Promise(resolve => execFile('bash', [script], { env: { PATH: directory + ':/usr/bin:/bin' }, timeout: 10000 }, (error, stdout) => resolve(stdout)));
+    return { out, set: (await fs.readFile(path.join(directory, 'set'), 'utf8').catch(() => '')).trim() };
+  };
+  const slow = await look(5760);
+  assert.equal(slow.set, '@' + real);
+  assert.match(slow.out, /The clock was 5760 s out/);
+  assert.equal((await look(-90)).set, '@' + real, 'fast too');
+  assert.deepEqual(await look(1), { out: '', set: '' }, 'left alone when right');
+  assert.deepEqual(await look(5760, ''), { out: '', set: '' }, 'and when the Mac does not answer');
+  assert.match(await fs.readFile(path.join(__dirname, '../desktop/workspace/guest/init.sh'), 'utf8'), /^\/usr\/local\/sbin\/closedhand-clock &$/m);
+});

@@ -10,6 +10,7 @@ COPY sandbox-image/agent/ /app/
 COPY desktop/workspace/guest/init.sh /usr/local/sbin/closedhand-init
 COPY desktop/workspace/guest/poweroff.sh /usr/local/sbin/closedhand-poweroff
 COPY desktop/workspace/guest/dhcp.sh /usr/local/sbin/closedhand-dhcp
+COPY desktop/workspace/guest/clock.sh /usr/local/sbin/closedhand-clock
 COPY desktop/workspace/guest/browser.sh /usr/local/bin/chromium-launcher
 RUN chmod 755 /usr/local/sbin/closedhand-* /usr/local/bin/chromium-launcher && \
     mkdir -p /run /workspace /dev/pts /dev/shm && \

@@ -838,6 +838,7 @@ app.post("/exec", (req, res) => {
 let browseChild = null, browseSeq = 0, browseQueue = Promise.resolve();
 let browseBusy = 0, lastBrowseAt = 0;
 const browseWaiting = new Map(); // id -> { resolve, reject, timer, child }
+const SAY_WHERE_MS = 300;
 const helperRunning = () => !!browseChild && browseChild.exitCode === null && !browseChild.killed;
 function browseProcess() {
   if (helperRunning()) return browseChild;
@@ -870,8 +871,13 @@ function browseRequest(body, timeout) {
     const id = ++browseSeq;
     const timer = setTimeout(() => {
       browseWaiting.delete(id);
-      try { browseChild && browseChild.kill("SIGKILL"); } catch {}
-      reject(new Error(`The browser step was still running after ${Math.round(timeout / 1000)} seconds and was stopped.`));
+      // Asked first to log what it is waiting on (_say_where), then stopped.
+      const stop = (signal) => { try { child.kill(signal); } catch {} };
+      stop("SIGUSR1");
+      setTimeout(() => {
+        stop("SIGKILL");
+        reject(new Error(`The browser step was still running after ${Math.round(timeout / 1000)} seconds and was stopped.`));
+      }, SAY_WHERE_MS);
     }, limit);
     const child = browseProcess();
     browseWaiting.set(id, { resolve, reject, timer, child });

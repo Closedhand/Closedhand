@@ -70,6 +70,7 @@ socat VSOCK-LISTEN:8080,reuseaddr,fork TCP:127.0.0.1:8080 &
 socat VSOCK-LISTEN:6080,reuseaddr,fork TCP:127.0.0.1:6080 &
 # Guest -> host, exclusively the existing /gateway/{api,fetch} handler.
 gosu sandbox socat TCP-LISTEN:9001,bind=127.0.0.1,reuseaddr,fork VSOCK-CONNECT:2:9001 &
+/usr/local/sbin/closedhand-clock &
 # A graceful host stop flushes the persistent disk before the VM exits.
 socat VSOCK-LISTEN:9002,reuseaddr,fork EXEC:'/usr/local/sbin/closedhand-poweroff' &
 /entrypoint.sh node /app/server.js &

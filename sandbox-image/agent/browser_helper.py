@@ -2050,6 +2050,33 @@ def settle(site, engine="visible"):
         _release(pw, browser)
 
 
+def _say_where(_signal, frame):
+    """What the helper is waiting on, as its own functions and lines and
+    nothing of the page, written before a step out of time is stopped. Steps
+    froze for a minute each, one after another, and nothing said on what
+    (2026-12-22). Playwright waits in a greenlet of its own, so the step is
+    found in the one that started it."""
+    import sys
+    import traceback
+    own = os.path.basename(__file__)
+    frames = [frame]
+    try:
+        from greenlet import getcurrent
+        waiting = getcurrent().parent
+        while waiting is not None:
+            frames.append(waiting.gr_frame)
+            waiting = waiting.parent
+    except Exception:
+        pass
+    for f in reversed([f for f in frames if f is not None]):
+        steps = [f"{at.f_code.co_name}:{line}" for at, line in traceback.walk_stack(f)
+                 if os.path.basename(at.f_code.co_filename) == own and at.f_code.co_name not in ("<module>", "serve", "_say_where")]
+        if steps:
+            print("out of time in " + " > ".join(reversed(steps)), file=sys.stderr, flush=True)
+            return
+    print("out of time outside any step", file=sys.stderr, flush=True)
+
+
 def serve():
     """Answer the sandbox agent's requests on one lasting connection to Chrome.
 
@@ -2059,7 +2086,9 @@ def serve():
     """
     global _PERSIST, _job, _was, _done, _at, _behind
     _PERSIST = True
+    import signal
     import sys
+    signal.signal(signal.SIGUSR1, _say_where)
     for line in sys.stdin:
         line = line.strip()
         if not line:

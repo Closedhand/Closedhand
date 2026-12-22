@@ -68,10 +68,11 @@ test("a tab that stopped answering is closed, the person's opened again, the res
 }));
 
 test("two jobs in the real helper keep to their own pages, and one's stuck page does not stop the other", { skip: !(CHROME && python) && !MUST && "no CHROME or PYTHON with playwright", timeout: 150000 }, () => withChrome(async () => {
-  let child, n = 0, buf = "", waiting = null;
+  let child, n = 0, buf = "", waiting = null, logged = "";
   const start = () => {
     buf = "";
-    child = spawn(PYTHON, ["-u", "-m", "browser_helper", "serve"], { cwd: AGENT, env: { ...process.env, PYTHONPATH: AGENT, PYTHONDONTWRITEBYTECODE: "1", CDP_URL: `http://127.0.0.1:${PORT}` }, stdio: ["pipe", "pipe", "inherit"] });
+    child = spawn(PYTHON, ["-u", "-m", "browser_helper", "serve"], { cwd: AGENT, env: { ...process.env, PYTHONPATH: AGENT, PYTHONDONTWRITEBYTECODE: "1", CDP_URL: `http://127.0.0.1:${PORT}` }, stdio: ["pipe", "pipe", "pipe"] });
+    child.stderr.on("data", (d) => { logged += d; process.stderr.write(d); });
     child.stdout.on("data", (d) => { buf += d; const at = buf.indexOf("\n"); if (at >= 0) { const m = JSON.parse(buf.slice(0, at)); buf = buf.slice(at + 1); waiting(m); } });
   };
   const ask = (job, step, more = {}) => new Promise((resolve) => { waiting = resolve; child.stdin.write(JSON.stringify({ id: ++n, op: "step", engine: "visible", job, step, ...more }) + "\n"); });
@@ -90,6 +91,15 @@ test("two jobs in the real helper keep to their own pages, and one's stuck page 
     const chat = await ask("", { action: "eval_js", script: "document.title" }, { was: "task", done: ["routine"] });
     assert.equal(chat.result.result, "pressed");
     assert.ok(!(await tabs()).some((t) => t.url === page("table")));
+
+    // A step that never ends says what it waits on when asked, before it is stopped.
+    ask("", { action: "eval_js", script: "new Promise(() => {})" });
+    await new Promise((r) => setTimeout(r, 3000));
+    child.kill("SIGUSR1");
+    for (let i = 0; i < 20 && !/out of time/.test(logged); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.match(logged, /out of time in _one:\d+ > _step:\d+ > _do:\d+/);
+    child.kill("SIGKILL"); start();
+    assert.equal((await ask("", { action: "eval_js", script: "document.title" })).result.result, "pressed");
 
     const before = new Set((await tabs()).map((t) => t.id));
     await ask("routine", { action: "outline", url: `http://localhost:${SITE}/stuck` });
