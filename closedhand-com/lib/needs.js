@@ -6,7 +6,8 @@ const DAY = 86400000;
 
 function needsOf({ now = Date.now(), managed = {}, near = null, bugs = {}, messages = 0, backup = null, crypto = null, cards = null, github = null, urls = {} } = {}) {
   const out = [];
-  const say = (what, act) => out.push({ what, do: act });
+  // tab: where on the page it is dealt with, which its words then open.
+  const say = (what, act, tab) => out.push({ what, do: act, ...(tab ? { tab } : {}) });
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   const days = ms => Math.max(0, Math.round(ms / DAY));
 
@@ -22,8 +23,8 @@ function needsOf({ now = Date.now(), managed = {}, near = null, bugs = {}, messa
   else if (c && c.days != null && c.days < 14) say(`${managed.provider || 'The provider'}'s credit lasts about ${count(c.days, 'more day', 'more days')}.`, 'Add credit at cloud.near.ai.');
 
   // People waiting on an answer.
-  if (bugs.open) say(`${count(bugs.open, 'bug report is', 'bug reports are')} open.`, 'They are listed below.');
-  if (messages) say(`${count(messages, 'message', 'messages')} from the site ${messages === 1 ? 'is' : 'are'} waiting.`, 'They are listed below.');
+  if (bugs.open) say(`${count(bugs.open, 'bug report is', 'bug reports are')} open.`, 'Read them in Inbox.', 'inbox');
+  if (messages) say(`${count(messages, 'message', 'messages')} from the site ${messages === 1 ? 'is' : 'are'} waiting.`, 'Read them in Inbox.', 'inbox');
 
   // What keeps money coming in.
   if (crypto && crypto.error) say("closedhand.com can't reach BTCPay, so crypto payments aren't being confirmed.", 'Check BTCPay at pay.closedhand.com and its services on Railway.');

@@ -1,9 +1,10 @@
-// The insights page (lib/insights.js), drawn from /api/insights: what needs
-// you first (lib/needs.js), then money, the uncensored LLM, people, what
-// Closedhand runs on and growth as tiles, the steps from download to daily
-// use, a weekly chart, and a square for each personal URL closedhand.com can
-// give out, each visitor's steps on the site. Then everyone, the bug reports,
-// messages and notices lately.
+// The insights page (lib/insights.js), drawn from /api/insights, in five tabs:
+// Overview (what needs you first, lib/needs.js, then how it is going and what
+// Closedhand runs on), People (everyone with an account), Visitors (each
+// one's steps on the site), Money (what came in and the uncensored LLM) and
+// Inbox (messages, bug reports, notices). Each thing is in one of them only.
+// People, visitors and the rest are one-line rows that open, and a long list
+// shows its first ten (fold-list.js).
 (() => {
   const $ = id => document.getElementById(id);
   const n = v => (v == null || Number.isNaN(Number(v)) ? 'n/a' : Number(v).toLocaleString('en-GB'));
@@ -74,7 +75,12 @@
     $('needs-list').replaceChildren(...(list.length ? list : [{ what: 'Nothing needs you.', do: '' }]).map(x => {
       const li = el('li');
       li.append(el('p', 'need-what', x.what));
-      if (x.do) li.append(el('p', 'need-do', x.do));
+      if (x.tab) {
+        const go = el('button', 'quiet-link', x.do);
+        go.type = 'button';
+        go.addEventListener('click', () => show(x.tab, true));
+        li.append(go);
+      } else if (x.do) li.append(el('p', 'need-do', x.do));
       return li;
     }));
   }
@@ -89,7 +95,7 @@
     const cardUsd = cards && !cards.error ? cards.usd : null;
     const came = (cardUsd || 0) + (crypto.usd || 0);
     const out = [m.spentThisMonth, m.spentYou, m.ownUse].some(v => v != null) ? (m.spentThisMonth || 0) + (m.spentYou || 0) + (m.ownUse || 0) : null;
-    $('money').replaceChildren(
+    $('money-tiles').replaceChildren(
       tile({ label: 'Came in', value: usd(came),
         sub: `${cards ? (cards.error ? "Polar didn't answer" : `${usd(cards.usd)} by card from ${n(cards.payments)} ${cards.payments === 1 ? 'payment' : 'payments'}`) : 'Card payments are off'}, ${usd(crypto.usd)} in crypto from ${n(crypto.payments)}.` }),
       tile({ label: `Paid to ${provider}`, value: usd(out),
@@ -126,24 +132,33 @@
   // What Closedhand runs on: backups, crypto payments being followed, the
   // checks on the latest push and the last Mac build.
   function drawRunning(d) {
-    const h = d.health || {}, runs = (d.github && d.github.runs) || {}, out = [];
+    const h = d.health || {}, g = d.github, runs = (g && g.runs) || {}, latest = g && g.macLatest, out = [];
+    // tone: '' where it can't be said.
+    const line = (label, state, tone, sub) => {
+      const li = el('li');
+      const said = el('span', 'run-state' + (tone ? ' ' + tone : ''), state);
+      li.append(el('span', 'run-what', label), said, el('span', 'run-sub', sub));
+      out.push(li);
+    };
     const b = h.backup;
-    if (b) out.push(tile({ label: 'Backups', value: b.error ? 'n/a' : n(b.count), tone: b.error || !b.newest ? 'warn' : '',
-      sub: b.error ? "Couldn't list them." : b.newest ? `Newest ${when(b.newest)} (${ago(b.newest)}).` : 'None yet.' }));
+    if (b) line('Backups', b.error ? "Can't tell" : b.newest ? 'Working' : 'None yet', b.error || !b.newest ? 'warn' : 'good',
+      b.error ? "Couldn't list them." : b.newest ? `Newest ${when(b.newest)}, ${n(b.count)} kept.` : '');
     const c = h.crypto;
-    if (c) out.push(tile({ label: 'Crypto payments', value: c.error ? 'Unreachable' : c.behind.length ? 'Behind' : 'Followed', tone: c.error || c.behind.length ? 'warn' : 'good',
-      sub: c.error ? "BTCPay didn't answer." : `USDT on ${c.networks.join(' and ')}${c.behind.length ? `; behind on ${c.behind.join(' and ')}` : ''}.` }));
-    const run = (label, r, what) => tile({ label, value: !r ? 'n/a' : r.conclusion === 'success' ? 'Passed' : r.conclusion === 'skipped' ? 'Skipped' : ['cancelled', 'timed_out'].includes(r.conclusion) ? 'Stopped' : 'Failed',
-      tone: !r ? '' : r.conclusion === 'success' || r.conclusion === 'skipped' ? 'good' : 'warn',
-      sub: !r ? "GitHub didn't answer." : `${what} ${r.sha}, ${ago(r.at)}${r.running ? '. Another is running now.' : '.'}` });
-    out.push(run('Checks', runs.checks, 'The latest push,'), run('Mac build', runs.mac, 'Built from'));
+    if (c) line('Crypto payments', c.error ? 'Unreachable' : c.behind.length ? 'Behind' : 'Working', c.error || c.behind.length ? 'warn' : 'good',
+      c.error ? "BTCPay didn't answer." : `USDT on ${c.networks.join(' and ')}${c.behind.length ? `, behind on ${c.behind.join(' and ')}` : ''}.`);
+    const run = (label, r, what) => line(label, !r ? "Can't tell" : r.conclusion === 'success' ? 'Passed' : r.conclusion === 'skipped' ? 'Skipped' : ['cancelled', 'timed_out'].includes(r.conclusion) ? 'Stopped' : 'Failed',
+      !r ? '' : r.conclusion === 'success' || r.conclusion === 'skipped' ? 'good' : 'warn',
+      !r ? "GitHub didn't answer." : `${what} ${r.sha}, ${ago(r.at)}${r.running ? '. Another is running now.' : '.'}`);
+    run('Checks', runs.checks, 'The latest push,');
+    run('Mac build', runs.mac, 'Built from');
+    line('Mac app', latest ? latest.version : "Can't tell", '', latest ? `Released ${day(latest.at)}, ${n(latest.downloads)} downloads of it.` : "GitHub didn't answer.");
     $('running').replaceChildren(...out);
   }
 
   function drawTiles(d) {
     // Everyone else's numbers, with the maintainer's beside them; the limit on
     // personal URLs counts both.
-    const a = d.accounts, u = d.urls, g = d.github, mac = g ? g.macTotal : 0, installs = d.installs.total, latest = g && g.macLatest;
+    const a = d.accounts, u = d.urls;
     const ya = a.you || {}, yu = u.you || {}, taken = (u.used || 0) + (yu.used || 0), full = u.limit > 0 && taken / u.limit >= 0.8;
     $('tiles').replaceChildren(
       tile({ label: 'Closedhand accounts', value: n(a.total), chip: a.week ? `+${n(a.week)} this week` : '', you: ya.total ? n(ya.total) : '',
@@ -153,23 +168,6 @@
         sub: `${n(taken)} of ${n(u.limit)} with yours. Past ${n(u.limit)} nobody new can claim one.`, tone: full ? 'warn' : '' }),
       tile({ label: 'Online today', value: n(u.day), you: yu.day ? n(yu.day) : '', bar: meter(u.day, u.working, 'tone-today'),
         sub: `of ${n(u.working)} personal ${u.working === 1 ? 'URL' : 'URLs'} working, not counting yours` }),
-    );
-    // Growth: how many come, and the app they get.
-    $('more').replaceChildren(
-      tile({ label: 'Downloads', value: n(mac + installs),
-        bar: split([['Mac app', mac, 'tone-a'], ['Install command', installs, 'tone-b']]),
-        sub: g ? `${n(mac)} Mac app, ${n(installs)} install command` : `${n(installs)} install command. GitHub didn't answer.` }),
-      tile({ label: 'GitHub stars', value: g ? n(g.stars) : 'n/a', sub: g ? `${n(g.forks)} ${g.forks === 1 ? 'fork' : 'forks'}` : "GitHub didn't answer" }),
-      tile({ label: 'Mac app', value: latest ? latest.version : 'n/a', sub: latest ? `Released ${day(latest.at)}, ${n(latest.downloads)} downloads of it.` : "GitHub didn't answer" }),
-      tile({ label: 'Bug reports this week', value: n(d.bugs.week), sub: d.bugs.open ? `${n(d.bugs.open)} open, listed below` : 'None open' }),
-    );
-    // The home page's question box, over the last 7 days: how many visitors
-    // asked, and how many of them went on to the download.
-    const asks = d.asks || [], sum = k => asks.reduce((t, a) => t + (a[k] || 0), 0), askers = sum('askers');
-    if (askers) $('more').append(tile({ label: 'Asked on the home page', value: n(askers), chip: asks[0] && asks[0].askers ? `${n(asks[0].askers)} today` : '',
-      bar: meter(sum('went'), askers, 'tone-a'),
-      sub: `${n(sum('asks'))} ${sum('asks') === 1 ? 'question' : 'questions'} in 7 days. ${n(sum('went'))} went on to the download, ${n(sum('capped'))} used all their questions.` }));
-    $('tiles').append(
       tile({ label: 'Closedhand email', value: n(d.email.accounts), you: d.email.you && d.email.you.accounts ? n(d.email.you.accounts) : '',
         sub: `${d.email.accounts === 1 ? 'address' : 'addresses'} on, ${n(d.email.sent)} sent and ${n(d.email.received)} received this month` +
           (d.email.you && (d.email.you.sent || d.email.you.received) ? `, not counting your ${n(d.email.you.sent)} sent and ${n(d.email.you.received)} received` : '') }),
@@ -225,7 +223,7 @@
         if (v) bar.append(el('b', '', n(v)));
         bars.append(bar);
       }
-      col.append(bars, el('span', 'col-label', i === weeks.length - 1 ? 'This week' : weekOf(w.week)));
+      col.append(bars, el('span', 'col-label', i === weeks.length - 1 ? 'Now' : weekOf(w.week)));
       return col;
     }));
     chart.setAttribute('aria-label', weeks.map(w => `Week of ${weekOf(w.week)}: ` + SERIES.map(([k, label]) => `${n(w[k] || 0)} ${label.toLowerCase()}`).join(', ')).join('. '));
@@ -287,19 +285,20 @@
   }
   function details(p) {
     const box = el('dl', 'person-details');
-    const row = (label, value) => { box.append(el('dt', '', label), el('dd', '', value)); return box.lastChild; };
+    const row = (label, value) => { const dd = el('dd'); dd.append(...[].concat(value)); box.append(el('dt', '', label), dd); return dd; };
+    const link = (host, rest) => { const a = el('a', '', host); a.href = 'https://' + host; a.rel = 'noopener noreferrer'; a.target = '_blank'; return [a, rest]; };
     const signIns = p.provider === 'anonymous' ? ['Account number, no email'] : [`${p.provider === 'microsoft' ? 'Microsoft' : 'Google'} ${p.email || '(no email given)'}${p.email_verified ? '' : ' (unverified)'}`]
       .concat((p.more_sign_ins || []).map(s => `${s.provider === 'microsoft' ? 'Microsoft' : 'Google'} ${s.email || '(no email given)'}`));
     row('Signs in with', signIns.join(', '));
     row('Signed up', when(p.signed_up));
-    row('Personal URL', p.hostname ? `${p.hostname} (${p.state})${p.claimed ? `, claimed ${when(p.claimed)}` : ''}` : p.held_name ? `Name held: ${p.held_name}` : 'None');
+    row('Personal URL', p.hostname ? link(p.hostname, ` (${p.state})${p.claimed ? `, claimed ${when(p.claimed)}` : ''}`) : p.held_name ? `Name held: ${p.held_name}` : 'None');
     if (p.hostname) row('Last online', p.last_online ? `${when(p.last_online)} (${ago(p.last_online)})` : 'Never');
     if (p.renames) row('Renamed', `${n(p.renames)} ${p.renames === 1 ? 'time' : 'times'}`);
     row('Closedhand email', p.assistant_email ? `${p.assistant_email}: ${n(p.email_sent)} sent, ${n(p.email_received)} received this month` : 'Off');
     row('Free 7 days', firstMonth(p));
     row('Subscription', plusLine(p));
-    const paying = ['active', 'trialing', 'past_due'].includes(p.plus_status) || (p.ahead_until && new Date(p.ahead_until) > Date.now());
-    if (p.first_month_usd != null || p.plus_status || paying) {
+    const pays = paying(p);
+    if (p.first_month_usd != null || p.plus_status || pays) {
       const used = row('Uncensored LLM use', `Reading from ${provider}…`);
       const readUse = () => fetch('/api/insights/person/' + encodeURIComponent(p.id), { cache: 'no-store' })
         .then(r => (r.ok ? r.json() : Promise.reject()))
@@ -307,7 +306,7 @@
         .catch(() => { used.textContent = `${provider} didn't answer`; });
       readUse();
       // Someone paying can be given another month's fair use this month, once.
-      if (paying && !p.maintainer) {
+      if (pays) {
         const said = { given: "Given: another month's fair use until this month of theirs renews", already: 'Carried on past fair use this month', 'not paying': 'Not paying now, so there is no month to carry on' };
         const fair = row('Fair use', p.plus_extended ? said.already : '');
         if (!p.plus_extended) {
@@ -328,77 +327,98 @@
     return box;
   }
 
-  let everyone = [];
-  const open = new Set();
+  // A row that opens: one line of what it is, the rest made when it is opened
+  // and kept open when the list is drawn again.
+  const opened = new Set();
+  function row(id, parts, more) {
+    const li = el('li', 'row'), head = el('button', 'row-head');
+    head.type = 'button';
+    head.append(...parts);
+    let body = null;
+    const set = on => {
+      if (on && !body) { body = el('div', 'row-more'); body.append(...[].concat(more())); li.append(body); }
+      else if (!on && body) { body.remove(); body = null; }
+      opened[on ? 'add' : 'delete'](id);
+      head.setAttribute('aria-expanded', String(on));
+    };
+    head.addEventListener('click', () => set(!body));
+    set(opened.has(id));
+    li.append(head);
+    if (body) li.append(body);
+    return li;
+  }
+  // The choices above a list, with how many each holds; one with none is left out.
+  function filter(box, choices, list, chosen, choose) {
+    $(box).replaceChildren(...choices.map(([key, label, test]) => [key, label, list.filter(test).length]).filter(([key, , count]) => count || key === 'all' || key === chosen).map(([key, label, count]) => {
+      const b = el('button', '', label);
+      b.type = 'button';
+      b.append(' ', el('span', 'count', n(count)));
+      b.setAttribute('aria-pressed', String(key === chosen));
+      b.addEventListener('click', () => choose(key));
+      return b;
+    }));
+  }
+
+  let everyone = [], peopleShown = 'all';
+  const paying = p => !p.maintainer && (['active', 'trialing', 'past_due'].includes(p.plus_status) || !!p.ahead_until);
+  const onFreeDays = p => !paying(p) && !p.maintainer && p.first_month_usd != null && !p.first_month_stopped && new Date(p.first_month_until) > Date.now();
+  const PEOPLE = [['all', 'Everyone', () => true], ['online', 'Online this week', p => ['today', 'week'].includes(band(p.last_online))], ['paying', 'Paying', paying],
+    ['free', 'Free days', onFreeDays], ['none', 'No personal URL', p => !p.hostname]];
+  function plan(p) {
+    if (p.maintainer) return "Uncensored LLM free as Closedhand's creator";
+    if (p.ahead_until) return 'Paid ahead to ' + day(p.ahead_until);
+    if (p.plus_status) return { active: 'Subscribed', trialing: 'Subscribed, first days free', past_due: 'Payment late' }[p.plus_status] || 'Subscription ' + p.plus_status;
+    return onFreeDays(p) ? 'Free days to ' + new Date(p.first_month_until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+  }
   function drawPeople() {
     const q = $('search').value.trim().toLowerCase();
-    const shown = everyone.filter(p => !q || [p.email, p.hostname, p.held_name, p.assistant_email, ...(p.more_sign_ins || []).map(s => s.email)].some(v => v && v.toLowerCase().includes(q)));
-    $('people-list').replaceChildren(...shown.map(p => {
-      const li = el('li', 'person');
-      li.append(el('span', 'avatar', (p.email || '?').charAt(0).toUpperCase()));
-      const main = el('div', 'person-main');
-      const head = el('p', 'person-head');
-      const seen = el('span', 'person-seen');
-      seen.append(el('i', 'dot tone-' + (p.hostname ? band(p.last_online) : 'never')), !p.hostname ? 'no personal URL' : p.last_online ? 'online ' + ago(p.last_online) : 'never online');
-      const name = el('button', 'person-email', p.email || (p.provider === 'anonymous' ? p.hostname || 'Account number' : '(no email given)'));
-      name.type = 'button';
-      name.setAttribute('aria-expanded', String(open.has(p.id)));
-      head.append(name, seen);
-      main.append(head);
-      const line = el('p', 'person-url');
-      if (p.hostname) {
-        const link = el('a', '', p.hostname);
-        link.href = 'https://' + p.hostname; link.rel = 'noopener noreferrer'; link.target = '_blank';
-        line.append(link);
-        if (p.state !== 'active') line.append(el('span', 'chip warn', p.state));
-      } else line.textContent = p.held_name ? `Name held: ${p.held_name}` : 'Signed in, nothing claimed';
-      main.append(line);
-      const chips = el('p', 'chips');
-      if (p.you) chips.append(el('span', 'chip', 'You'));
-      chips.append(el('span', 'chip', { microsoft: 'Microsoft', anonymous: 'Account number' }[p.provider] || 'Google'));
-      if (!p.email_verified && p.provider !== 'anonymous') chips.append(el('span', 'chip warn', 'email unverified'));
-      chips.append(el('span', 'chip', 'signed up ' + day(p.signed_up)));
-      if (p.claimed) chips.append(el('span', 'chip', 'claimed ' + day(p.claimed)));
-      if (p.renames) chips.append(el('span', 'chip', `renamed ${p.renames}x`));
-      if (p.assistant_email) chips.append(el('span', 'chip', `${p.assistant_email}: ${n(p.email_sent)} sent, ${n(p.email_received)} received this month`));
-      if (p.maintainer) chips.append(el('span', 'chip', "Uncensored LLM free as Closedhand's creator"));
-      else if (p.ahead_until) chips.append(el('span', 'chip up', 'paid ahead in crypto to ' + day(p.ahead_until)));
-      else if (p.plus_status) chips.append(el('span', 'chip' + (p.plus_status === 'active' ? ' up' : ''), 'Subscription ' + p.plus_status));
-      else if (p.first_month_usd != null && !p.first_month_stopped && new Date(p.first_month_until) > Date.now()) chips.append(el('span', 'chip', 'free days to ' + day(p.first_month_until)));
-      main.append(chips);
-      let more = open.has(p.id) ? details(p) : null;
-      if (more) main.append(more);
-      name.addEventListener('click', () => {
-        if (more) { more.remove(); more = null; open.delete(p.id); }
-        else { more = details(p); main.append(more); open.add(p.id); }
-        name.setAttribute('aria-expanded', String(!!more));
-      });
-      li.append(main);
-      return li;
-    }));
-    $('everyone-title').textContent = q ? `Everyone (${shown.length} of ${everyone.length})` : `Everyone (${everyone.length})`;
+    const found = everyone.filter(p => !q || [p.email, p.hostname, p.held_name, p.assistant_email, ...(p.more_sign_ins || []).map(s => s.email)].some(v => v && v.toLowerCase().includes(q)));
+    filter('people-filter', PEOPLE, found, peopleShown, key => { peopleShown = key; drawPeople(); });
+    const shown = found.filter(PEOPLE.find(f => f[0] === peopleShown)[2]);
+    const rows = shown.map(p => {
+      const main = el('span', 'row-main'), name = el('span', 'row-name', p.email || (p.provider === 'anonymous' ? 'Account number' : '(no email given)'));
+      if (p.you) name.append(el('span', 'chip', 'You'));
+      if (!p.email_verified && p.provider !== 'anonymous') name.append(el('span', 'chip warn', 'Email unverified'));
+      if (p.hostname && p.state !== 'active') name.append(el('span', 'chip warn', p.state));
+      main.append(name, el('span', 'row-sub', [p.hostname || (p.held_name ? `Name held: ${p.held_name}` : 'No personal URL'), plan(p)].filter(Boolean).join(' · ')));
+      const seen = el('span', 'row-side');
+      if (p.hostname) seen.append(el('i', 'dot tone-' + band(p.last_online)), p.last_online ? 'Online ' + ago(p.last_online) : 'Never online');
+      else seen.append('Signed up ' + day(p.signed_up));
+      return row('p' + p.id, [el('span', 'avatar', (p.email || '#').charAt(0).toUpperCase()), main, seen], () => details(p));
+    });
+    $('people-list').replaceChildren(...(rows.length ? rows : [el('li', 'empty', q ? 'Nobody matches that.' : 'Nobody yet.')]));
+    foldList(rows, { name: 'people-' + peopleShown + q });
   }
   $('search').addEventListener('input', drawPeople);
 
   // Where the report was sent from.
   const PLATFORMS = { web: 'web chat', dashboard: 'dashboard', telegram: 'Telegram', whatsapp_linked: 'WhatsApp', email: 'email', own_email: 'email' };
+  // Words someone wrote, whole: a long one shows its first lines, then the rest.
+  function wrote(text) {
+    const p = el('p', 'wrote', text);
+    if (String(text).length < 320) return [p];
+    const more = el('button', 'quiet-link', 'Show all');
+    more.type = 'button';
+    p.classList.add('cut');
+    more.addEventListener('click', () => { more.textContent = p.classList.toggle('cut') ? 'Show all' : 'Show less'; });
+    return [p, more];
+  }
+  function note(head, text) {
+    const li = el('li', 'note'), line = el('p', 'note-head');
+    line.append(...head);
+    li.append(line, ...wrote(text));
+    return li;
+  }
+  function fill(id, rows, none) {
+    $(id).replaceChildren(...(rows.length ? rows : [el('li', 'empty', none)]));
+    foldList(rows, { name: id });
+  }
   function drawReports(d) {
-    const list = d.reports || [];
     $('reports-title').textContent = d.bugs.open ? `Bug reports (${n(d.bugs.open)} open)` : 'Bug reports';
-    if (!list.length) {
-      $('reports').replaceChildren(el('li', 'empty', 'None yet. Reports people choose to send arrive here.'));
-      return;
-    }
-    $('reports').replaceChildren(...list.map(r => {
-      const li = el('li', 'report');
-      const head = el('p', 'chips');
-      head.append(el('span', 'pill ' + (r.status === 'open' ? 'warn' : r.status === 'resolved' ? 'good' : ''), r.status), el('span', 'report-day', day(r.created_at)));
-      if (r.platform) head.append(el('span', 'chip', PLATFORMS[r.platform] || r.platform));
-      if (r.app_version) head.append(el('span', 'chip', r.app_version));
-      if (r.resolved_at) head.append(el('span', 'chip', 'resolved ' + day(r.resolved_at)));
-      li.append(head, el('p', 'report-text', r.comment || '(no comment)'));
-      return li;
-    }));
+    fill('reports', (d.reports || []).map(r => note([
+      el('span', 'pill ' + (r.status === 'open' ? 'warn' : r.status === 'resolved' ? 'good' : ''), r.status.charAt(0).toUpperCase() + r.status.slice(1)),
+      el('span', 'note-when', [day(r.created_at), r.platform && (PLATFORMS[r.platform] || r.platform), r.app_version, r.resolved_at && 'resolved ' + day(r.resolved_at)].filter(Boolean).join(' · ')),
+    ], r.comment || '(no comment)')), 'None yet.');
   }
 
   // Messages from the site, quoted as sent with the email to reply to, and
@@ -406,21 +426,14 @@
   function drawMessages(d) {
     const list = d.messages || [];
     $('messages-title').textContent = list.length ? `Messages (${n(list.length)})` : 'Messages';
-    $('messages').replaceChildren(...(list.length ? list.map(m => {
-      const li = el('li', 'report');
-      const head = el('p', 'chips');
-      head.append(el('span', 'report-day', when(m.created_at)));
-      if (m.reply_to) head.append(el('span', 'chip', m.reply_to));
-      if (m.page) head.append(el('span', 'chip', m.page));
-      li.append(head, el('p', 'report-text', m.message));
-      return li;
-    }) : [el('li', 'empty', 'None waiting.')]));
-    const notices = d.notices || [];
-    $('notices').replaceChildren(...(notices.length ? notices.map(x => {
-      const li = el('li', 'report');
-      li.append(el('p', 'report-day', when(x.created_at)), el('p', 'report-text', x.text));
-      return li;
-    }) : [el('li', 'empty', 'None in the last 14 days.')]));
+    fill('messages', list.map(m => {
+      const who = el('span', 'note-who', m.reply_to || 'No email left');
+      return note([who, el('span', 'note-when', [when(m.created_at), m.page].filter(Boolean).join(' · '))], m.message);
+    }), 'None waiting.');
+    fill('notices', (d.notices || []).map(x => note([el('span', 'note-when', when(x.created_at))], x.text)), 'None in the last 14 days.');
+    const waiting = list.length + (d.bugs.open || 0);
+    $('inbox-count').hidden = !waiting;
+    $('inbox-count').textContent = n(waiting);
   }
 
   // Each visitor lately: where they are, their device and where they came
@@ -431,62 +444,108 @@
   let regions = null;
   try { regions = new Intl.DisplayNames(['en-GB'], { type: 'region' }); } catch (_) {}
   const countryName = c => (c === 'T1' ? 'Tor' : c === 'XX' || !c ? null : (regions && regions.of(c)) || c);
+  // How far they got: signed up, or where setup or the download left them.
+  function outcome(v) {
+    const kinds = new Set(v.steps.map(s => s.kind)), s = v.setup;
+    if (kinds.has('signup')) return ['signed', 'Signed up', 'good'];
+    if (s && !s.finished) return ['stopped', s.next ? 'Stopped at ' + s.next : 'In setup', 'warn'];
+    if (kinds.has('phone-signup')) return ['stopped', 'Signed up on a phone, not on a computer yet', 'warn'];
+    if (kinds.has('download')) return ['stopped', 'Downloaded, no sign-up', 'warn'];
+    // The way in for anyone not on a Mac: a command to copy, so no download.
+    if (v.steps.some(x => x.kind === 'install' || (x.kind === 'click' && /Docker|^Copy$/.test(x.detail || '')))) return ['stopped', 'Looked at Docker, no sign-up', 'warn'];
+    return ['looked', '', ''];
+  }
+  const VISITS = [['all', 'Everyone', () => true], ['signed', 'Signed up', v => outcome(v)[0] === 'signed'], ['stopped', 'Got part of the way', v => outcome(v)[0] === 'stopped'], ['looked', 'Only looked', v => outcome(v)[0] === 'looked']];
+  let visitsShown = 'all', visitors = [];
+  function shortWhen(v) {
+    const then = new Date(v), today = new Date();
+    const back = Math.round((new Date(today.toDateString()) - new Date(then.toDateString())) / 86400000);
+    return (back === 0 ? 'Today' : back === 1 ? 'Yesterday' : then.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })) + ' ' + clock(v);
+  }
+  function visitDetails(v) {
+    const s = v.setup, box = el('dl', 'person-details');
+    const line = (label, value) => { if (value) box.append(el('dt', '', label), el('dd', '', value)); };
+    line('Name', s && s.name);
+    line('Email', v.email || (s && s.email));
+    line('Personal URL', v.hostname);
+    const browser = v.steps.find(x => x.kind === 'arrive' && x.detail);
+    line('Browser', [v.device, browser && browser.detail].filter(Boolean).join(', '));
+    if (s) {
+      const c = s.computer || {};
+      line('Computer', [c.model || c.kind, c.chip, c.memoryGb ? c.memoryGb + ' GB' : null, c.os, c.freeDiskGb != null ? c.freeDiskGb + ' GB free' : null].filter(Boolean).join(', '));
+      line('Closedhand', s.version ? s.version + (s.desktop ? '' : ', Docker') : '');
+      line('LLM', s.llm);
+    }
+    const steps = el('ol', 'visit-steps');
+    let lastDay = '';
+    for (const x of v.steps) {
+      if (x.kind === 'arrive') continue;
+      const dayText = day(x.at), li = el('li');
+      li.append(el('time', null, (dayText !== lastDay && lastDay ? dayText + ' ' : '') + clock(x.at)));
+      lastDay = dayText;
+      const joint = x.kind === 'leave' ? ' after ' : x.kind === 'click' ? ' ' : ' - ';
+      li.append([STEP[x.kind] || x.kind, x.kind === 'page' || x.kind === 'leave' ? x.path : null].filter(Boolean).join(' ') + (x.detail ? joint + x.detail : ''));
+      steps.append(li);
+    }
+    return box.childNodes.length ? [box, steps] : [steps];
+  }
+  function drawVisitorList() {
+    filter('visit-filter', VISITS, visitors, visitsShown, key => { visitsShown = key; drawVisitorList(); });
+    const rows = visitors.filter(VISITS.find(f => f[0] === visitsShown)[2]).map(v => {
+      const [, said, tone] = outcome(v), steps = v.steps.filter(x => x.kind !== 'arrive').length;
+      const main = el('span', 'row-main'), who = v.email || (v.setup && (v.setup.email || v.setup.name));
+      const place = [v.area, countryName(v.country)].filter(Boolean).join(', ') || 'Somewhere unknown';
+      const name = el('span', 'row-name', who || place);
+      if (said) name.append(el('span', 'pill ' + tone, said));
+      main.append(name, el('span', 'row-sub', [who ? place : null, v.device, v.source ? 'from ' + v.source : 'came directly', `${n(steps)} ${steps === 1 ? 'step' : 'steps'}`].filter(Boolean).join(' · ')));
+      return row('v' + v.first + (v.source || '') + v.steps.length, [main, el('span', 'row-side', shortWhen(v.first))], () => visitDetails(v));
+    });
+    $('visitor-list').replaceChildren(...(rows.length ? rows : [el('li', 'empty', 'Nobody yet. Visitors appear here as they arrive.')]));
+    foldList(rows, { name: 'visitors-' + visitsShown });
+  }
   function drawVisitors(d) {
     // A visitor whose browser never ran the page is almost always a program:
     // counted, not listed (lib/visits.js recent).
-    const list = d.visitors?.people || [], bots = d.visitors?.automated || 0;
-    const did = k => list.filter(v => v.steps.some(s => s.kind === k)).length;
-    $('visitors-title').textContent = list.length ? `Visitors (${n(list.length)})` : 'Visitors';
-    $('visit-tiles').replaceChildren(
-      tile({ label: 'Visitors', value: n(list.length), sub: bots ? `In the last 14 days, and ${n(bots)} more most likely automated.` : 'In the last 14 days.' }),
-      tile({ label: 'Downloaded', value: n(did('download')), sub: `${pct(did('download'), list.length)}% of visitors.` }),
-      tile({ label: 'Signed up', value: n(did('signup')), sub: `${pct(did('signup'), did('download'))}% of those who downloaded.` }));
-    $('visitors').replaceChildren(...(list.length ? list.map(v => {
-      const li = el('li', 'report');
-      const head = el('p', 'chips');
-      head.append(el('span', 'report-day', when(v.first)));
-      const kinds = new Set(v.steps.map(s => s.kind));
-      // How far they got: signed up, or where setup or the download left them.
-      const s = v.setup;
-      if (kinds.has('signup')) head.append(el('span', 'pill good', 'Signed up'));
-      else if (s && !s.finished) head.append(el('span', 'pill warn', s.next ? 'Stopped at ' + s.next : 'In setup'));
-      else if (kinds.has('phone-signup')) head.append(el('span', 'pill warn', 'Signed up on a phone, not on a computer yet'));
-      else if (kinds.has('download')) head.append(el('span', 'pill warn', 'Downloaded, no sign-up'));
-      // The way in for anyone not on a Mac: a command to copy, so no download.
-      else if (v.steps.some(x => x.kind === 'install' || (x.kind === 'click' && /Docker|^Copy$/.test(x.detail || '')))) head.append(el('span', 'pill warn', 'Looked at Docker, no sign-up'));
-      if (s && s.name) head.append(el('span', 'chip', s.name));
-      if (v.email || (s && s.email)) head.append(el('span', 'chip', v.email || s.email));
-      if (s) {
-        const c = s.computer || {};
-        const pc = [c.model || c.kind, c.chip, c.memoryGb ? c.memoryGb + ' GB' : null, c.os, c.freeDiskGb != null ? c.freeDiskGb + ' GB free' : null].filter(Boolean).join(', ');
-        if (pc) head.append(el('span', 'chip', pc));
-        if (s.version) head.append(el('span', 'chip', 'Closedhand ' + s.version + (s.desktop ? '' : ', Docker')));
-        if (s.llm) head.append(el('span', 'chip', s.llm));
-      }
-      if (v.hostname) head.append(el('span', 'chip', v.hostname));
-      const where = [v.area, countryName(v.country)].filter(Boolean).join(', ');
-      if (where) head.append(el('span', 'chip', where));
-      if (v.device) head.append(el('span', 'chip', v.device));
-      const browser = v.steps.find(s => s.kind === 'arrive' && s.detail);
-      if (browser) head.append(el('span', 'chip', browser.detail));
-      head.append(el('span', 'chip', v.source || 'Direct'));
-      const steps = el('ol', 'visit-steps');
-      let lastDay = '';
-      for (const s of v.steps) {
-        if (s.kind === 'arrive') continue;
-        const dayText = day(s.at);
-        const li2 = el('li');
-        li2.append(el('time', null, (dayText !== lastDay && lastDay ? dayText + ' ' : '') + clock(s.at)));
-        lastDay = dayText;
-        const joint = s.kind === 'leave' ? ' after ' : s.kind === 'click' ? ' ' : ' - ';
-        li2.append([STEP[s.kind] || s.kind, s.kind === 'page' || s.kind === 'leave' ? s.path : null].filter(Boolean).join(' ') + (s.detail ? joint + s.detail : ''));
-        steps.append(li2);
-      }
-      li.append(head, steps);
-      return li;
-    }) : [el('li', 'empty', bots ? 'No people yet, only visitors that look automated.' : 'Nobody yet. Visitors appear here as they arrive.')]));
-    if (bots) $('visitors').append(el('li', 'empty', `${n(bots)} more opened a page without running it or ran it in a browser with no screen, so most likely a program, and are left out above.`));
+    visitors = d.visitors?.people || [];
+    const bots = d.visitors?.automated || 0, g = d.github, mac = g ? g.macTotal : 0, installs = d.installs.total;
+    const did = k => visitors.filter(v => v.steps.some(s => s.kind === k)).length;
+    // The home page's question box, over the last 7 days: how many visitors
+    // asked, and how many of them went on to the download.
+    const asks = d.asks || [], sum = k => asks.reduce((t, a) => t + (a[k] || 0), 0), askers = sum('askers');
+    $('visit-tiles').replaceChildren(...[
+      tile({ label: 'Visitors in 14 days', value: n(visitors.length), sub: `${n(did('download'))} downloaded the Mac app (${pct(did('download'), visitors.length)}%), ${n(did('signup'))} signed up.` }),
+      askers && tile({ label: 'Asked on the home page', value: n(askers), chip: asks[0] && asks[0].askers ? `${n(asks[0].askers)} today` : '',
+        sub: `${n(sum('asks'))} ${sum('asks') === 1 ? 'question' : 'questions'} in 7 days. ${n(sum('went'))} went on to the download, ${n(sum('capped'))} used all their questions.` }),
+      tile({ label: 'Downloads, all time', value: n(mac + installs),
+        bar: split([['Mac app', mac, 'tone-a'], ['Install command', installs, 'tone-b']]),
+        sub: g ? `${n(mac)} Mac app, ${n(installs)} install command` : `${n(installs)} install command. GitHub didn't answer.` }),
+      tile({ label: 'GitHub stars', value: g ? n(g.stars) : 'n/a', sub: g ? `${n(g.forks)} ${g.forks === 1 ? 'fork' : 'forks'}` : "GitHub didn't answer" }),
+    ].filter(Boolean));
+    $('visitors-left-out').textContent = bots ? `${n(bots)} more opened a page without running it, or in a browser with no screen: most likely programs, so left out.` : '';
+    drawVisitorList();
   }
+
+  // One tab at a time, named in the address so a reload stays on it.
+  const TABS = [...document.querySelectorAll('.ins-tabs [role=tab]')];
+  function show(name, focus) {
+    if (!TABS.some(t => t.dataset.tab === name)) name = 'overview';
+    for (const t of TABS) {
+      const on = t.dataset.tab === name;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      $(t.dataset.tab).hidden = !on;
+      if (on && focus) t.focus({ preventScroll: true });
+      if (on) t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    history.replaceState(null, '', location.pathname + location.search + (name === 'overview' ? '' : '#' + name));
+  }
+  TABS.forEach((t, i) => {
+    t.addEventListener('click', () => { show(t.dataset.tab); scrollTo({ top: 0 }); });
+    t.addEventListener('keydown', e => {
+      const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (by) show(TABS[(i + by + TABS.length) % TABS.length].dataset.tab, true);
+    });
+  });
 
   function draw(d) {
     drawNeeds(d.needs || []);
@@ -505,10 +564,10 @@
       drawPeople.found = true;
       $('search').value = find;
       const match = everyone.filter(p => [p.email, p.hostname].some(v => v && v.toLowerCase() === find.toLowerCase()));
-      if (match.length === 1) open.add(match[0].id);
+      if (match.length === 1) opened.add('p' + match[0].id);
+      show('people');
     }
     drawPeople();
-    if (find && open.size) $('people-list').querySelector('.person')?.scrollIntoView({ block: 'center' });
     drawReports(d);
     drawMessages(d);
     $('updated').textContent = 'Only you can open this page. Updated ' +
@@ -538,6 +597,8 @@
       $('misuse').hidden = false;
     } catch (_) { /* nothing shown */ }
   }
+  show(location.hash.slice(1));
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
   load();
   loadMisuse();
 })();

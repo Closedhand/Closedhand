@@ -19,48 +19,78 @@
     <a class="ch-brand" href="/"><img src="/fist.png" alt=""><span>Closedhand</span></a>
   </header>
   <main class="site-main insights-main">
-    <h1 class="title">Insights</h1>
-    <p class="lede ch-lede" id="updated">Only you can open this page.</p>
-    <section class="card ins-card needs" id="needs"><h2>Needs you</h2><ul class="needs-list" id="needs-list"></ul></section>
-    <section class="ins-section"><h2>Money</h2><p class="ins-note">This month, not counting yours.</p><div class="tiles" id="money"></div></section>
-    <section class="ins-section"><h2>The uncensored LLM</h2><p class="ins-note">Every free period and subscription draws on one credit.</p><div class="tiles" id="llm"></div></section>
-    <section class="ins-section"><h2>People</h2><div class="tiles" id="tiles"></div></section>
-    <section class="card ins-card misuse" id="misuse" hidden><h2>Possible misuse</h2>
-      <p class="misuse-summary" id="misuse-summary"></p>
-      <ul class="misuse-signs" id="misuse-signs"></ul>
-    </section>
-    <section class="card ins-card">
-      <h2>From download to daily use</h2>
-      <p class="ins-note">How many make it to each step.</p>
-      <div class="funnel" id="funnel"></div>
-    </section>
-    <section class="card ins-card"><h2 id="visitors-title">Visitors</h2>
-      <p class="ins-note">Each visitor's steps on the site in the last 14 days, newest first.</p>
-      <div class="tiles tiles-small" id="visit-tiles"></div>
-      <ol class="people" id="visitors"></ol>
-    </section>
-    <section class="card ins-card">
-      <h2>Each week</h2>
-      <ul class="key" id="weeks-key"></ul>
-      <div class="chart" id="weeks" role="img"></div>
-    </section>
-    <section class="card ins-card">
-      <h2>Personal URLs</h2>
-      <p class="ins-note" id="grid-note"></p>
-      <div class="grid" id="grid" role="img"></div>
-      <ul class="key" id="grid-key"></ul>
-    </section>
-    <section class="ins-section"><h2>Running</h2><div class="tiles tiles-small" id="running"></div></section>
-    <section class="ins-section"><h2>Growth</h2><div class="tiles tiles-small" id="more"></div></section>
-    <section class="card ins-card"><h2 id="everyone-title">Everyone</h2>
-      <label class="people-search"><span>Search</span><input id="search" type="search" placeholder="Email or personal URL" autocomplete="off" spellcheck="false"></label>
-      <ol class="people" id="people-list"></ol>
-    </section>
-    <section class="card ins-card"><h2 id="reports-title">Bug reports</h2><ol class="people" id="reports"></ol></section>
-    <section class="card ins-card"><h2 id="messages-title">Messages</h2><p class="ins-note">From "Send us a message" on the site, as sent.</p><ol class="people" id="messages"></ol></section>
-    <section class="card ins-card"><h2>Notices lately</h2><p class="ins-note">What closedhand.com told you in the last 14 days.</p><ol class="people" id="notices"></ol></section>
+    <div class="ins-top">
+      <h1 class="title">Insights</h1>
+      <p class="ins-updated" id="updated">Only you can open this page.</p>
+    </div>
+    <div class="ins-tabs" role="tablist" aria-label="Insights">
+      <button type="button" role="tab" id="tab-overview" aria-controls="overview" data-tab="overview" aria-selected="true">Overview</button>
+      <button type="button" role="tab" id="tab-people" aria-controls="people" data-tab="people" aria-selected="false" tabindex="-1">People</button>
+      <button type="button" role="tab" id="tab-visitors" aria-controls="visitors" data-tab="visitors" aria-selected="false" tabindex="-1">Visitors</button>
+      <button type="button" role="tab" id="tab-money" aria-controls="money" data-tab="money" aria-selected="false" tabindex="-1">Money</button>
+      <button type="button" role="tab" id="tab-inbox" aria-controls="inbox" data-tab="inbox" aria-selected="false" tabindex="-1">Inbox <span class="tab-count" id="inbox-count" hidden></span></button>
+    </div>
     <p class="status" id="status" role="status" aria-live="polite">Loading…</p>
+
+    <div class="ins-panel" role="tabpanel" id="overview" aria-labelledby="tab-overview">
+      <section class="card ins-card needs" id="needs"><h2>Needs you</h2><ul class="needs-list" id="needs-list"></ul></section>
+      <section class="card ins-card misuse" id="misuse" hidden><h2>Possible misuse</h2>
+        <p class="misuse-summary" id="misuse-summary"></p>
+        <ul class="misuse-signs" id="misuse-signs"></ul>
+      </section>
+      <div class="tiles" id="tiles"></div>
+      <div class="ins-pair">
+        <section class="card ins-card">
+          <h2>From download to daily use</h2>
+          <p class="ins-note">How many make it to each step.</p>
+          <div class="funnel" id="funnel"></div>
+        </section>
+        <section class="card ins-card">
+          <h2>Each week</h2>
+          <ul class="key" id="weeks-key"></ul>
+          <div class="chart" id="weeks" role="img"></div>
+        </section>
+        <section class="card ins-card">
+          <h2>What Closedhand runs on</h2>
+          <ul class="runs" id="running"></ul>
+        </section>
+        <section class="card ins-card">
+          <h2>Personal URLs</h2>
+          <p class="ins-note" id="grid-note"></p>
+          <div class="grid" id="grid" role="img"></div>
+          <ul class="key" id="grid-key"></ul>
+        </section>
+      </div>
+    </div>
+
+    <div class="ins-panel" role="tabpanel" id="people" aria-labelledby="tab-people" hidden>
+      <div class="ins-tools">
+        <input id="search" type="search" placeholder="Search by email or personal URL" aria-label="Search by email or personal URL" autocomplete="off" spellcheck="false">
+        <div class="ins-filter" id="people-filter" role="group" aria-label="Show"></div>
+      </div>
+      <ol class="rows card" id="people-list"></ol>
+    </div>
+
+    <div class="ins-panel" role="tabpanel" id="visitors" aria-labelledby="tab-visitors" hidden>
+      <div class="tiles" id="visit-tiles"></div>
+      <div class="ins-tools"><p class="ins-note">People on the site in the last 14 days, newest first. Open one for each step.</p>
+        <div class="ins-filter" id="visit-filter" role="group" aria-label="Show"></div></div>
+      <ol class="rows card" id="visitor-list"></ol>
+      <p class="ins-note" id="visitors-left-out"></p>
+    </div>
+
+    <div class="ins-panel" role="tabpanel" id="money" aria-labelledby="tab-money" hidden>
+      <section class="ins-section"><h2>This month</h2><p class="ins-note">Payments of your own are left out.</p><div class="tiles" id="money-tiles"></div></section>
+      <section class="ins-section"><h2>The uncensored LLM</h2><p class="ins-note">Every free period and subscription draws on one credit.</p><div class="tiles" id="llm"></div></section>
+    </div>
+
+    <div class="ins-panel" role="tabpanel" id="inbox" aria-labelledby="tab-inbox" hidden>
+      <section class="ins-section"><h2 id="messages-title">Messages</h2><p class="ins-note">From "Send us a message" on the site, as sent.</p><ol class="rows card" id="messages"></ol></section>
+      <section class="ins-section"><h2 id="reports-title">Bug reports</h2><p class="ins-note">Reports people chose to send.</p><ol class="rows card" id="reports"></ol></section>
+      <section class="ins-section"><h2>Notices</h2><p class="ins-note">What closedhand.com told you in the last 14 days.</p><ol class="rows card" id="notices"></ol></section>
+    </div>
   </main>
+  <script src="/fold-list.js" defer></script>
   <script src="/insights.js" defer></script>
 </body>
 </html>

@@ -282,7 +282,7 @@ function register(app, { db, sessions, render, env = process.env, request = fetc
         const month = fairUseMonth({ current_period_start: from, current_period_end: p.plus_until, every_months: p.plus_every });
         return { ...p, plus_extended: !!month && !!extendedFor && new Date(extendedFor).getTime() === month.from.getTime() };
       });
-    const reports = (await db.query(`SELECT created_at, status, left(comment, 400) AS comment, app_version, platform, resolved_at
+    const reports = (await db.query(`SELECT created_at, status, left(comment, 2000) AS comment, app_version, platform, resolved_at
       FROM bug_reports ORDER BY created_at DESC LIMIT 50`)).rows;
     // Messages sent from the site's "Send us a message", as sent (lib/messages.js),
     // and the maintainer notices closedhand.com sent lately.
