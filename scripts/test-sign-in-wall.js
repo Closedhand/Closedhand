@@ -105,10 +105,10 @@ test('the note asks the person to sign in, links where, and rules out the workar
   assert.match(note, /Never type their details, and never look for another way past the sign-in/);
 });
 
-test('the browser tool attaches the note on both of its return paths, and says so up front', () => {
+test('the browser tool attaches the note on each of its return paths, and says so up front', () => {
   const handlers = fs.readFileSync(path.join(__dirname, '..', 'lib', 'tools', 'handlers.js'), 'utf8');
-  assert.equal((handlers.match(/await signInFound\(/g) || []).length, 2);
-  assert.equal((handlers.match(/await signInFound\([^;]*wall\.signInReason\(/g) || []).length, 2, "each says why the page reads as a sign-in");
+  assert.equal((handlers.match(/await signInFound\(/g) || []).length, 3);
+  assert.equal((handlers.match(/await signInFound\([^;]*wall\.signInReason\(/g) || []).length, 3, "each says why the page reads as a sign-in");
   assert.match(handlers, /console\.log\(`\[sign-in\] \$\{require\("\.\.\/sign-in-wall"\)\.siteOf\(page\.url\) \|\| "a page"\} reads as a sign-in page: \$\{why \|\| "unsaid"\}`\);/);
   // Whichever browser found it, the page is handed over the one way, cleared
   // of what is in the way (an Instagram cookie dialog once covered it).
