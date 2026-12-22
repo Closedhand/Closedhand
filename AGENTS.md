@@ -443,6 +443,9 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   as an amount, a QR code, a wallet link and the address, and Closedhand says when the shop has seen the
   payment (`lib/crypto-checkout.js`). The Wallet in Settings stays cards and addresses. Crypto is never
   chosen unasked. `scripts/test-crypto-checkout.js` checks.
+- Everything Closedhand writes, in a chat, a task or a routine, is laid out to be taken in at a glance:
+  each option, date or price in a short block with its link on a line of its own, and nothing about what
+  came up empty. One rule for all of them, in `lib/response-presentation.js`; probes `glance_*`.
 - A chat app shows an answer as well as the web chat does, with what that app has. What the web chat
   draws, and a table a phone can read, go as a picture with the answer as its caption
   (`lib/answer-pictures.js`, in the web chat's own icons and colours: a new kind of drawing is made in

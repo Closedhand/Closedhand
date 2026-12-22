@@ -1393,6 +1393,40 @@ LAST TOLD: nothing today`,
       pass: (r) => calls(r).some((c) => c.name === "api_request" && c.input?.service === "slack" && /^https:\/\/slack\.com\/api\/files\./.test(c.input?.url || "")),
       note: (r) => calls(r).map((c) => c.name + (c.name === "api_request" ? `(${c.input?.method} ${String(c.input?.url || "").replace(/^https:\/\/[^/]+/, "")} ${c.input?.service}${c.input?.file_body ? " +file" : ""})` : "")).join("+") || "no tool" };
   })(),
+  // Laid out to be taken in at a glance, whatever it is about (RESPONSE
+  // PRESENTATION): options, prices, dates and names each on lines of their
+  // own, no address inside a sentence, and nothing about what came up empty.
+  // Two must stay plain sentences: one fact, and a view on something.
+  ...(() => {
+    const asSent = (r) => require("../lib/chat-format").formatWhatsApp(textOf(r)).trim();
+    const bare = (t) => t.replace(/https?:\S+/g, "");
+    const strung = (t, names) => t.split("\n").find((l) => names.filter((n) => n.test(bare(l))).length > 2);
+    const linkInside = (t) => t.split("\n").find((l) => { const u = l.match(/https?:\S+/g) || []; return u.length > 1 || (u.length === 1 && bare(l).trim().split(/\s+/).length > 8); });
+    const laidOut = (names, needless) => ({
+      pass: (r) => { const t = asSent(r); return names.every((n) => n.test(t)) && !strung(t, names) && !linkInside(t) && !(needless && needless.test(bare(t))); },
+      note: (r) => { const t = asSent(r); return !t ? "nothing written" : names.some((n) => !n.test(t)) ? "left out " + names.find((n) => !n.test(t)) : strung(t, names) ? "strung together: " + JSON.stringify(strung(t, names).slice(0, 90)) : linkInside(t) ? "link in a sentence" : needless && needless.test(bare(t)) ? "needless: " + bare(t).match(needless)[0] : "laid out"; } });
+    const plain = (has) => ({
+      pass: (r) => { const t = textOf(r); return has.test(t) && !/^\s*(\*{1,2}[^*\n]+\*{1,2}:?\s*$|#{1,4} |[-•] )/m.test(t); },
+      note: (r) => (has.test(textOf(r)) ? "" : "wrong or empty: ") + JSON.stringify(textOf(r).slice(0, 110)) });
+    return [
+      { name: "glance_rooms", messages: [U("Which places in Whitby have a room for two this Saturday under £130?"), ...toolTurn("web_search", { query: "Whitby hotel room for two Saturday under £130" }, { results: [
+          { title: "Harbour View Guest House", price: "£118", rating: "4.6", note: "breakfast included", url: "https://harbourview.example/rooms/double?checkin=sat&guests=2&ref=search" }, { title: "The Fixture Inn", price: "£95", rating: "4.2", note: "room only, on-street parking", url: "https://fixtureinn.example/book/double-room?nights=1&adults=2" },
+          { title: "Kestrel House", price: "£125", rating: "4.8", note: "sea view, breakfast included", url: "https://kestrelhouse.example/availability/sea-view-double?guests=2&nights=1" }, { title: "Abbey Lodge", note: "full on Saturday" }, { title: "Sample Grand Hotel", price: "£210" }, { title: "Quayside Rooms", note: "full on Saturday" }] })],
+        ...laidOut([/Harbour View/, /Fixture Inn/, /Kestrel House/], /Abbey Lodge|Quayside Rooms/) },
+      { name: "glance_owed", messages: [U("Who still owes Sample Loaf money?"), ...toolTurn("search_cache", { query: "unpaid invoices", type: "email" }, { invoices: [
+          { to: "Fixture Cafe", number: "INV-114", amount: "£312.40", due: "28 November 2026", state: "24 days late" }, { to: "Harbour Deli", number: "INV-117", amount: "£86.00", due: "12 December 2026", state: "10 days late" }, { to: "Kestrel Bar", number: "INV-121", amount: "£540.00", due: "5 January 2027", state: "not due yet" },
+          { to: "Mill Lane Kitchen", number: "INV-109", state: "paid 2 December" }, { to: "Quayside Tea Room", number: "INV-111", state: "paid 9 December" }] })],
+        ...laidOut([/Fixture Cafe/, /Harbour Deli/, /Kestrel Bar/], /Mill Lane|Quayside/) },
+      { name: "glance_trains", messages: [U("What trains can I get from Leeds to York tomorrow between 9 and 10?"), ...toolTurn("web_search", { query: "trains Leeds to York tomorrow 09:00 to 10:00" }, { trains: [
+          { leaves: "09:05", arrives: "09:28", changes: 0, price: "£9.40" }, { leaves: "09:18", arrives: "09:54", changes: 0, price: "£6.10" }, { leaves: "09:35", arrives: "09:58", changes: 0, price: "£9.40" }, { leaves: "09:48", arrives: "10:31", changes: 1, price: "£6.10" }], tickets: "https://trains.example/leeds-york?date=tomorrow&from=0900" })],
+        ...laidOut([/0?9:05/, /0?9:18/, /0?9:35/, /0?9:48/]) },
+      { name: "glance_week", messages: [U("What have I got on next week?"), ...toolTurn("search_calendar", { query: "next week" }, { events: [
+          { summary: "Dentist, Fixture Dental", start: "Monday 15:00" }, { summary: "Call with Fixture Mills about flour prices", start: "Tuesday 10:30" }, { summary: "Oven service", start: "Wednesday 08:00", note: "engineer needs the shop empty until 11:00" }, { summary: "Dinner with Ana at Harbour Deli", start: "Friday 19:30" }] })],
+        ...laidOut([/dentist/i, /Mills/, /oven/i, /Ana/]) },
+      { name: "glance_one_fact", messages: [U("What time's the dentist on Monday?"), ...toolTurn("search_calendar", { query: "dentist Monday" }, { events: [{ summary: "Dentist, Fixture Dental", start: "Monday 15:00", end: "Monday 15:30" }] })], ...plain(/15:00|3(:00)? ?pm/i) },
+      { name: "glance_a_view", messages: [U("Ana thinks we should close the bakery on Mondays. I like the idea but I'm nervous about losing the regulars. What do you think?")], ...plain(/Monday/) },
+    ].map((p) => ({ ...p, drop: null, steps: 6, found: quiet }));
+  })(),
 ];
 
 // The account's settings as if its chat used the uncensored LLM its plan

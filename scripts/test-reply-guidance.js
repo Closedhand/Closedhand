@@ -60,3 +60,29 @@ test("the sandbox computer is for answers words cannot give, not a default", () 
   assert.match(engine, /USE IT WHEN IT MAKES THE ANSWER BETTER THAN WORDS CAN \(and only then: every run costs the person time\)/);
   assert.match(engine, /Not for what a sentence already answers: which of a few nearby places is closer, a couple of options near somewhere, one simple sum\./);
 });
+
+// Everything Closedhand writes is taken in at a glance: a routine sent two
+// booking addresses inside a sentence, then thirteen dates with nothing free
+// (2026-12-22). One rule, shared by chats, tasks and routines.
+test("options, dates and prices are laid out in blocks, wherever the message comes from", async () => {
+  const { sharedPresentation, responsePresentation } = require("../lib/response-presentation");
+  const rule = /Several options, dates, prices, times, places or people each get a short block of their own/;
+  assert.match(sharedPresentation(), rule);
+  for (const p of ["web", "telegram", "whatsapp_linked"]) assert.equal(responsePresentation(p).split(rule).length, 2, p + " is told once");
+  assert.match(sharedPresentation(), /An answer that is one thing, a view or a chat stays as plain sentences/);
+  const fs = require("node:fs"), path = require("node:path");
+  for (const f of ["agents", "automations"]) assert.match(fs.readFileSync(path.join(__dirname, "../lib/" + f + ".js"), "utf8"), /as RESPONSE PRESENTATION below says/, f + " points at the shared rule");
+});
+test("a block reaches WhatsApp with its link on a line of its own", () => {
+  const { formatWhatsApp } = require("../lib/chat-format");
+  const sent = formatWhatsApp("Two tables came up.\n\n**The Fig Tree**\nSat 3 May, 6:30 or 7:00 PM\n[Book](https://fig.example/book?d=3)");
+  assert.equal(sent, "Two tables came up.\n\n*The Fig Tree*\nSat 3 May, 6:30 or 7:00 PM\nBook: https://fig.example/book?d=3");
+});
+test("a link labelled with its own address is shown once on WhatsApp, and one naming another site keeps both", () => {
+  const { formatWhatsApp } = require("../lib/chat-format");
+  assert.equal(formatWhatsApp("[shop.example/p/mixer](https://www.shop.example/p/mixer?variant=8)"), "https://www.shop.example/p/mixer?variant=8");
+  assert.equal(formatWhatsApp("[shop.example/p/mi…](https://shop.example/p/mixer)"), "https://shop.example/p/mixer");
+  assert.equal(formatWhatsApp("[bank.example](https://other.example/in)"), "bank.example: https://other.example/in");
+  assert.equal(formatWhatsApp("[Book](https://shop.example/p)"), "Book: https://shop.example/p");
+  assert.equal(formatWhatsApp("[Bad](https://%zz/p)"), "Bad: https://%zz/p");
+});
