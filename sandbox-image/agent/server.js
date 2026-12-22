@@ -903,6 +903,13 @@ async function ensureHeadless() {
   if (await httpJson(`http://127.0.0.1:${HEADLESS_PORT}/json/version`, 1500).catch(() => null)) return;
   if (headlessStarting) return headlessStarting;
   headlessStarting = (async () => {
+    // One already running and slow to answer is given longer, then stopped for
+    // good before another starts: left running, it kept its memory and the
+    // port the new one needed, which then "did not start" (2026-12-22).
+    if (headlessChild) {
+      if (await httpJson(`http://127.0.0.1:${HEADLESS_PORT}/json/version`, 5000).catch(() => null)) return;
+      await endHeadless();
+    }
     const bin = chromeBinary();
     if (!bin) throw new Error("No Chrome or Chromium to run the hidden browser with.");
     // Sites are told the same browser as the visible one, not "HeadlessChrome",
@@ -920,9 +927,21 @@ async function ensureHeadless() {
       if (await httpJson(`http://127.0.0.1:${HEADLESS_PORT}/json/version`, 1000).catch(() => null)) return;
       await new Promise((r) => setTimeout(r, 250));
     }
+    await endHeadless();
     throw new Error("The hidden browser did not start.");
   })().finally(() => { headlessStarting = null; });
   return headlessStarting;
+}
+// Stopped hard, one that hangs included, and gone before this returns.
+async function endHeadless() {
+  const child = headlessChild;
+  headlessChild = null;
+  if (!child || child.exitCode !== null || child.signalCode) return;
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, 3000);
+    child.once("exit", () => { clearTimeout(timer); resolve(); });
+    try { child.kill("SIGKILL"); } catch {}
+  });
 }
 function stopHeadless() {
   if (headlessChild) { try { headlessChild.kill(); } catch {} headlessChild = null; }

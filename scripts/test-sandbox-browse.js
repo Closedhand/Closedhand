@@ -114,6 +114,35 @@ test("a step that could not attach for a stuck tab is asked again once the tab i
   assert.match((await none.browseRequest({ op: "step", step: {} }, 1000)).error, /Could not attach/, "no stuck tab: said, not asked for ever");
 });
 
+// A hidden browser slow to answer was replaced and never stopped: it kept its
+// memory and the port, and the new one could not start.
+test("a hidden browser that hangs is stopped before another starts, and one only slow is kept", async () => {
+  const start = server.indexOf("let headlessChild = null"), end = server.indexOf("// What the hidden browser has open", start);
+  const events = [];
+  let answers = () => null;
+  const box = {
+    console, Promise, Date, Error, clearTimeout, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 2)), BROWSER_CMD: "chrome", CDP_PORT: 1, HEADLESS_PORT: 2, HEADLESS_PROFILE: "/p", DESKTOP: false,
+    fs: { rmSync: () => events.push("profile emptied"), existsSync: () => true },
+    httpJson: async (url, limit) => { const a = url.includes(":2/") ? answers(limit) : null; if (!a) throw new Error("timeout"); return a; },
+    spawn: () => {
+      const child = new EventEmitter(), n = events.filter((e) => e.startsWith("start")).length + 1;
+      Object.assign(child, { exitCode: null, signalCode: null, kill: (s) => { setImmediate(() => { child.signalCode = s; events.push(`gone ${n} ${s}`); child.emit("exit"); }); } });
+      events.push(`start ${n}`);
+      return child;
+    },
+  };
+  vm.runInNewContext(server.slice(start, end) + "\nthis.ensure = ensureHeadless;", box);
+  const up = (from) => { let left = from; return () => (left-- > 0 ? null : {}); };
+  answers = up(1); await box.ensure();
+  assert.deepEqual(events, ["profile emptied", "start 1"]);
+  answers = (limit) => (limit >= 5000 ? {} : null); await box.ensure();
+  assert.equal(events.length, 2, "slow is not hung");
+  answers = up(2); await box.ensure();
+  assert.deepEqual(events.slice(2), ["gone 1 SIGKILL", "profile emptied", "start 2"], "the old one gone first");
+  answers = () => null; await assert.rejects(box.ensure(), /did not start/);
+  assert.equal(events.at(-1), "gone 3 SIGKILL", "one that never came up is not left behind");
+});
+
 // A page Playwright never finished attaching to is listed with no address,
 // and asking it anything never returns: looking through the visible
 // browser's pages for Closedhand's tab asked it, and every step there stopped
