@@ -243,6 +243,7 @@
     const archived = p.status === "archived";
     const c = el("div", "goal-card project-card card-stretch-host" + (archived ? " archived" : ""));
     c.dataset.project = p.id;
+    if (archived) { c.dataset.pick = p.id; c.dataset.pickName = p.name; }
     const head = el("div", "project-head");
     const titles = el("div", "project-titles");
     const when = archived && p.archived_at ? `Archived ${shortDate(p.archived_at)}` : `Updated ${shortDate(p.last_touched)}`;
@@ -314,6 +315,25 @@
     keep.focus();
   }
 
+  // Several archived projects deleted at once (pick-list.js), as one is: each
+  // with its conversation, its routines left running.
+  function clearing(old) {
+    window.pickList(old, {
+      name: "projects",
+      about: "Archived projects stay here until you delete them or bring them back.",
+      things: (n) => n === 1 ? "1 project" : `${n} projects`,
+      ask: (n) => n === 1 ? "Delete this project, its conversation and its Context Notes? Its files and Pinned Facts stay, and any routines keep running."
+        : `Delete these ${n} projects, their conversations and their Context Notes? Their files and Pinned Facts stay, and any routines keep running.`,
+      remove: async (ids) => {
+        for (const id of ids) {
+          await api(`/api/projects/${id}`, { method: "DELETE" });
+          if (window.parent !== window && window.parent.projectGone) window.parent.projectGone(id);
+        }
+      },
+      reload: load,
+    });
+  }
+
   function render() {
     const list = byId("projects-list"); list.textContent = "";
     const active = state.projects.filter((p) => p.status === "active");
@@ -324,8 +344,17 @@
     for (const p of active) list.append(card(p));
     const old = byId("projects-archived"); old.textContent = "";
     if (archived.length) {
-      old.append(btn("goal-small goal-quiet project-archived-toggle", `${state.archivedOpen ? "Hide" : "Show"} archived (${archived.length})`, () => { state.archivedOpen = !state.archivedOpen; render(); }));
-      if (state.archivedOpen) for (const p of archived) old.append(card(p));
+      // The same fold as every archived list (dashboard.html archiveRow).
+      const row = btn("mc-section-label archive-row", "Archived ", () => { if (state.archivedOpen) window.pickList.end("projects"); state.archivedOpen = !state.archivedOpen; render(); });
+      row.setAttribute("aria-expanded", String(state.archivedOpen));
+      row.append(el("span", "count", `\u00b7 ${archived.length}`), el("span", "chevron-down"));
+      old.append(row);
+      if (state.archivedOpen) {
+        old.append(el("div", "pick-bar"));
+        for (const p of archived) old.append(card(p));
+        window.foldList(old.querySelectorAll(".project-card"), { name: "projects-archived" });
+        clearing(old);
+      }
     }
     if (window.goalCards) window.goalCards.render();
     showWanted();

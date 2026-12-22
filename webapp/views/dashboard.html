@@ -1366,7 +1366,7 @@
     /* Archived: a heading row like the list's own, closed until wanted. */
     /* Specific enough to beat the dashboard's general button padding and size,
        so it lines up with the headings above it exactly. */
-    #auto-active-list .archive-row, #pages-list .archive-row, #past-section .archive-row, #cancelled-section .archive-row { width: 100%; background: none; border: 0; padding: 0; font-size: 0.8125rem; cursor: pointer; font-family: inherit; text-align: left; }
+    #auto-active-list .archive-row, #pages-list .archive-row, #projects-archived .archive-row, #past-section .archive-row, #cancelled-section .archive-row { width: 100%; background: none; border: 0; padding: 0; font-size: 0.8125rem; cursor: pointer; font-family: inherit; text-align: left; }
     .archive-row:hover, .archive-row:focus-visible { color: var(--fg); }
     .archive-row .count { font-weight: 500; letter-spacing: 0; }
     .archive-row .chevron-down { width: 0.375rem; height: 0.375rem; margin: -0.1875rem 2px 0; }
@@ -1622,6 +1622,8 @@
   <script src="/needs-field.js"></script>
   <script src="/name-check.js"></script>
   <script src="/in-place.js"></script>
+  <script src="/pick-list.js"></script>
+  <script src="/fold-list.js"></script>
   <script src="/llm-hint.js"></script>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/logocircle.png">
@@ -1879,8 +1881,6 @@
           </div>
           </div>
         </div>
-
-      </div>
 
       <!-- Workers Tab Content -->
       <!-- Agents: Closedhand working for you. Tasks, each one card from
@@ -2268,10 +2268,9 @@
               <span id="uploads-disclosure" style="display:inline-flex;align-items:center;"><span class="chevron-down"></span></span>
               <div class="mc-subsection-label">Files you've sent</div>
               <span style="font-size:0.8125rem;color:rgba(var(--fg-rgb), calc(0.6 + 0.24 * var(--ink-lift, 0)));" id="uploads-count-badge"></span>
-              <button id="uploads-clear-all" onclick="event.stopPropagation();clearAllUploads(this)" title="Delete every stored copy in this list" class="quiet-link" style="display:none;margin-left:auto;">Delete all</button>
             </div>
             <div id="uploads-body" style="display:none;">
-              <p style="font-size:0.8125rem;color:rgba(var(--fg-rgb), calc(0.6 + 0.24 * var(--ink-lift, 0)));margin:0 0 0.5rem;">Files you've sent Closedhand. Automatically deleted from Closedhand's records 90 days after they were last used.</p>
+              <div class="pick-bar"></div>
               <div id="uploads-list"></div>
             </div>
           </div>
@@ -5466,7 +5465,7 @@
         if (_editingCard) placeUnder(document.getElementById('wallet-add'), document.getElementById('wallet-cards'), _editingCard);
         if (_editingAddress) placeUnder(document.getElementById('wallet-addr-form'), document.getElementById('wallet-addresses'), _editingAddress);
         var led = w.ledger || [];
-        document.getElementById('wallet-ledger').innerHTML = led.length ? led.slice(0, 15).map(function(r) {
+        document.getElementById('wallet-ledger').innerHTML = led.length ? led.map(function(r) {
           var when = new Date(r.created_at);
           var day = when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' + when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
           var how = { agent: 'during a task', automation: 'during a routine', chat: 'from chat' }[r.source] || '';
@@ -5483,6 +5482,7 @@
             '<span class="muted">' + escHtml(day + (how ? ', ' + how : '')) + '</span>' +
             '</div><span class="ledger-status ' + tone + '">' + escHtml(label) + (tone === 'ok' ? ' &#10003;' : '') + '</span></div>';
         }).join('') : '<div style="color:var(--muted);">No payments yet.</div>';
+        foldList(document.querySelectorAll('#wallet-ledger .ledger-row'), { name: 'payments' });
       } catch (e) { console.error('wallet load', e); }
     }
     // A purchase's shop by its address, as lib/spend-guard.js names it now:
@@ -6657,7 +6657,9 @@
       if (!section) return;
       section.hidden = !all.length;
       document.getElementById('cancelled-count').textContent = '· ' + all.length;
-      document.getElementById('cancelled-body').innerHTML = all.map(function (i) { return i.html; }).join('');
+      var body = document.getElementById('cancelled-body');
+      body.innerHTML = all.map(function (i) { return i.html; }).join('');
+      foldList(body.children, { name: 'cancelled' });
     }
     // The x and Put back: nothing is deleted, so neither asks first.
     async function cancelPlan(kind, id) {
@@ -6680,7 +6682,9 @@
         var live = rows.filter(function(b) { return b.status !== 'cancelled'; });
         // Bookings already over go under Past, as flights already flown do.
         var over = live.filter(function(b) { return b.over; });
-        document.getElementById('recent-bookings').innerHTML = over.map(bookingEntry).join('');
+        var been = document.getElementById('recent-bookings');
+        been.innerHTML = over.map(bookingEntry).join('');
+        foldList(been.children, { name: 'past-bookings' });
         _pastBookings = over.length;
         updatePast();
         setCancelled('bookings', cancelled.filter(function (b) { return !b.over; }).map(function (b) {
@@ -6859,7 +6863,9 @@
 
         // Flights already flown go under Past with the reminders that ran.
         const recent = kept.filter(f => getFlightStatusInfo(f).past);
-        document.getElementById('recent-flights').innerHTML = recent.map(flightEntry).join('');
+        const flown = document.getElementById('recent-flights');
+        flown.innerHTML = recent.map(flightEntry).join('');
+        foldList(flown.children, { name: 'past-flights' });
         _pastFlights = recent.length;
         updatePast();
 
@@ -6963,6 +6969,7 @@
         if (!res.ok) throw new Error('Could not load preferences');
         const rules = (await res.json()).filter(function(r) { return r.kind !== 'goal'; });
         list.innerHTML = rules.length ? rules.map(ruleRow).join('') : '<p>Ask Closedhand to remember a preference or add one below.</p>';
+        foldList(list.querySelectorAll('.preference-row'), { name: 'preferences' });
       } catch (e) {
         list.innerHTML = '<p>Could not load preferences. <button class="notification-retry" onclick="loadUserRules()">Try again</button></p>';
       }
@@ -7270,6 +7277,7 @@
       var learnedHeading = document.getElementById('skills-learned-heading');
       if (learnedGrid && learnedHeading) {
         learnedGrid.innerHTML = learnedList.map(skillCard).join('');
+        foldList(learnedGrid.children, { name: 'skills-learned' });
         learnedHeading.hidden = learnedList.length === 0;
         if (!learnedHeading.querySelector('.llm-hint') && window.infoHint) learnedHeading.append(window.infoHint(LEARNED_HINT, 'About learned skills'));
       }
@@ -7561,7 +7569,7 @@
     }
 
     // Pages: every page Closedhand made, whichever chat or agent made it. A
-    // week on the list, then Archived, loaded when it is opened, and deleted
+    // week on the list, then Archived, loaded when it is opened, then deleted
     // three months later (lib/page-expiry.js).
     var _archivedPages = null;
     // Any page can change after it is made (revised, or a table brought up to
@@ -7571,7 +7579,7 @@
     function renderPageCard(p) {
       var changed = !!p.updated_at && p.updated_at !== p.created_at;
       var made = new Date(changed ? p.updated_at : p.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
-      return '<div class="auto-card card-stretch-host">' +
+      return '<div class="auto-card card-stretch-host" data-pick="' + escAttribute(p.id) + '" data-pick-name="' + escAttribute(p.title || 'Untitled page') + '">' +
         '<a class="auto-card-header card-open card-stretch" href="/page/' + encodeURIComponent(p.id) + '">' +
           '<span class="auto-card-name card-open-name">' + escapeHtml(p.title || 'Untitled page') + '</span>' +
         '</a>' +
@@ -7587,16 +7595,33 @@
         var pages = await res.json();
         document.getElementById('pages-error').hidden = true;
         var archived = await archivedCount('/api/pages?archived=1&count=1');
+        if (!archived) _archivedPages = null;
         list.innerHTML = (pages.length ? pages.map(renderPageCard).join('')
           : (archived ? '' : '<p class="auto-card-meta" style="padding:0 0.25rem;">No pages yet.</p>')) +
           archiveRow('toggleArchivedPages()', archived, !!_archivedPages) +
-          (_archivedPages ? '<p class="auto-card-meta" style="padding:0 0.25rem;">Archived pages are deleted three months after they move here.</p>' + _archivedPages.map(renderPageCard).join('') : '');
+          (_archivedPages ? '<div id="pages-archived"><div class="pick-bar"></div>' + _archivedPages.map(renderPageCard).join('') + '</div>' : '');
+        foldList(list.querySelectorAll(':scope > .auto-card'), { name: 'pages' });
+        if (_archivedPages) foldList(list.querySelectorAll('#pages-archived > .auto-card'), { name: 'pages-archived' });
+        if (_archivedPages) pickList(document.getElementById('pages-archived'), {
+          name: 'pages', total: archived,
+          about: 'Pages move here after a week unopened and are deleted three months later.',
+          things: function (n) { return n === 1 ? '1 page' : n + ' pages'; },
+          ask: function (n) { return 'Delete ' + (n === 1 ? 'this page' : 'these ' + n + ' pages') + ' for good? Anything said about ' + (n === 1 ? 'it' : 'them') + ' in your chats stays.'; },
+          remove: async function (ids, all) {
+            var res = await fetch('/api/pages/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(all ? { archived: true } : { ids: ids }) });
+            if (!res.ok) throw new Error('Pages not deleted');
+          },
+          reload: readArchivedPages
+        });
       } catch (e) {
         document.getElementById('pages-error').hidden = false;
       }
     }
     async function toggleArchivedPages() {
-      if (_archivedPages) { _archivedPages = null; loadPages(); return; }
+      if (_archivedPages) { pickList.end('pages'); _archivedPages = null; loadPages(); return; }
+      readArchivedPages();
+    }
+    async function readArchivedPages() {
       try {
         var res = await fetch('/api/pages?archived=1');
         if (!res.ok) throw new Error('Archived pages unavailable');
@@ -8940,6 +8965,7 @@
       var disc = document.getElementById('uploads-disclosure');
       if (!body) return;
       var open = body.style.display !== 'none';
+      if (open) pickList.end('uploads');
       body.style.display = open ? 'none' : 'block';
       if (disc) disc.style.transform = open ? '' : 'rotate(180deg)';
     }
@@ -8955,13 +8981,11 @@
         if (section) section.style.display = '';
         var badge = document.getElementById('uploads-count-badge');
         if (badge) badge.textContent = files.length;
-        var clearBtn = document.getElementById('uploads-clear-all');
-        if (clearBtn) clearBtn.style.display = files.length > 1 ? '' : 'none';
         listEl.innerHTML = files.map(function(f) {
           var when = f.created_at ? new Date(f.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
           // What Closedhand read in it, as plain words: its markdown marks are not for reading.
           var about = String(f.description || '').replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim();
-          return '<div style="display:flex;align-items:center;gap:0.625rem;padding:0.5625rem 0.75rem;background:var(--raised);border:1px solid rgba(var(--fg-rgb),0.1);border-radius:0.5rem;margin-bottom:0.375rem;">' +
+          return '<div class="upload-row" data-pick="' + escAttribute(f.attachment_id) + '" data-pick-name="' + escAttribute(f.file_name || 'file') + '">' +
             '<div style="flex:1;min-width:0;">' +
               '<div style="font-size:0.8125rem;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(f.file_name || 'file') + '</div>' +
               '<div style="font-size:0.6875rem;color:rgba(var(--fg-rgb), calc(0.6 + 0.24 * var(--ink-lift, 0)));">' + escapeHtml(fileSize(f.size_bytes)) + (when ? ' · ' + escapeHtml(when) : '') + '</div>' +
@@ -8971,6 +8995,18 @@
             '<button onclick="deleteUpload(\'' + jsq(f.attachment_id) + '\', this)" title="Delete Closedhand&#39;s copy" aria-label="Delete Closedhand&#39;s copy" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:0.8125rem;flex-shrink:0;">' + TRASH_ICON + '</button>' +
           '</div>';
         }).join('');
+        foldList(listEl.children, { name: 'uploads' });
+        pickList(document.getElementById('uploads-body'), {
+          name: 'uploads', total: files.length,
+          about: 'Files you\u2019ve sent Closedhand. Automatically deleted from Closedhand\u2019s records 90 days after they were last used.',
+          things: function (n) { return n === 1 ? 'Closedhand\u2019s copy of 1 file' : 'Closedhand\u2019s copies of ' + n + ' files'; },
+          ask: function (n) { return 'Delete Closedhand\u2019s ' + (n === 1 ? 'copy of this file' : 'copies of these ' + n + ' files') + '? Closedhand can no longer re-read ' + (n === 1 ? 'it' : 'them') + ' if you refer back. Whatever you sent ' + (n === 1 ? 'it' : 'them') + ' from is untouched.'; },
+          remove: async function (ids, all) {
+            var res = await fetch('/api/uploads', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(all ? { all: true } : { ids: ids }) });
+            if (!res.ok) throw new Error('Files not deleted');
+          },
+          reload: loadUploads
+        });
       } catch (e) { console.error('Load uploads error:', e); }
     }
 
@@ -8980,17 +9016,6 @@
         var res = await fetch('/api/files/' + encodeURIComponent(id), { method: 'DELETE' });
         if (res.ok) loadUploads();
       } catch (e) { console.error('Delete upload error:', e); }
-    }
-
-    async function clearAllUploads(btn) {
-      var badge = document.getElementById('uploads-count-badge');
-      var n = badge && badge.textContent ? badge.textContent : 'all';
-      if (!(await askFirst(btn, { text: 'Delete Closedhand\u2019s copies of all ' + n + ' files you\u2019ve sent? It can no longer re-read them if you refer back. Your own copies are untouched.', yes: 'Delete all' }))) return;
-      try {
-        var res = await fetch('/api/uploads', { method: 'DELETE' });
-        if (res.ok) { loadUploads(); showToast('Stored copies cleared'); }
-        else showToast('Could not clear them', true);
-      } catch (e) { showToast('Could not clear them', true); }
     }
 
     function timeAgo(dateStr) {
@@ -9445,7 +9470,7 @@
           if (cat === 'profile') rows.sort(function(a, b) { return (a.key === 'profile-name' ? 0 : 1) - (b.key === 'profile-name' ? 0 : 1) || factLabel(a).localeCompare(factLabel(b)); });
           else rows.sort(function(a, b) { return (a.subject || a.key).localeCompare(b.subject || b.key); });
           html += '<div class="memory-section-label">' + CATEGORY_LABELS[cat] + '</div>';
-          html += '<div class="pinned-note-list">';
+          html += '<div class="pinned-note-list" data-kind="' + cat + '">';
           for (var i = 0; i < rows.length; i++) {
             var n = rows[i];
             // Whole, never cut: notes are kept short where they are written.
@@ -9481,7 +9506,7 @@
         var notesDesc = '<p class="section-desc memory-notes-desc">Summaries of older chats, which Closedhand also keeps in full.</p>';
         if (noteNodes.length > 0) {
           html += '<div class="' + (both ? 'memory-group-label' : 'memory-section-label') + '">Context Notes</div>' + notesDesc;
-          html += _renderNodeList(noteNodes);
+          html += '<div class="context-note-list">' + _renderNodeList(noteNodes) + '</div>';
         }
       }
 
@@ -9491,6 +9516,9 @@
       }
 
       el.innerHTML = html;
+      // Searched, a list starts from its top again.
+      var asked = document.getElementById('memory-search').value.trim();
+      el.querySelectorAll('.pinned-note-list, .context-note-list').forEach(function (l) { foldList(l.children, { name: 'memory-' + (l.dataset.kind || 'notes') + asked }); });
     }
 
     function _renderNodeList(nodes) {

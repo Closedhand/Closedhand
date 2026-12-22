@@ -19,5 +19,5 @@ test("pages archived three months ago are deleted, and only pages", async () => 
   assert.equal(await expiry.deleteOldPages(db, now), 2);
   assert.deepEqual(seen, [["table", "reports"], ["last_opened_at", new Date(now - 97 * DAY).toISOString()], ["dataset_id", null]], "a week on the list after its last use, then three months in Archived; a table's page is kept as long as the table");
   assert.match(read("index.js"), /require\("\.\/lib\/page-expiry"\)\.start\(\);/);
-  assert.match(read("webapp/views/dashboard.html"), /\(_archivedPages \? '<p class="auto-card-meta" style="padding:0 0.25rem;">Archived pages are deleted three months after they move here\.<\/p>' \+ _archivedPages\.map\(renderPageCard\)/);
+  assert.match(read("webapp/views/dashboard.html"), /about: 'Pages move here after a week unopened and are deleted three months later\.'/);
 });

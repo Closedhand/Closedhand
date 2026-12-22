@@ -62,6 +62,11 @@ Rules for working on this codebase, for anyone doing it, human or agent.
   filters beside it (projects, routines, Pinned Facts), has a "+ …" button naming what it makes
   at the top right of the list (`goals-new`), in reach however long or empty the list is. Never
   both on one list.
+- A list that can grow long shows its first ten rows, then how many there are and "Show N more"
+  (`fold-list.js`, the same file in the app and on closedhand.com). A list of things that pile up
+  and can be deleted (archived pages and projects, files sent) has Select, to tick the ones to
+  delete, and Delete all (`webapp/public/pick-list.js`); selecting all takes in the rows folded away.
+  `scripts/test-pick-list.js` checks.
 - The same goes for how things work. Everything the person connects (an app, an MCP server,
   an API key for voice or search) is added the same way and used the same way, without them
   having to ask for it by name.

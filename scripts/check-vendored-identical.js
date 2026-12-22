@@ -44,6 +44,7 @@ const PAIRS = [
   { name: "fonts", copies: ["closedhand-com/public/fonts.css", "webapp/public/fonts.css"] },
   // Served by both closedhand.com and the app, which can't share a folder.
   { name: "blob-scene", copies: ["closedhand-com/public/blob-scene.js", "webapp/public/blob-scene.js"] },
+  { name: "fold-list", copies: ["closedhand-com/public/fold-list.js", "webapp/public/fold-list.js"] },
   { name: "asteroid-model", copies: ["closedhand-com/public/models/Asteroid.glb", "webapp/public/models/Asteroid.glb"] },
   { name: "satellite-model", copies: ["closedhand-com/public/models/Satellite.glb", "webapp/public/models/Satellite.glb"] },
   { name: "whatsapp-logo", copies: ["closedhand-com/public/logos/whatsapp.svg", "webapp/public/logos/whatsapp.svg"] },

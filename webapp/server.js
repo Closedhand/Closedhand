@@ -4955,6 +4955,32 @@ app.post("/api/pages/:id/delete", async (req, res) => {
   }
 });
 
+// The ids a list sent to delete, or null when they are not a list of ids.
+function pickedIds(ids) {
+  return Array.isArray(ids) && ids.length > 0 && ids.length <= 500 && ids.every((id) => typeof id === "string" && id) ? [...new Set(ids)] : null;
+}
+
+// POST /api/pages/delete: several at once from the Pages tab (pick-list.js),
+// the ones ticked or everything archived.
+app.post("/api/pages/delete", async (req, res) => {
+  const userId = getUserIdFromRequest(req);
+  try {
+    let ids = pickedIds(req.body?.ids);
+    if (req.body?.archived === true) {
+      const { data, error } = await supabase.from("reports").select("id").eq("user_id", userId).is("dataset_id", null).lt("last_opened_at", new Date(Date.now() - ARCHIVE_AFTER_MS).toISOString());
+      if (error) throw error;
+      ids = (data || []).map((r) => r.id);
+    }
+    if (!ids) return res.status(400).json({ error: "Say which pages to delete" });
+    let deleted = 0;
+    for (const id of ids) if (await deletePage(userId, id)) deleted++;
+    res.json({ success: true, deleted });
+  } catch (err) {
+    console.error("Pages delete error:", err.message);
+    res.status(500).json({ error: "Could not delete them all" });
+  }
+});
+
 // A page goes with the pieces it holds; a table's page goes with its table
 // (lib/table-pages.js).
 async function deletePage(userId, id) {
@@ -7236,20 +7262,22 @@ app.get("/api/uploads", async (req, res) => {
   }
 });
 
-// DELETE /api/uploads - clear every stored copy of files the user sent.
+// DELETE /api/uploads - the stored copies of files the user sent: the ones
+// ticked (ids), or every one of them (all), never every one for want of ids.
 app.delete("/api/uploads", async (req, res) => {
   try {
     const userId = getUserIdFromRequest(req);
-    const { data: rows, error } = await supabase
-      .from("attachments").select("attachment_id, storage_path")
-      .eq("user_id", userId).eq("direction", "in");
+    const ids = pickedIds(req.body?.ids);
+    if (!ids && req.body?.all !== true) return res.status(400).json({ error: "Say which files to delete" });
+    const sent = (q) => { q = q.eq("user_id", userId).eq("direction", "in"); return ids ? q.in("attachment_id", ids) : q; };
+    const { data: rows, error } = await sent(supabase.from("attachments").select("attachment_id, storage_path"));
     if (error) throw error;
     if (!rows || !rows.length) return res.json({ success: true, deleted: 0 });
     const paths = rows.map(r => r.storage_path).filter(Boolean);
     for (let i = 0; i < paths.length; i += 100) {
       await supabase.storage.from("attachments").remove(paths.slice(i, i + 100));
     }
-    await supabase.from("attachments").delete().eq("user_id", userId).eq("direction", "in");
+    await mustWrite("could not delete those files", sent(supabase.from("attachments").delete()));
     res.json({ success: true, deleted: rows.length });
   } catch (e) {
     res.status(500).json({ error: "Clear failed" });

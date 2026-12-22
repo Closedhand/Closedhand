@@ -61,7 +61,6 @@
 .project-more { display: grid; gap: 0.625rem; padding-top: 0.875rem; border-top: 1px solid rgba(var(--fg-rgb),0.1); }
 .project-merge { display: flex; gap: 0.5rem; }
 .project-merge select { flex: 1; padding: 0.4375rem 0.625rem; font-size: 0.875rem; }
-.project-archived-toggle { margin: 0.25rem 0 0.75rem; }
 @media (max-width: 600px) {
   .context-kind { min-width: 0; }
 }

@@ -1439,8 +1439,6 @@
   .rag-result-passage mark { background:none; color:var(--fg); font-weight:600; }
   .rag-result-described { color:var(--faint); }
   .rag-result-ways { display:flex; gap:1rem; margin-top:0.5rem; }
-  .rag-more { width:100%; margin-top:0.5rem; padding:0.625rem; background:none; border:1px solid rgba(var(--fg-rgb),0.1); border-radius:0.5rem; color:var(--muted); font:inherit; font-size:0.8125rem; cursor:pointer; }
-  .rag-more:hover { border-color:rgba(var(--fg-rgb),0.2); color:var(--fg); }
   .rag-filter-bar { display:flex; gap:0.375rem; flex-wrap:wrap; margin-bottom:0.75rem; position:sticky; top:0; z-index:10; background:var(--bg, var(--bg)); padding:0.5rem 0; }
   .rag-filter-btn { background:rgba(var(--fg-rgb),0.04); border:1px solid rgba(var(--fg-rgb),0.08); border-radius:0.5rem; padding:0.3125rem 0.75rem; color:rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0))); font-size:0.75rem; cursor:pointer; font-family:inherit; transition:all 0.2s; white-space:nowrap; }
   .rag-filter-btn:hover { border-color:rgba(var(--fg-rgb),0.15); color:var(--muted); }
@@ -7463,7 +7461,7 @@ function ragRenderResults(allResults) {
   if (allResults.length > results.length) {
     var remaining = allResults.length - results.length;
     var next = Math.min(RAG_PAGE_SIZE, remaining);
-    html += '<button type="button" class="rag-more" onclick="ragShowMore()">Show ' + next + ' more</button>';
+    html += '<div class="fold-foot"><span>' + results.length + ' of ' + allResults.length + '</span><button type="button" class="quiet-link" onclick="ragShowMore()">Show ' + next + ' more</button></div>';
   }
   return html;
 }

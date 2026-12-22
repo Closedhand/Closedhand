@@ -70,7 +70,7 @@ test("a file sent goes 90 days after its last use, a working copy a day on, and 
   const att = read("lib/attachments.js");
   assert.equal((att.match(/usedNow\(userId, attachmentId\);/g) || []).length, 2, "reading it or attaching it to an email counts as use");
   assert.match(read("migrations/073_attachment_last_used.sql"), /UPDATE attachments SET last_used_at = created_at WHERE last_used_at IS NULL;/);
-  assert.match(read("webapp/views/dashboard.html"), />Files you've sent Closedhand\. Automatically deleted from Closedhand's records 90 days after they were last used\.</);
+  assert.match(read("webapp/views/dashboard.html"), /'Files you\\u2019ve sent Closedhand\. Automatically deleted from Closedhand\\u2019s records 90 days after they were last used\.'/);
 });
 
 // A picture held back, never seen, goes a day on, as a working copy does; one

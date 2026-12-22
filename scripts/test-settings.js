@@ -130,8 +130,9 @@ test("preference origins distinguish chat, Settings and unknown sources", () => 
   assert.equal(state.ruleOrigin({ source: null }), "Source not recorded");
 });
 test("preference labels escape quotes before entering HTML attributes", async () => {
-  const container = { innerHTML: "" };
+  const container = { innerHTML: "", querySelectorAll: () => [] };
   const state = vm.createContext({
+    foldList() {},
     document: { getElementById: () => container },
     fetch: async () => ({ ok: true, json: async () => [{ id: "safe-id", active: true, source: "assistant", rule: 'A "quoted" preference <img src=x onerror=alert(1)>' }] }),
   });
