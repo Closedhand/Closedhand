@@ -7569,8 +7569,8 @@
     }
 
     // Pages: every page Closedhand made, whichever chat or agent made it. A
-    // week on the list, then Archived, loaded when it is opened, then deleted
-    // three months later (lib/page-expiry.js).
+    // week on the list, then Archived, loaded when it is opened
+    // (lib/page-expiry.js).
     var _archivedPages = null;
     // Any page can change after it is made (revised, or a table brought up to
     // date); its card then says when it last did. The whole card opens it, as
@@ -7604,7 +7604,7 @@
         if (_archivedPages) foldList(list.querySelectorAll('#pages-archived > .auto-card'), { name: 'pages-archived' });
         if (_archivedPages) pickList(document.getElementById('pages-archived'), {
           name: 'pages', total: archived,
-          about: 'Pages move here after a week unopened and are deleted three months later.',
+          about: 'Pages move here after a week unopened and stay until you delete them. Copies of a chat answer are deleted after three months.',
           things: function (n) { return n === 1 ? '1 page' : n + ' pages'; },
           ask: function (n) { return 'Delete ' + (n === 1 ? 'this page' : 'these ' + n + ' pages') + ' for good? Anything said about ' + (n === 1 ? 'it' : 'them') + ' in your chats stays.'; },
           remove: async function (ids, all) {

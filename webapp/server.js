@@ -4755,7 +4755,7 @@ async function ownReport(req, res) {
   return report;
 }
 // A page opened or downloaded is in use: it stays on the list a week from
-// now and is kept three months after that (lib/page-expiry.js).
+// now (lib/page-expiry.js).
 function pageOpened(report) {
   Promise.resolve(supabase.from("reports").update({ last_opened_at: new Date().toISOString() }).eq("id", report.id).eq("user_id", report.user_id)).catch(() => {});
 }
@@ -4999,8 +4999,8 @@ async function deletePage(userId, id) {
 
 // GET /api/pages: every page, whoever made it, most recently used first. A
 // page stays on the list for a week after it was last used, then folds into
-// Archived (?archived=1), and is deleted three months later
-// (lib/page-expiry.js); opening it brings it back to the list. A table's
+// Archived (?archived=1), kept there until the person deletes it unless it
+// only copies a chat answer (lib/page-expiry.js); opening it brings it back to the list. A table's
 // page is the table as it is now: always on the list, most recently changed
 // first, never archived.
 app.get("/api/pages", async (req, res) => {

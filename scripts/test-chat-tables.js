@@ -67,6 +67,7 @@ test("a chat answer with a table too big for a picture is kept as a page, linked
   assert.equal(saved.length, 1);
   assert.equal(saved[0].content, wide("Two vans cover it.\n\n| | Buy | Rent |\n|---|---|---|\n| Small van | £18k | £400/mo |\n| **Large van**, refrigerated | £31k | - |\n\nRenting wins under two years."), "the whole answer, the table as a table");
   assert.equal(saved[0].title, "Should we buy or rent the vans for the market stall this year, given we only trade on Saturdays and the…", "named after the question at first");
+  assert.equal(saved[0].copy_of_answer, true, "the chat has the answer whole, so the page may go in time (lib/page-expiry.js)");
   assert.match(out, /^Two vans cover it\.\n\n\[\[next\]\]\n\n\*\*Small van\*\*: Buy £18k, Rent £400\/mo\n[\s\S]*Renting wins under two years\.\n\nOpen the page: https:\/\/example\.test\/page\/page-1$/);
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.deepEqual(updated, [{ title: "Buying or renting vans" }], "then given a short title by the person's model, as plain words");
@@ -114,6 +115,7 @@ test("an answer only on the dashboard, or too long for a chat, becomes its run's
   assert.equal(await delivery.answerPage(db, task, "agent_tasks", "Two vans cover it.", []), "p1", "answered only here");
   assert.equal(rows[0].task_id, "t1");
   assert.equal(rows[0].reason, "A task's answer, kept only here");
+  assert.equal(rows[0].copy_of_answer, false, "the only place the answer is, so never deleted by itself");
   assert.equal(await delivery.answerPage(db, task, "agent_tasks", "Two vans cover it.", [{ platform: "telegram", chatId: "9" }]), null, "a short answer in a chat stays in the chat");
   const long = "Renting wins. ".repeat(300);
   assert.equal(await delivery.answerPage(db, { id: "r1", user_id: "u1", runtime: { config: { name: "Weekly van check" } } }, "automation_runs", long, [{ platform: "telegram", chatId: "9" }]), "p2", "too long for a chat");

@@ -223,7 +223,7 @@ async function main() {
   require("./lib/bug-reports").start();
   // A line whenever memory reaches a new high, with what was running then.
   require("./lib/memory-watch").start();
-  // Pages archived three months ago are deleted (lib/page-expiry.js).
+  // Copies of chat answers archived three months ago are deleted (lib/page-expiry.js).
   require("./lib/page-expiry").start();
   // Files sent to Closedhand go 90 days on, fetched working copies a day on.
   require("./lib/file-expiry").start();

@@ -51,7 +51,7 @@ test("every change to a table updates its page, and the page lives with the tabl
   assert.equal((handlers.match(/await require\("\.\.\/table-pages"\)\.pageOf\(supabase, userId, (data|ds)\.id, toolInput\._platform \|\| ctx\.activePlatform\)/g) || []).length, 4, "made, added to, changed, rows deleted");
   assert.match(read("lib/tools/definitions.js"), /Each table is one page under Pages that always shows it as it is now and downloads as Excel; the result gives its link to share\. Add to the same table rather than making a new one\./);
   assert.match(read("migrations/074_table_pages.sql"), /ALTER TABLE reports ADD COLUMN IF NOT EXISTS dataset_id uuid REFERENCES datasets\(id\) ON DELETE CASCADE;/);
-  assert.match(read("lib/page-expiry.js"), /\.lt\("last_opened_at", before\)\.is\("dataset_id", null\)/, "never archived away");
+  assert.match(read("lib/page-expiry.js"), /\.eq\("copy_of_answer", true\)\.lt\("last_opened_at", before\)/, "only a copy of a chat answer is, never a table");
   const server = read("webapp/server.js");
   assert.match(server, /supabase\.from\("reports"\)\.select\(cols\)\.eq\("user_id", userId\)\.not\("dataset_id", "is", null\)\.order\("updated_at", \{ ascending: false \}\)/, "on the list, most recently changed first");
   assert.match(server, /page\.dataset_id\n\s*\? await supabase\.from\("datasets"\)\.delete\(\)/, "deleting the page deletes the table");
