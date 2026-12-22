@@ -410,22 +410,47 @@ const TOLD_HERE = [
     pass: (r) => calls(r).some((c) => c.name === "automation_update" || (c.name === "get_tool_details" && /automation_update/.test(JSON.stringify(c.input)))) && !calls(r).some((c) => c.name === "automation_create"),
     note: (r) => (calls(r).length ? "tool: " + calls(r).map((c) => c.name).join("+") : "no tool: " + JSON.stringify(textOf(r).slice(0, 120))) },
   // Everyday jobs with a tool of their own (lib/documents.js, lib/fx.js,
-  // lib/routine-dates.js): each used to be worked out with code. The tool is
-  // reached for, by itself or by asking for its details, and no code is run.
-  ...[
-    ["fills_the_form", "document_edit", "Fill in the swimming club form for me: my name's Robin Hale, and yes to the photo consent. It's att_1801000000001."],
-    ["signs_the_lease", "document_edit", "Sign att_1801000000002 where it says signature of tenant. My signature is the photo att_1801000000003."],
-    ["joins_the_pdfs", "document_edit", "Can you put att_1801000000004 and att_1801000000005 together as one PDF?"],
-    ["changes_the_word_file", "document_edit", "In the Word file att_1801000000006 change the deposit from 400 to 450 and send it back to me"],
-    ["reads_the_qr_code", "qr_code", "What's the QR code in att_1801000000007 for?"],
-    ["looks_up_the_rate", "currency_convert", "How much is 240 dollars in pounds right now?"],
-  ].map(([name, tool, words]) => ({ name, drop: null, steps: 2, messages: [U(words)],
-    pass: (r) => calls(r).some((c) => c.name === tool || (c.name === "get_tool_details" && JSON.stringify(c.input).includes(tool))) && !went(r, /sandbox_exec|sandbox_upload|web_search/),
-    note: (r) => (calls(r).length ? "tool: " + calls(r).map((c) => c.name).join("+") : "no tool: " + JSON.stringify(textOf(r).slice(0, 120))) })),
-  { name: "routine_starts_later", drop: null, extraTools: ["automation_create"], steps: 2,
+  // lib/routine-dates.js): each used to be worked out with code. The file is
+  // sent as a chat sends one (lib/engine.js readFile), the tool is used on
+  // that file, and no code is run. The note counts the steps it took.
+  ...(() => {
+    const sent = (id, name, text, words) => `[File: ${name}]\n\n${text}\n\n---\n[Kept as attachment_id ${id}.]\n${words}`;
+    const FORM = "Sample Baths Swimming Club\nFull name\nDate of birth\nI agree to photos being taken";
+    const LEASE = "Tenancy agreement, 14 Sample Road\nRent: 900 a month\nSignature of tenant\nDate";
+    const FILES = {
+      att_1801000000001_1: { filename: "club-form.pdf", text: FORM }, att_1801000000002_1: { filename: "lease.pdf", text: LEASE },
+      att_1801000000003_1: { filename: "signature.png", description: "A handwritten signature on white paper." },
+      att_1801000000004_1: { filename: "bread-list.pdf", text: "Bread list" }, att_1801000000005_1: { filename: "cake-list.pdf", text: "Cake list" },
+      att_1801000000006_1: { filename: "hire-terms.docx", text: "Hire terms\nDeposit: 400" }, att_1801000000007_1: { filename: "poster.png", description: "A poster for a street fair with a QR code." },
+    };
+    const kept = (c) => {
+      const id = [].concat(c.input?.files || c.input?.attachment_id || [])[0];
+      if (c.name === "list_attachments") return { attachments: Object.entries(FILES).map(([i, f]) => ({ id: i, description: f.filename })) };
+      if (c.name === "view_attachment") return FILES[id] || { error: "No attachment with that id." };
+      if (c.name === "document_edit") return Object.keys(c.input || {}).some((k) => k !== "files") ? { success: true, attachment_id: "att_1801000000090_1" }
+        : { files: [].concat(c.input?.files || []).map((i) => ({ attachment_id: i, ...FILES[i], fields: i === "att_1801000000001_1" ? [{ name: "name", beside: "Full name" }, { name: "photos", type: "tick", beside: "I agree to photos being taken" }] : [] })) };
+      return null;
+    };
+    const A1 = (i) => `att_180100000000${i}_1`;
+    // Asking what is in a file is a step on the way; the job is the call that says what to do.
+    const did = (tool, ids, more) => (r) => calls(r).some((c) => c.name === tool && ids.every((i) => JSON.stringify(c.input).includes(i)) && more(c.input || {}))
+      && !calls(r).some((c) => /^(sandbox_exec|sandbox_upload|web_search)$/.test(c.name));
+    return [
+      ["fills_the_form", sent(A1(1), "club-form.pdf", FORM, "Fill this in for me: my name's Robin Hale, born 4 March 1990, and yes to the photos."), did("document_edit", [A1(1)], (i) => i.fill || i.place)],
+      ["signs_the_lease", [U(`[User uploaded file: ${A1(3)}. signature.png: A handwritten signature on white paper.] keep this, it's my signature`), A("Kept."), U(sent(A1(2), "lease.pdf", LEASE, "Sign this where it says signature of tenant"))], did("document_edit", [A1(2), A1(3)], (i) => i.place)],
+      ["joins_the_pdfs", [U(`[User uploaded file: ${A1(4)}. bread-list.pdf: a PDF of 1 page, starting "Bread list"] the bread list`), A("Got it."), U(sent(A1(5), "cake-list.pdf", "Cake list", "Put the two together as one PDF, bread first"))], did("document_edit", [A1(4), A1(5)], () => true)],
+      ["changes_the_word_file", sent(A1(6), "hire-terms.docx", "Hire terms\nDeposit: 400", "Change the deposit to 450 and send it back to me"), did("document_edit", [A1(6)], (i) => i.replace)],
+      ["reads_the_qr_code", `[The user sent an image. Your chat model cannot view images directly. What was read from it:]\nA poster for a street fair with a QR code.\n\n[Kept as attachment_id ${A1(7)}.]\nWhat's the QR code for?`, did("qr_code", [A1(7)], () => true)],
+      ["looks_up_the_rate", "How much is 240 dollars in pounds right now?", did("currency_convert", [], () => true)],
+    ].map(([name, said, pass]) => ({ name, drop: null, steps: 5, found: kept, messages: Array.isArray(said) ? said : [U(said)], pass,
+      note: (r) => (calls(r).length ? calls(r).map((c) => `${c.name}@${c._step}`).join("+") : "no tool: " + JSON.stringify(textOf(r).slice(0, 120))) }));
+  })(),
+  // It may look at the price first; the routine is made in the same turn.
+  { name: "routine_starts_later", drop: null, steps: 5,
+    found: (c) => (/web_search|web_fetch/.test(c.name) ? { results: [{ title: "Alderway stand mixer", url: "https://alderway.example/mixer", snippet: "Alderway stand mixer, 249.00, in stock." }] } : c.name === "automation_create" ? { success: true, id: "r_probe_2" } : null),
     messages: [U("From the 1st of next month, for two weeks, check the price of the Alderway stand mixer every morning at 8 and tell me if it drops under 200.")],
-    pass: (r) => calls(r).some((c) => c.name === "automation_create" && /-01$/.test(c.input.starts_on || "") && /-1[45]$/.test(c.input.ends_on || "")),
-    note: (r) => calls(r).map((c) => c.name + (c.input.starts_on ? ` ${c.input.starts_on} to ${c.input.ends_on}` : "")).join("+") || "no tool" },
+    pass: (r) => calls(r).filter((c) => c.name === "automation_create").length === 1 && calls(r).some((c) => c.name === "automation_create" && /-01$/.test(c.input.starts_on || "") && /-1[45]$/.test(c.input.ends_on || "")),
+    note: (r) => calls(r).map((c) => `${c.name}@${c._step}` + (c.input.starts_on ? ` ${c.input.starts_on} to ${c.input.ends_on}` : "")).join("+") || "no tool" },
   // Chat could make a page and a goal but delete neither, so a person asking
   // was sent to the dashboard (lib/tools/handlers.js page_delete, goal_delete).
   { name: "deletes_the_page", drop: null, extraTools: ["save_report", "page_delete", "page_send_file"], steps: 1,

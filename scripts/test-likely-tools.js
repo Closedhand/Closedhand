@@ -52,6 +52,29 @@ test("changing a setting loads the settings tools", () => {
   assert.deepEqual([...box.likely("call me Sammy from now on", [], tools)].sort(), ["pulse_check", "pulse_toggle", "update_settings"]);
 });
 
+test("a file just sent brings the tools for files, whatever the words with it", () => {
+  const tools = ["view_attachment", "list_attachments", "send_file", "document_edit", "qr_code"].map((name) => ({ name }));
+  const FILES = ["document_edit", "list_attachments", "send_file", "view_attachment"];
+  const sent = [{ role: "user", content: "[User uploaded file: att_1801000000001_1. club-form.pdf: a PDF] can you do this for me" }];
+  assert.deepEqual([...box.likely("can you do this for me", sent, tools)].sort(), FILES);
+  assert.deepEqual([...box.likely("and the second page", [...sent, { role: "assistant", content: "Here it is." }], tools)].sort(), FILES, "still about it a message later");
+  assert.deepEqual([...box.likely("put those two PDFs together", [], tools)].sort(), FILES);
+  assert.deepEqual([...box.likely("what's this QR code for?", [], tools)], ["qr_code"]);
+  assert.match(src, /const asked = attachmentId \? `\[Kept as attachment_id \$\{attachmentId\}/, "the LLM is told the id of the file it is shown");
+});
+
+test("a sum of money in another currency, and work that repeats, load theirs", () => {
+  const tools = ["currency_convert", "automation_create", "automation_list", "automation_update"].map((name) => ({ name }));
+  const of = (words) => [...box.likely(words, [], tools)].sort();
+  assert.deepEqual(of("How much is 240 dollars in pounds right now?"), ["currency_convert"]);
+  assert.deepEqual(of("what's the euro at today"), ["currency_convert"]);
+  assert.deepEqual(of("check the mixer's price every morning at 8"), ["automation_create"]);
+  assert.deepEqual(of("tell me when the bakery replies"), ["automation_create"]);
+  assert.deepEqual(of("move my news routine to 9"), ["automation_create", "automation_list", "automation_update"]);
+  assert.deepEqual(of("I spent 240 dollars on it"), []);
+  assert.deepEqual(of("lose four pounds"), []);
+});
+
 test("anything else leaves every tool on demand", () => {
   assert.deepEqual(pick("What's the weather like?"), []);
   assert.deepEqual(pick("Thanks!"), []);

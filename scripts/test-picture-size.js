@@ -94,7 +94,7 @@ test("a picture counts as the tokens a model reads it as, not the length of its 
 test("a chat model that can see is shown the pictures as the describer was, a moving one as its numbered frames", () => {
   const engine = read("lib/engine.js");
   assert.match(engine, /const pictures = shown \|\| \(fileData\.isMultiImage && fileData\.images\) \|\| \[\{ base64: fileData\.base64, mediaType: fileData\.mediaType \}\];/);
-  assert.match(engine, /\{ type: "text", text: movingNotes\.length \? `\$\{movingNotes\.join\(" "\)\}\\n\\n\$\{told\}` : told \},/);
+  assert.match(engine, /\{ type: "text", text: movingNotes\.length \? `\$\{movingNotes\.join\(" "\)\}\\n\\n\$\{asked\}` : asked \},/);
   assert.match(read("lib/llm.js"), /: await require\("\.\/model-images"\)\.fitImages\(params\.messages\);/);
 });
 
