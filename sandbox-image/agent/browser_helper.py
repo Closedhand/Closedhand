@@ -1031,7 +1031,7 @@ _POINTER_JS = r"""
     const t = i / 16, u = 1 - t;
     frames.push({ transform: place(u * u * from.x + 2 * u * t * cx + t * t * to.x, u * u * from.y + 2 * u * t * cy + t * t * to.y) });
   }
-  const ms = Math.round(Math.max(260, Math.min(620, 220 + far * 0.45)));
+  const ms = Math.round(Math.max(120, Math.min(300, 100 + far * 0.22)));
   p.hand.animate(frames, { duration: ms, easing: 'cubic-bezier(.3,.05,.2,1)' });
   return ms;
 }
@@ -1098,7 +1098,7 @@ def _point_at(page, element, press=True, along=0.5):
         _point(page, {"x": box["x"] + box["width"] * along, "y": box["y"] + box["height"] / 2})
         if press:
             _ask(page, _POINTER_PRESS_JS, timeout=500)
-            page.wait_for_timeout(110)
+            page.wait_for_timeout(60)
     except Exception:
         pass
 
@@ -1143,7 +1143,7 @@ _CHOICE_JS = r"""
 
 # The longest a text takes to type, whatever its length: at 25 ms a letter a
 # long one ran past the time a step has.
-TYPING_MS = 6000
+TYPING_MS = 3000
 
 
 def _pace(text):

@@ -225,7 +225,8 @@ test("a press that cannot land is said at once", () => {
 });
 
 // Told to work by script, the LLM pressed and typed where nobody watching
-// could see. Measured 2026-12-22 on six browser jobs, three times each way.
+// could see. Measured 2026-12-22 on nine browser jobs: also telling it to script
+// what takes many presses was no faster, and slower on a job it was new to.
 test("the LLM is told to work a page by hand, and to script only to read", () => {
   const defs = read("lib/tools/definitions.js");
   assert.match(defs, /Work a page as a person would, since the user may be watching: click, fill and press what the outline numbers/);

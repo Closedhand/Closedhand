@@ -244,7 +244,7 @@ h._wait_for_words([late]); assert late.waited == 500, late.waited
 h._wait_for_words([full]); assert full.waited == 0
 h._wait_for_words([short]); assert 0 < short.waited <= 1000, 'a short page is not waited out'
 h.WORDS_WAIT_MS = 50; h._wait_for_words([never])
-assert h._pace('a' * 40) == 25 and h._pace('a' * 3000) * 3000 <= 6000
+assert h._pace('a' * 40) == 25 and h._pace('a' * 3000) * 3000 <= 3000
 print('ok')
 `;
   const out = spawnSync("python3", ["-c", script], { cwd: path.join(__dirname, ".."), encoding: "utf8" });
