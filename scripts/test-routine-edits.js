@@ -99,13 +99,13 @@ test("deleting a routine removes it, and is asked about first like every other d
   assert.ok(!ACTIONS_NEEDING_CONFIRMATION.includes("automation_update"), "a change the person asked for is made, not asked about again");
 });
 
-test("chat has every power over routines the Agents tab has, and background runs have none of the lasting ones", () => {
+test("chat has every power over routines the Agents tab has, and a background run only those it asks about", () => {
   const names = require("../lib/tools/definitions").INTERNAL_TOOLS.map((t) => t.name);
   for (const n of ["automation_create", "automation_update", "automation_pause", "automation_resume", "automation_delete", "automation_list", "automation_run"]) assert.ok(names.includes(n), n);
-  for (const file of ["lib/agents.js", "lib/pulse.js"]) {
-    const src = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
-    assert.match(src, /"automation_update", "automation_delete"/, file);
-  }
+  const src = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
+  assert.match(src("lib/pulse.js"), /"automation_create", "automation_update", "automation_delete", "automation_pause", "automation_resume"/);
+  // A task makes or changes one through sendGate.lastingAsk (test-routine-asks.js).
+  assert.match(src("lib/agents.js"), /"automation_delete", "automation_pause", "automation_resume"/);
   const gate = require("../lib/send-gate");
   assert.ok(gate.lastingCard("automation_update", { name: "x" }));
   assert.match(require("../lib/confirm-card").taskChangeCard("automation_delete", { name: "old-watch" }), /Delete the routine "Old watch"/);

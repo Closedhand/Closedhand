@@ -62,13 +62,24 @@ test("not asked for, or not known to be, it asks in plain words", async () => {
   assert.match(await gate.lastingAsk({ userId: "u1", store: {}, toolName: "add_schedule", input: TABLE }), /> Load https:\/\/book\.example/, "without the words, what it would do stands whole");
 });
 
-test("a job takes only the chat's own request as their words, and may make a routine", () => {
+// "Change my table watch to open this page" went to the background, which worked
+// the change out for ten minutes and was then refused the tool (2026-12-22).
+test("a change to a routine they asked for is made from a job too; one something suggested is asked about", async () => {
+  const change = { name: "marrow-vine-table-check", prompt: "Open https://book.example/marrow-vine for each date in turn." };
+  words = { lead: "Checks each date by itself.", details: [] };
+  answer = true;
+  assert.equal(await gate.lastingAsk({ userId: "u1", store: {}, toolName: "automation_update", input: change, said: "change the Marrow & Vine routine to open each date in turn" }), null);
+  answer = false;
+  assert.match(await gate.lastingAsk({ userId: "u1", store: {}, toolName: "automation_update", input: change, said: "what does that page say?" }), /^\*\*Change the routine "[^"]+"\*\*[\s\S]*Reply "yes" to change it/);
+});
+
+test("a job takes only the chat's own request as their words, and may make or change a routine", () => {
   const agents = read("lib/agents.js");
   assert.match(agents, /sendGate\.lastingAsk\(\{[^\n]*said: handed \? goal : ""/);
   assert.match(agents, /const handed = currentTask\?\.runtime\?\.request;/);
   const excluded = agents.match(/const EXCLUDED_TOOLS = new Set\(\[([\s\S]*?)\]\)/)[1];
-  assert.ok(!excluded.includes('"automation_create"'), "something that repeats is a routine, not a reminder that repeats");
-  for (const name of ["automation_update", "automation_delete", "skill_manage"]) assert.ok(excluded.includes(`"${name}"`), name);
+  for (const name of ["automation_create", "automation_update"]) assert.ok(!excluded.includes(`"${name}"`), name);
+  for (const name of ["automation_delete", "skill_manage"]) assert.ok(excluded.includes(`"${name}"`), name);
 });
 
 test("a change through a service's API is said in words; a delete keeps its address", async () => {
