@@ -71,7 +71,7 @@ test("a turn's messages carry the app; the other apps get the turn: the web chat
   assert.deepEqual(conv.slice(1).map((m) => m.via), ["telegram", "telegram"]);
 
   await oneChat.after({ userId: "u1", via: "telegram", said: "Is the boiler service booked?", reply: "Yes, Tuesday 9:00." });
-  assert.deepEqual(web.pop(), { type: "elsewhere", project: null, messages: [{ role: "user", content: "Is the boiler service booked?", via: "telegram" }, { role: "assistant", content: "Yes, Tuesday 9:00.", via: "telegram" }] });
+  assert.deepEqual(web.pop(), { type: "elsewhere", project: null, ends: true, messages: [{ role: "user", content: "Is the boiler service booked?", via: "telegram" }, { role: "assistant", content: "Yes, Tuesday 9:00.", via: "telegram" }] });
   assert.deepEqual(wa.splice(0), [["me", "Is the boiler service booked?"], ["closedhand", "Yes, Tuesday 9:00."]], "their words as theirs, the reply as Closedhand's");
 
   await oneChat.after({ userId: "u1", via: "web", said: "And the gas check?", reply: "Booked for Friday." });
@@ -123,7 +123,7 @@ test("the turn's hook, proactive messages and the web chat page", () => {
   assert.match(engine, /oneChat\.after\(\{ userId, via: platform, said: userMessage, reply, pictured, fileData, project: project && !project\.inPlace \? project\.project : null \}\)/);
   const messaging = read("lib/messaging.js");
   assert.match(messaging, /if \(userId && !require\("\.\/one-chat"\)\.turnsOwn\(userId\)\) \{\n\s*try \{ require\("\.\/one-chat"\)\.sentElsewhere\(/, "a proactive message shows in the other app; a turn's own sends do not show twice");
-  assert.match(engine, /const turn = \(\) => require\("\.\/one-chat"\)\.asTurn\(userId, run\);\n\s*ctx\.userQueues\[userId\] = ctx\.userQueues\[userId\]\.then\(turn, turn\);/, "each turn runs as itself");
+  assert.match(engine, /const turn = \(\) => require\("\.\/one-chat"\)\.asTurn\(userId, run, inWeb\);\n\s*ctx\.userQueues\[userId\] = ctx\.userQueues\[userId\]\.then\(turn, turn\);/, "each turn runs as itself");
   assert.match(engine, /if \(confirmResult\) \{[\s\S]{0,400}oneChat\.after\(\{ userId, via: platform, said: userMessage, reply: typeof confirmResult === "string" \? confirmResult : "" \}\)/, "a yes and what came of it reach the other apps too");
   assert.doesNotMatch(engine, /sendWebMessage\(info\.userId, text\)/, "the follow-up to a parked request goes by sendToPlatform, so it reaches both");
   const wa = read("lib/platforms/whatsapp-linked.js");

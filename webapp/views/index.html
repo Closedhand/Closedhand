@@ -3802,6 +3802,13 @@ var weatherGlyph = (function() {
           if (/^(message|stream_end|elsewhere)$/.test(msg.type)) draftsNow();
           // A turn or a message in another app: shown here too, live.
           if (msg.type === 'elsewhere') { showElsewhere(msg); return; }
+          if (msg.type === 'elsewhere_over') { elsewhereOver(msg); return; }
+          // A turn in another app shows here as it happens: once the
+          // conversation is open (drawGoing), not over the opening screen.
+          if (msg.type === 'working_over') { _workingElsewhere = false; elsewhereRests(); return; }
+          if (msg.type === 'typing' && (msg.via || msg.again) && !msg.project) _workingElsewhere = true;
+          if (msg.via && !hasMessages) return;
+          if (msg.type === 'typing' && msg.again && (!hasMessages || typingEl.classList.contains('visible') || document.getElementById('streamingMsg'))) return;
           if (msg.type === 'filed') { showFiled(msg); return; }
           // A turn in a conversation other than the one open here (another tab
           // or device has it open): it shows there, and here only in the list.
@@ -3984,7 +3991,7 @@ var weatherGlyph = (function() {
     // Setup's question, above the answer typed under it (carryFirst).
     var hello = _firstHello; _firstHello = null;
     if (hello) addMessage(hello.line, 'bot', null, new Date().toISOString());
-    addMessage(displayText, 'user', pendingFiles.length > 0 ? pendingFiles : null);
+    var mine = addMessage(displayText, 'user', pendingFiles.length > 0 ? pendingFiles : null);
 
     // Clear preview area
     var previewArea = document.getElementById('file-preview-area');
@@ -4019,6 +4026,8 @@ var weatherGlyph = (function() {
     sendChat(payload);
     _awaitingReply = true;
     armResponseWatchdog();
+    // Known by its id, so it is never shown twice if this page connects again.
+    if (mine) mine._arrival = payload.cid;
   }
 
   // Every message waits for the server's receipt. A connection that looks
@@ -5394,6 +5403,7 @@ var weatherGlyph = (function() {
         if (keep && !shownJustNow(keep._raw, 'user')) messagesEl.insertBefore(keep, endOfThread());
         // And the work running for this conversation, its line under the rest.
         pollAgentStatus();
+        drawGoing();
         [300, 600, 1000].forEach(function(ms) { setTimeout(function () { scrollToBottom(true); }, ms); });
       })
       .catch(function() {});
@@ -5536,15 +5546,59 @@ var weatherGlyph = (function() {
   }
   // A turn in another app, or a message Closedhand sent there, arrives as it
   // happens, in the conversation it belongs to.
+  // What they send comes the moment it is sent, with an id, and is kept until
+  // its turn is over, so a conversation opened meanwhile has it too. The
+  // reply comes when it lands (ends), and takes the place of what showed the
+  // work; anything else said meanwhile goes above that.
+  var _going = {}, _workingElsewhere = false;
   function showElsewhere(msg) {
+    var arrival = msg.id && !msg.ends;
+    if (arrival) _going[msg.id] = msg;
     if (!hasMessages) return;
     var project = msg.project && msg.project.id ? msg.project.id : null;
     if (project !== (_openProject ? _openProject.id : null)) return;
+    if (msg.ends && !_awaitingReply) { hideTyping(); dropWriting(); }
     (msg.messages || []).forEach(function (m) {
       var role = m.role === 'user' ? 'user' : 'bot';
-      if (!m.content || shownJustNow(m.content, role)) return;
-      addMessage(m.content, role, null, undefined, m.via, m.visuals);
+      if (!m.content) return;
+      if (role === 'user' && msg.id) {
+        // Known by its id: the same words sent twice are two messages.
+        if (arrivalShown(msg.id) || ((msg.again || msg.ends) && storedJustNow(m.content))) return;
+      } else if (msg.ends && arrivalShown(msg.id) ? saidSince(msg.id, m.content) : shownJustNow(m.content, role)) return;
+      var el = addMessage(m.content, role, null, undefined, m.via, m.visuals);
+      if (role === 'user' && msg.id && el) el._arrival = msg.id;
     });
+    var still = document.getElementById('streamingMsg');
+    if (still) messagesEl.insertBefore(still, endOfThread());
+    scrollToBottom();
+  }
+  function arrivalShown(id) { return [].some.call(messagesEl.querySelectorAll('.message.user'), function (el) { return el._arrival === id; }); }
+  // The same words from the stored conversation, whose messages have no id.
+  function storedJustNow(content) { return [].slice.call(messagesEl.querySelectorAll('.message.user'), -6).some(function (el) { return !el._arrival && el._raw === content; }); }
+  // The reply already, below the message it answers: "Done." to the one before is another.
+  function saidSince(id, content) {
+    var all = [].slice.call(messagesEl.querySelectorAll('.message')), at = all.findIndex(function (el) { return el._arrival === id; });
+    return all.slice(at + 1).some(function (el) { return el.classList.contains('bot') && el._raw === content; });
+  }
+  // A conversation just opened: what is still being answered in it.
+  function drawGoing() {
+    Object.keys(_going).forEach(function (id) { showElsewhere(Object.assign({}, _going[id], { again: true })); });
+    if (_workingElsewhere && !_openProject && !typingEl.classList.contains('visible') && !document.getElementById('streamingMsg')) showTyping();
+  }
+  // Nothing more to show working, unless a reply to this page is still coming.
+  function elsewhereRests() {
+    if (_awaitingReply || _workingElsewhere || Object.keys(_going).length) return;
+    dropWriting();
+    if (typingEl.classList.contains('visible')) hideTyping();
+  }
+  function elsewhereOver(msg) {
+    // A turn of the web chat's own says it is over with its message.
+    var was = _going[msg.id];
+    if (was && was.messages[0].via === 'web') _workingElsewhere = false;
+    delete _going[msg.id];
+    elsewhereRests();
+    // Nothing was passed on for it: the conversation may have what was said.
+    if (msg.unanswered) setTimeout(catchUp, 1500);
   }
   // A message from the stored conversation, with the pictures and files that
   // came with it above it, as they came (lib/one-chat.js keepFiles).

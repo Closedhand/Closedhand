@@ -266,7 +266,7 @@ test("coming back to the tab, or a connection coming back, shows what arrived me
   // never "not sent to you" in the person's own message.
   const ws = fs.readFileSync(path.join(__dirname, "..", "lib", "web-chat-ws.js"), "utf8");
   assert.doesNotMatch(ws, /\[Also attached but not sent to you/);
-  assert.match(ws, /await handleChatMessage\(userId, text, ws, fileData, project, msg\.spoken === true, more\.map\(\(o\) => \(\{ data: o\.data, name: o\.name \|\| "file", type: o\.type \|\| "" \}\)\), hello\);/);
+  assert.match(ws, /await handleChatMessage\(userId, text, ws, fileData, project, msg\.spoken === true, more\.map\(\(o\) => \(\{ data: o\.data, name: o\.name \|\| "file", type: o\.type \|\| "" \}\)\), hello, [^\n]*msg\.cid : null\);/);
   assert.match(engine, /for \(const f of Array\.isArray\(more\) \? more : \[\]\) \{[\s\S]{0,500}const id = saveAttachment\(userId, \{ \.\.\.fd, buffer: fd\.buffer \|\| buffer \}, `Sent in the chat: \$\{fd\.fileName \|\| f\.name\}`\);/);
   assert.match(engine, /\[Also sent with this message: \$\{alsoSent\.map\(\(f\) => `\$\{f\.name\} \(attachment_id \$\{f\.id\}\)`\)\.join\(", "\)\}\. Read each with view_attachment\.\]/);
   assert.equal((page.match(/var REPLY_PREFIX = /g) || []).length, 1, "one reading of a quoted reply");

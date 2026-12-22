@@ -163,7 +163,7 @@ test("the engine takes messages in at each step, and the platforms say what each
   assert.doesNotMatch(engine, /I'll follow up on this one right after/);
   const wiring = {
     "lib/platforms/whatsapp-linked.js": /\}, heard \? \{ platform: "whatsapp_linked", chatId: _selfJid, ref: key, heard \}\n\s+: doc \? \{[^\n]*\n\s+: pin \? \{[^\n]*\n\s+: media \? \{ platform: "whatsapp_linked", chatId: _selfJid, ref: key, own: true \} : \{ text: engineText, platform: "whatsapp_linked", chatId: _selfJid, ref: key \}\);/,
-    "lib/web-chat-ws.js": /\}, project \? \{\} : fileData \? \{ platform: "web", chatId: userId, file: fileData, caption: text, more \} : \{ text, platform: "web", chatId: userId \}\)\n\s*\/\/ The lock timing out[\s\S]{0,200}\.catch\(\(e\) => \{ console\.error\("\[WebChat\] turn did not finish:", e\.message\); toTurn\(userId, \{ type: "stream_end", content: "" \}\); \}\);/,
+    "lib/web-chat-ws.js": /\}, \{ \.\.\.\(project \? \{\} : fileData \? \{ platform: "web", chatId: userId, file: fileData, caption: text, more \} : \{ text, platform: "web", chatId: userId \}\),\n[^\n]*\n\s*shown: \{ via: "web", text, id: cid, project, tab: ws \} \}\)\n\s*\/\/ The lock timing out[\s\S]{0,200}\.catch\(\(e\) => \{ console\.error\("\[WebChat\] turn did not finish:", e\.message\); toTurn\(userId, \{ type: "stream_end", content: "" \}\); \}\);/,
     "lib/platforms/telegram.js": /\}, msg\.text \? \{ text: msg\.text, platform: "telegram", chatId \} : heard \? \{ platform: "telegram", chatId, heard \}\n\s+: fetched \? \{[^\n]*\n\s+: pin \? \{[^\n]*\n\s+: msg\.location \? \{ platform: "telegram", chatId, own: true \} : \{\}\); \/\/ end queueUserMessage/,
   };
   for (const [file, re] of Object.entries(wiring)) assert.match(read(file), re, file);
