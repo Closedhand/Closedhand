@@ -59,8 +59,8 @@ const ORDERS = "Your orders. Clipper adapter, ordered 3 December, fits models 8 
 let asked = [], answer;
 global.fetch = async (_url, options) => {
   const body = JSON.parse(options.body);
-  asked.push([body.action, body.params.url]);
-  return { ok: true, json: async () => ({ data: typeof answer === "function" ? answer(body.params.url) : answer }) };
+  asked.push([body.action, body.params.urls]);
+  return { ok: true, json: async () => ({ data: typeof answer === "function" ? { pages: body.params.urls.map(answer) } : answer }) };
 };
 const signedIn = (url) => ({ text: ORDERS, url, title: "Your orders", browser: "Safari", truncated: false });
 let person = 0;
@@ -76,7 +76,7 @@ const both = { action: "read_pages", urls: ["https://www.shop.example/orders?q=c
 
 test("signed out on the sandbox computer, the page is read on their Mac and nobody is asked to sign in", async () => {
   const out = await browse(outline, { mac: signedIn });
-  assert.deepEqual(asked, [["browser.read_page", outline.url]], "that address, once, and nothing else");
+  assert.deepEqual(asked, [["browser.read_pages", [outline.url]]], "that address, once, and nothing else");
   assert.equal(out.text, ORDERS);
   assert.deepEqual(out.read_on_mac, { site: "shop.example", browser: "Safari" });
   assert.equal(out.sign_in_needed, undefined);
@@ -84,25 +84,32 @@ test("signed out on the sandbox computer, the page is read on their Mac and nobo
   assert.ok(!browsed.some((b) => b.step?.action === "clear"), "no sign-in page is put up for them");
 });
 
-test("pages read together are each read there", async () => {
+test("pages read together are read there together, in one go", async () => {
   const out = await browse(both, { mac: signedIn });
-  assert.deepEqual(asked.map((a) => a[1]), both.urls);
+  assert.deepEqual(asked, [["browser.read_pages", both.urls]]);
   assert.deepEqual(out.pages.map((p) => p.text), [ORDERS, ORDERS]);
   assert.equal(out.sign_in_needed, undefined);
 });
 
 test("not read there, they are asked to sign in on the sandbox computer as before", async () => {
-  const cases = { "switched off": { error: "Browser is switched off in the Closedhand menu in the menu bar." }, "no Safari": { skipped: "their browser is not Safari" },
-    "an older app": { error: "Unknown action" }, "signed out there": (url) => signIn(url), "not opened": { text: "Safari Can\u2019t Connect to the Server\nSafari can\u2019t open the page \u201cwww.shop.example/orders\u201d because Safari can\u2019t connect to the server \u201cwww.shop.example\u201d.", url: outline.url, title: "Failed to open page", browser: "Safari" },
-    "an empty page": { text: "  ", url: outline.url, title: "Shop", browser: "Safari" } };
+  const cases = { "switched off": { error: "Browser is switched off in the Closedhand menu in the menu bar." }, "in Chrome": { skipped: "they are using Chrome" },
+    "an older app": { error: "Unknown action" }, "signed out there": (url) => signIn(url), "not opened": () => ({ text: "Safari Can\u2019t Connect to the Server\nSafari can\u2019t open the page \u201cwww.shop.example/orders\u201d because Safari can\u2019t connect to the server \u201cwww.shop.example\u201d.", url: outline.url, title: "Failed to open page", browser: "Safari" }),
+    "an empty page": () => ({ text: "  ", url: outline.url, title: "Shop", browser: "Chrome" }) };
   for (const [what, gives] of Object.entries(cases)) {
     const one = await browse(outline, { mac: gives });
     assert.match(one.sign_in_needed, /Ask them to sign in/, what);
     assert.equal(one.read_on_mac, undefined, what);
     const several = await browse(both, { mac: gives });
     assert.match(several.sign_in_needed, /Ask them to sign in/, what);
-    assert.equal(asked.length, 1, `${what}: the second page is not tried`);
+    assert.equal(asked.length, 1, what);
   }
+});
+
+test("of pages read together, one read there and one not: the reading goes on, and the closed one says so", async () => {
+  const out = await browse(both, { mac: (url) => (/adapter/.test(url) ? signIn(url) : signedIn(url)) });
+  assert.equal(out.sign_in_needed, undefined);
+  assert.equal(out.pages[0].text, ORDERS);
+  assert.match(out.pages[1].asks_sign_in, /open it on its own with outline/);
 });
 
 test("asked for again, the job needs more than its words, so they are asked to sign in", async () => {
@@ -153,8 +160,11 @@ test("the reply says a page was read on their Mac, once, unless it already does"
 
 test("on the Mac it is under the Browser switch, reads only, and closes only what it opened", () => {
   const manager = fs.readFileSync(path.join(root, "bridge-app/Sources/BridgeManager.swift"), "utf8");
-  assert.match(manager, /case "browser\.read_page":\s+guard shareBrowser else/);
+  assert.match(manager, /case "browser\.read_pages":\s+guard shareBrowser else[^\n]+\n\s+return await PageReader\.read\(params: params, useApps: unrestrictedMode\)/);
   const reader = fs.readFileSync(path.join(root, "bridge-app/Sources/Bridges/PageReader.swift"), "utf8");
-  assert.doesNotMatch(reader, /do JavaScript|activate|keystroke|System Events/);
+  assert.doesNotMatch(reader, /do JavaScript|execute |keystroke|System Events|AXPress|SetAttributeValue|NSPasteboard/);
   assert.match(reader, /defer \{ _ = run\("tell application \\"Safari\\" to if \\\(still\) then close \\\(tab\)"\) \}/);
+  const chrome = reader.slice(reader.indexOf("static func inChrome("));
+  assert.ok(chrome.indexOf("!onTop(chrome) else { return skipped") < chrome.indexOf("make new tab"), "never while they are in Chrome");
+  assert.match(chrome, /if onTop\(chrome\) \{ return/, "and left at once when they go to it");
 });

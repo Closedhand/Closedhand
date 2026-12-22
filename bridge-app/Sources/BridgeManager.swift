@@ -678,9 +678,9 @@ class BridgeManager: ObservableObject {
         case "browser.page_content":
             guard shareBrowser else { return ["error": "Browser is switched off in the Closedhand menu in the menu bar."] }
             return await BrowserBridge.pageContent(params: params)
-        case "browser.read_page":
+        case "browser.read_pages":
             guard shareBrowser else { return ["error": "Browser is switched off in the Closedhand menu in the menu bar."] }
-            return await PageReader.read(params: params)
+            return await PageReader.read(params: params, useApps: unrestrictedMode)
         case "browser.list_tabs":
             guard shareBrowser else { return ["error": "Browser is switched off in the Closedhand menu in the menu bar."] }
             return await BrowserBridge.listTabs(params: params)
