@@ -111,7 +111,7 @@ test("a routine says what it does, when it runs, how it last ran and whether it 
   const code = ["function renderAutomationCard(a)", "function renderRoutineRun(r)", "function dayAndTime(iso)"].map((sig) => {
     const a = dashboard.indexOf("    " + sig);
     return dashboard.slice(a, dashboard.indexOf("\n    }\n", a) + 6);
-  }).join("\n") + "\n" + ["function isTeam(a)", "function routineWhen(a)", "function whoIsOn(kind, team)", "var LIVE_EMBER"].map(line).join("\n");
+  }).join("\n") + "\n" + ["function isTeam(a)", "function routineWhen(a)", "function routineDays(a)", "function whoIsOn(kind, team)", "var LIVE_EMBER"].map(line).join("\n");
   const ctx = { esc: (t) => String(t), jsq: (t) => String(t), truncatePrompt: (t) => String(t), watchLine: () => "When an email from the bank arrives", TRASH_ICON: "[bin]" };
   vm.runInNewContext(code + "\nthis.card = renderAutomationCard; this.run = renderRoutineRun;", ctx);
   const at = (days, h) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, 0, 0, 0); return d.toISOString(); };

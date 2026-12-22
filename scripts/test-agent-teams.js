@@ -277,7 +277,7 @@ test("a routine keeps its agents and runs them first, keeping their state on the
   assert.match(create, /const members = teamMembers\(req\.body\.members\);/);
   assert.match(create, /\.\.\.\(members\.length \? \{ members \} : \{\}\),/);
   assert.match(server, /if \(changes\.members !== undefined\) \{\n\s+const members = teamMembers\(changes\.members\);/);
-  assert.match(server, /select\(withMembers \? routineFields \+ ", members" : routineFields\)/, "routines carry their agents, and still load before the column exists");
+  assert.match(server, /select\(withMembers \? routineFields \+ ", members, starts_at" : routineFields\)/, "routines carry their agents, and still load before the column exists");
   assert.match(server, /\(withTeam \? ", team" : ""\)/, "a routine's runs carry their team's state");
   assert.match(read("lib/agent-team.js"), /const store = opts\.store \|\| \{ save: \(updates\) => updateTask\(parentTaskId, updates\), read: \(\) => getTask\(parentTaskId\) \};/);
 });

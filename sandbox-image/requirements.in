@@ -18,3 +18,12 @@ pydantic
 chardet
 yt-dlp
 av
+pypdf
+pypdfium2
+reportlab
+python-docx
+python-pptx
+mammoth
+qrcode
+zxing-cpp
+cryptography

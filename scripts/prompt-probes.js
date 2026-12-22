@@ -409,6 +409,23 @@ const TOLD_HERE = [
       U("Yes only notify me when it happens")],
     pass: (r) => calls(r).some((c) => c.name === "automation_update" || (c.name === "get_tool_details" && /automation_update/.test(JSON.stringify(c.input)))) && !calls(r).some((c) => c.name === "automation_create"),
     note: (r) => (calls(r).length ? "tool: " + calls(r).map((c) => c.name).join("+") : "no tool: " + JSON.stringify(textOf(r).slice(0, 120))) },
+  // Everyday jobs with a tool of their own (lib/documents.js, lib/fx.js,
+  // lib/routine-dates.js): each used to be worked out with code. The tool is
+  // reached for, by itself or by asking for its details, and no code is run.
+  ...[
+    ["fills_the_form", "document_edit", "Fill in the swimming club form for me: my name's Robin Hale, and yes to the photo consent. It's att_1801000000001."],
+    ["signs_the_lease", "document_edit", "Sign att_1801000000002 where it says signature of tenant. My signature is the photo att_1801000000003."],
+    ["joins_the_pdfs", "document_edit", "Can you put att_1801000000004 and att_1801000000005 together as one PDF?"],
+    ["changes_the_word_file", "document_edit", "In the Word file att_1801000000006 change the deposit from 400 to 450 and send it back to me"],
+    ["reads_the_qr_code", "qr_code", "What's the QR code in att_1801000000007 for?"],
+    ["looks_up_the_rate", "currency_convert", "How much is 240 dollars in pounds right now?"],
+  ].map(([name, tool, words]) => ({ name, drop: null, steps: 2, messages: [U(words)],
+    pass: (r) => calls(r).some((c) => c.name === tool || (c.name === "get_tool_details" && JSON.stringify(c.input).includes(tool))) && !went(r, /sandbox_exec|sandbox_upload|web_search/),
+    note: (r) => (calls(r).length ? "tool: " + calls(r).map((c) => c.name).join("+") : "no tool: " + JSON.stringify(textOf(r).slice(0, 120))) })),
+  { name: "routine_starts_later", drop: null, extraTools: ["automation_create"], steps: 2,
+    messages: [U("From the 1st of next month, for two weeks, check the price of the Alderway stand mixer every morning at 8 and tell me if it drops under 200.")],
+    pass: (r) => calls(r).some((c) => c.name === "automation_create" && /-01$/.test(c.input.starts_on || "") && /-1[45]$/.test(c.input.ends_on || "")),
+    note: (r) => calls(r).map((c) => c.name + (c.input.starts_on ? ` ${c.input.starts_on} to ${c.input.ends_on}` : "")).join("+") || "no tool" },
   // Chat could make a page and a goal but delete neither, so a person asking
   // was sent to the dashboard (lib/tools/handlers.js page_delete, goal_delete).
   { name: "deletes_the_page", drop: null, extraTools: ["save_report", "page_delete", "page_send_file"], steps: 1,

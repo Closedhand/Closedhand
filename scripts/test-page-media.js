@@ -86,7 +86,11 @@ test("a page goes into the chat as a file only when the person wants the file, a
   assert.match(send, /\.eq\("id", id\)\.eq\("user_id", userId\)\.limit\(1\)/, "only the person's own page");
   assert.match(send, /if \(!kind \|\| !suits\[kind\]\) return \{ error: offered\.length \? `This page comes as \$\{offered\.join\(" or "\)\} only\.` :/, "never a file that does not suit the page");
   assert.match(send, /await sendDocument\(ctx\.activeChatId, buffer, filename, page\.FILE_TYPES\[kind\]\);/);
-  assert.doesNotMatch(send, /saveAttachment|uploadFile/, "nothing kept");
+  // Sent, nothing is kept; only to go with an email, it is a working file for a day and nothing is sent.
+  const forAnEmail = send.slice(send.indexOf("if (toolInput.send_to_user === false) {"), send.indexOf("await sendDocument("));
+  assert.match(forAnEmail, /saveAttachment\(userId, \{ buffer, ext: kind, fileName: filename,[^}]*direction: "working"/);
+  assert.match(forAnEmail, /return \{ success: true, attachment_id: id, filename, note: "Add it to an email or draft with attachment_ids\. Nothing was sent to the user\." \};/);
+  assert.doesNotMatch(send.replace(forAnEmail, ""), /saveAttachment|uploadFile/, "nothing kept");
   assert.match(read("lib/response-presentation.js"), /When they want the file itself \(to forward or print\), send it with page_send_file; never make a PDF, Word or Excel file yourself\./);
   assert.match(read("lib/engine.js"), /\[\/\^\(agent_report_\|page_send_file\$\|page_delete\$\)\/, "a run's saved result or a page: read, revise, send a page as a file, delete a page"\],/);
   // The bot builds the same file the page offers, typeset in the same fonts.

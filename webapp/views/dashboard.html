@@ -7949,7 +7949,9 @@
     // you's bar has at its leading end. Still for reduced motion.
     var LIVE_EMBER = '<span class="live-ember" aria-hidden="true"></span>';
     // When a routine or team runs, as its card says it.
-    function routineWhen(a) { return a.trigger_type === 'event' ? watchLine(a) : a.trigger_type === 'manual' ? 'When you ask, or press Run now' : (a.trigger_human_schedule || 'On a timetable'); }
+    function routineWhen(a) { return a.trigger_type === 'event' ? watchLine(a) : a.trigger_type === 'manual' ? 'When you ask, or press Run now' : (a.trigger_human_schedule || 'On a timetable') + routineDays(a); }
+    // The first and last day of a timetabled one, when it has them.
+    function routineDays(a) { var day = function (iso) { return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: a.trigger_timezone || undefined }); }; return (a.starts_at && new Date(a.starts_at) > new Date() ? ', from ' + day(a.starts_at) : '') + (a.expires_at ? ', until ' + day(a.expires_at) : ''); }
     // A routine, one agent or a team, says what it does, who does it, when it
     // runs, how its last run went and whether it is on, with Run now, Edit and
     // delete beside it; while it runs, the card itself goes live.

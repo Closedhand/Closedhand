@@ -196,12 +196,12 @@ test('a draft saved is read back from the mailbox: who it is from and to, what i
   assert.match(handlers, /return d \? \{ read_back: readBack\("the mailbox"\), /);
 });
 
-test('a spreadsheet or document from an email can be worked on as the file itself, on the sandbox computer', () => {
+test('a spreadsheet or document from an email can be worked on as the file itself', () => {
   // Given only its text, a job asked to fill in a supplier's spreadsheet
   // rebuilt it from its headings and lost her layout (2026-12-01).
   const access = read('lib/services/data-access.js');
-  assert.match(access, /const EDITABLE = \/\\\.\(xlsx\|xlsm\|xls\|ods\|csv\|docx\|doc\|odt\|pptx\|ppt\|odp\)\$\/i;/);
-  assert.ok(access.includes("...(EDITABLE.test(filename) ? { file_note: `This is the file's text. To fill in or change the file itself, keeping its layout, put it on the sandbox computer with sandbox_upload (attachment_id ${attId}), work on it there, then take it out with sandbox_file_download.` } : {}),"));
+  assert.match(access, /const EDITABLE = \/\\\.\(pdf\|xlsx\|xlsm\|docx\|pptx\)\$\/i;/);
+  assert.ok(access.includes("...(EDITABLE.test(filename) ? { file_note: `This is the file's text. To fill in, sign or change the file itself, keeping its layout, use document_edit with files [\"${attId}\"].` } : {}),"));
   const upload = require('../lib/tools/definitions').INTERNAL_TOOLS.find((t) => t.name === 'sandbox_upload');
   assert.match(upload.description, /one opened from an email or message with fetch_attachment \(its attachment_id\)/);
   assert.match(upload.input_schema.properties.attachment_id.description, /from list_attachments or fetch_attachment/);

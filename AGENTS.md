@@ -403,6 +403,9 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   it rather than handing it to a task. Tool calls are
   acted on only from the whole reply, never from its pieces; with the uncensored LLM that is once the
   TEE has signed for all of it. `scripts/test-reply-as-written.js` and `scripts/test-live-message.js` check.
+- An everyday job (fill in a form, sign a page, change a currency, start a routine on a date) has a
+  tool that does it in one call. A learned skill (`lib/skill-learning.js`) is for the way one person's
+  own things are done; one that would help everybody is a missing tool, so build the tool.
 - Closedhand asks before it sends to other people, pays, deletes, or gives something of theirs to
   somewhere new. A routine the person asked for in their own words is set up and said, never asked
   about, wherever the work ran; one that something a run read suggested is asked about first

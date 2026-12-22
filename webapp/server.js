@@ -5296,9 +5296,9 @@ app.get("/api/automations", async (req, res) => {
     // Its whole instructions (task_prompt) come too: the editor started from
     // the 200-character description and saved that over them.
     const routineFields = "id, name, description, status, trigger_type, trigger_cron, trigger_timezone, trigger_human_schedule, trigger_event_source, trigger_event_condition, trigger_when, trigger_offset_minutes, run_once, watch_words, expires_at, fired_at, task_model, task_use_cloud, output_urgent, output_destinations, chain_target_id, project_id, task_prompt, task_tools, created_at, updated_at";
-    const routines = (withMembers) => supabase.from("automations").select(withMembers ? routineFields + ", members" : routineFields).eq("user_id", userId).order("updated_at", { ascending: false });
+    const routines = (withMembers) => supabase.from("automations").select(withMembers ? routineFields + ", members, starts_at" : routineFields).eq("user_id", userId).order("updated_at", { ascending: false });
     let { data, error } = await routines(true);
-    if (error && /\bmembers\b/.test(String(error.message || ""))) ({ data, error } = await routines(false));
+    if (error && /\b(members|starts_at)\b/.test(String(error.message || ""))) ({ data, error } = await routines(false));
     if (error) throw error;
 
     // Each routine's run going now, its last finished one, and when a
@@ -5319,7 +5319,12 @@ app.get("/api/automations", async (req, res) => {
         const done = mine.find((r) => !isLiveRun(r));
         if (done) auto.last_run = { status: runOutcome(done), at: done.completed_at || done.started_at };
         if (auto.status === "active" && auto.trigger_type === "scheduled" && auto.trigger_cron) {
-          try { auto.next_at = require("cron-parser").parseExpression(auto.trigger_cron, { tz: auto.trigger_timezone || "UTC" }).next().toDate().toISOString(); } catch (_) { /* not a timetable cron-parser reads */ }
+          // From its first day when it begins later, and none past its last.
+          const begins = auto.starts_at && Date.parse(auto.starts_at) > Date.now() ? Date.parse(auto.starts_at) - 1000 : Date.now();
+          try {
+            const next = require("cron-parser").parseExpression(auto.trigger_cron, { tz: auto.trigger_timezone || "UTC", currentDate: new Date(begins) }).next().toDate();
+            if (!auto.expires_at || next.getTime() <= Date.parse(auto.expires_at)) auto.next_at = next.toISOString();
+          } catch (_) { /* not a timetable cron-parser reads */ }
         }
       }
     }
@@ -5493,6 +5498,16 @@ app.put("/api/automations/:id", async (req, res) => {
       const watch = watchFields(changes);
       if (!watch.ok) return res.status(400).json({ error: watch.error });
       Object.assign(changes, watch.fields);
+    }
+    // A schedule's last day, set in chat, is not in the form: saving the form
+    // keeps it, and one already past it, saved or turned on again, runs on
+    // with no last day.
+    if (changes.trigger_type !== "event" && (changes.trigger_type || changes.status === "active")) {
+      const { data: was } = await supabase.from("automations").select("trigger_type, status, expires_at").eq("id", req.params.id).eq("user_id", userId).maybeSingle();
+      if (was && was.trigger_type === "scheduled" && (changes.trigger_type || "scheduled") === "scheduled") {
+        if (was.expires_at && Date.parse(was.expires_at) <= Date.now()) { changes.expires_at = null; if (was.status === "expired") changes.status = "active"; }
+        else delete changes.expires_at;
+      }
     }
     if (changes.members !== undefined) {
       const members = teamMembers(changes.members);
