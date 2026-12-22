@@ -72,7 +72,7 @@ test("the confirmation says all day, and names a new event from what is sent", (
   assert.equal(engine.sentEventLine({ raw: "a draft" }), "", "only an event");
   const src = read("lib/engine.js");
   assert.match(src, /if \(!named && method !== "DELETE"\) named = sentEventLine\(block\.input\.body\);/);
-  assert.match(src, /code: plain && named \? null : `\$\{method\} \$\{host\}\$\{path\}`/, "with a name, no address");
+  assert.match(src, /code: \(plain && named\) \|\| written \? null : `\$\{method\} \$\{host\}\$\{path\}`/, "with a name, no address");
 });
 
 test("a birthday repeats every year on every calendar, and the confirmation says so", () => {

@@ -108,5 +108,5 @@ test("chat has every power over routines the Agents tab has, and background runs
   }
   const gate = require("../lib/send-gate");
   assert.ok(gate.lastingCard("automation_update", { name: "x" }));
-  assert.match(require("../lib/confirm-card").taskChangeCard("automation_delete", { name: "old-watch" }), /Delete the routine "old-watch"/);
+  assert.match(require("../lib/confirm-card").taskChangeCard("automation_delete", { name: "old-watch" }), /Delete the routine "Old watch"/);
 });

@@ -403,6 +403,12 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   it rather than handing it to a task. Tool calls are
   acted on only from the whole reply, never from its pieces; with the uncensored LLM that is once the
   TEE has signed for all of it. `scripts/test-reply-as-written.js` and `scripts/test-live-message.js` check.
+- Closedhand asks before it sends to other people, pays, deletes, or gives something of theirs to
+  somewhere new. A routine the person asked for in their own words is set up and said, never asked
+  about, wherever the work ran; one that something a run read suggested is asked about first
+  (`lib/send-gate.js` `lastingAsk`). A question for a yes says what would happen in words: no cron
+  lines, web addresses, request methods, ids or the LLM's own instructions
+  (`lib/cron-words.js`, `lib/plain-change.js`; `scripts/test-routine-asks.js` checks).
 - Questions mid-task go to the chat the task came from. The dashboard only shows
   that Closedhand is waiting, where it asked and when, and repeats the question.
   It never expects the answer there.

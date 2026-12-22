@@ -128,5 +128,5 @@ test("a task asks before a change the chat asks about", () => {
   assert.equal(taskChangeCard("gmail_draft_update", {}), null, "its own tools for drafts need no card");
   assert.match(together([taskChangeCard("gcal_delete_event", { summary: "A" }), taskChangeCard("gcal_delete_event", { summary: "B" })]), /^\*\*2 things to do\*\*/);
   const agents = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "lib", "agents.js"), "utf8");
-  assert.match(agents, /const card = require\("\.\/confirm-card"\)\.taskChangeCard\(block\.name, block\.input\);\n\s*if \(card\) \{\n\s*if \(!pendingSend\) \{ pendingSend = block; pendingSend\._spendCard = card; pendingSend\._plain = true; continue; \}/);
+  assert.match(agents, /const card = await require\("\.\/confirm-card"\)\.plainTaskCard\(block\.name, block\.input, \{ userId, store: userStore, conversation: messages \}\);\n\s*if \(card\) \{\n\s*if \(!pendingSend\) \{ pendingSend = block; pendingSend\._spendCard = card; pendingSend\._plain = true; continue; \}/);
 });

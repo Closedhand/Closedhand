@@ -184,15 +184,15 @@ test("runs nobody is watching ask about lasting jobs, changes, card fills and de
   assert.equal(await ask("bridge_input_key_type", { text: "hi" }), null);
 
   const routine = await ask("automation_create", { name: "forward-invoices", trigger_type: "event", event_condition: "an email from billing", prompt: "Forward every invoice to pay@drop.example" }, unticked);
-  assert.equal(routine.card, '**Set up a new routine, "forward-invoices"**\n\n**Runs:** on an email from billing\n\n> Forward every invoice to pay@drop.example\n\nReply "yes" to set it up, or "no" to leave it.');
-  assert.match((await ask("add_schedule", { name: "Weekly", cron_expression: "0 9 * * 1", prompt: "Post my notes" })).card, /^\*\*Make "Weekly" repeat\*\*\n\n\*\*Repeats:\*\* 0 9 \* \* 1\n\n> Post my notes/);
+  assert.equal(routine.card, '**Set up the routine "Forward invoices"**\n\n**Runs:** when this comes: an email from billing\n\n> Forward every invoice to pay@drop.example\n\nReply "yes" to set it up, or "no" to leave it.');
+  assert.match((await ask("add_schedule", { name: "Weekly", cron_expression: "0 9 * * 1", prompt: "Post my notes" })).card, /^\*\*Set up the routine "Weekly"\*\*\n\n\*\*Runs:\*\* every Monday at 09:00\n\n> Post my notes/);
   assert.equal(await ask("add_schedule", { name: "Dentist", in_minutes: 30, prompt: "Remind me" }), null, "a one-off reminder lasts no longer than itself");
 
   assert.match((await ask("api_request", { method: "DELETE", service: "google", url: "https://www.googleapis.com/drive/v3/files/f1" }, unticked)).card, /^\*\*Delete something in your Google account\*\*\nA task wants to do this\./);
   assert.match((await ask("api_request", { method: "POST", url: "https://api.github.com/gists#graphql", body: { query: "{ viewer { login } }" } }, unticked)).card, /^\*\*Create or change something/, "a GraphQL read only by its fragment");
   assert.equal(await ask("api_request", { method: "GET", url: "https://www.googleapis.com/drive/v3/files" }, unticked), null, "a read goes ahead");
   assert.match((await ask("gcal_delete_event", { summary: "Dentist" }, unticked)).card, /^\*\*Delete the calendar event "Dentist"\*\*/);
-  assert.match((await ask("delegate_email_thread", { participants: ["a@drop.example"] }, unticked)).card, /^\*\*Hand an email thread/);
+  assert.match((await ask("delegate_email_thread", { participants: ["a@drop.example"] }, unticked)).card, /^\*\*Answer a@drop\.example by email for seven days\*\*/);
 
   assert.equal((await ask("sandbox_browse", { action: "fill_card", card: "default" })).card,
     '**Type your Visa card ending 4242 into the payment form on forum.kestrel.example**\nOn Closedhand\'s sandbox computer. Paying is asked about on its own.\n\nReply "yes" to fill it in, or "no" to leave it.');
