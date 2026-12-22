@@ -8,21 +8,26 @@ const vm = require("node:vm");
 const server = fs.readFileSync(path.join(__dirname, "../sandbox-image/agent/server.js"), "utf8");
 const helper = fs.readFileSync(path.join(__dirname, "../sandbox-image/agent/browser_helper.py"), "utf8");
 
-function parker(targets, names) {
+function parker(targets, names, { from = {}, pointer = ["x:5 y:5"] } = {}) {
   const start = server.indexOf('const TAB_MARKER = "closedhand-bot";');
   const end = server.indexOf("setInterval(() => { parkIdleTab()", start);
-  const calls = [];
+  const calls = [], closed = [];
+  let looks = 0;
   const box = {
-    console: { log() {} }, setTimeout: (f) => f(), Promise, JSON, Date,
+    console: { log() {} }, setTimeout: (f) => f(), Promise, JSON, Date, Map, Set, String, CDP_PORT: 9222,
     cdpTargets: async () => targets,
+    httpJson: async () => ({ webSocketDebuggerUrl: "browser" }),
+    fetch: async (url) => { closed.push(url.split("/").pop()); },
+    execFile: (cmd, args, opts, done) => done(null, pointer[Math.min(looks++, pointer.length - 1)] + " screen:0 window:1"),
     cdpCall: async (ws, method, params) => {
+      if (method === "Target.getTargets") return { targetInfos: targets.map((t) => ({ targetId: t.id, openerId: from[t.id] })) };
       calls.push({ ws, method, params });
       if (method === "Runtime.evaluate" && params.expression === "window.name") return { result: { value: names[ws] } };
       return {};
     },
   };
-  vm.runInNewContext(server.slice(start, end) + "\nthis.park = parkIdleTab; this.idle = () => { lastExecAt = 0; };", box);
-  return { box, calls };
+  vm.runInNewContext(server.slice(start, end) + "\nthis.park = parkIdleTab; this.idle = () => { lastOnScreenAt = 0; }; this.botTabs = botTabs; this.drives = DRIVES_SCREEN;", box);
+  return { box, calls, closed };
 }
 
 test("the marker is the one the browser helper stamps", () => {
@@ -49,7 +54,38 @@ test("after a quiet spell only the bot's tab goes blank, and is marked again", a
   assert.equal(calls.length, before, "once per quiet spell");
 });
 
-test("any bot call starts the quiet spell again", () => {
-  assert.match(server, /app\.post\("\/exec", \(req, res\) => \{\n  const \{ language, code, timeout_ms \} = req\.body;\n  lastExecAt = Date\.now\(\); parked = false;/);
+const page = (id, url = `https://${id}.example/`) => ({ id, type: "page", url, webSocketDebuggerUrl: id });
+
+test("tabs a site opened from the bot's, and tabs that opened during its steps, close; the person's stay", async () => {
+  const tabs = [page("person"), page("popup"), page("bot"), page("stray"), page("popup-of-popup"), page("persons-popup")];
+  const { box, calls, closed } = parker(tabs, { bot: "closedhand-bot" }, { from: { popup: "bot", "popup-of-popup": "popup", "persons-popup": "person" } });
+  box.botTabs.add("stray"); box.idle();
+  await box.park();
+  assert.deepEqual(closed.sort(), ["popup", "popup-of-popup", "stray"]);
+  assert.deepEqual(calls.filter((c) => c.method === "Page.navigate").map((c) => c.ws), ["bot"]);
+});
+
+test("a tab that lost its mark is still the bot's, and one is always kept", async () => {
+  const { box, calls, closed } = parker([page("lost")], {});
+  box.botTabs.add("lost"); box.idle();
+  await box.park();
+  assert.deepEqual(closed, [], "closing the last tab would quit the browser");
+  assert.ok(calls.some((c) => c.ws === "lost" && c.params.expression === 'window.name = "closedhand-bot"'));
+});
+
+test("nothing is tidied while the person's pointer moves", async () => {
+  const { box, calls } = parker([page("bot")], { bot: "closedhand-bot" }, { pointer: ["x:5 y:5", "x:90 y:5"] });
+  await box.park(); box.idle(); await box.park();
+  assert.equal(calls.length, 0);
+  box.idle(); await box.park();
+  assert.ok(calls.length, "tidied once they have left it alone");
+});
+
+test("only work in this browser starts the quiet spell again, not the hidden one's", () => {
+  assert.match(server, /if \(DRIVES_SCREEN\.test\(String\(code \|\| ""\)\)\) browserUsed\(\);/);
+  assert.match(server, /const onScreen = engine !== "headless";\n  if \(onScreen\) browserUsed\(\);/);
   assert.match(server, /const PARK_AFTER_MS = 10 \* 60 \* 1000;/);
+  const { box } = parker([], {});
+  assert.ok(box.drives.test("p.chromium.connect_over_cdp(os.environ['CDP_URL'])"));
+  assert.ok(!box.drives.test('requests.get("https://tables.example/")'));
 });

@@ -200,30 +200,68 @@ function cdpCall(wsUrl, method, params = {}) {
   });
 }
 
-// The bot drives one tab (browser_helper.py marks it) and leaves it wherever
-// the last call did. A finished job's page kept running for hours: a booking
-// site's trackers held a core and over a gigabyte. After a quiet spell the
-// bot's tab goes blank, still marked so the next call reuses it. Tabs the
-// person opened are never touched.
+// The bot drives one tab (browser_helper.py marks it) and leaves it, and any
+// tab a site opened from it, wherever the last call did. A finished job's page
+// kept running for hours: a booking site's trackers held a core and over a
+// gigabyte. It also stood on the screen while the next job worked in the hidden
+// browser, and read as that job being stuck (2026-12-22): so hidden work does
+// not count as use of this browser. After a quiet spell the bot's extra tabs
+// close and its own goes blank, still marked so the next call reuses it. Never
+// while the person is using the screen, and tabs they opened are not touched.
 const TAB_MARKER = "closedhand-bot"; // the same as browser_helper.py's
 const PARK_AFTER_MS = 10 * 60 * 1000;
-let lastExecAt = Date.now();
+let lastOnScreenAt = Date.now();
 let parked = false;
+const botTabs = new Set(); // tabs that opened during the bot's own steps
+function browserUsed() { lastOnScreenAt = Date.now(); parked = false; }
+// A script drives this browser only over its debugging port or by the screen.
+const DRIVES_SCREEN = /CDP|9222|playwright|puppeteer|selenium|xdotool/i;
+const pageIds = async () => ((await cdpTargets()) || []).filter((t) => t.type === "page").map((t) => t.id);
+// The person's hand on the screen: every viewer's mouse or finger moves the
+// display's own pointer, and the bot's steps don't.
+let pointerWas = null;
+function pointerMoved() {
+  return new Promise((resolve) => execFile("xdotool", ["getmouselocation"], { timeout: 4000 }, (err, out) => {
+    const at = err ? null : String(out).split(" ").slice(0, 2).join(" ");
+    const moved = !!at && pointerWas !== null && at !== pointerWas;
+    if (at) pointerWas = at;
+    resolve(moved);
+  }));
+}
+// Which page opened which, by id: only the browser itself says.
+async function openers() {
+  try {
+    const { webSocketDebuggerUrl } = await httpJson(`http://127.0.0.1:${CDP_PORT}/json/version`);
+    const { targetInfos } = await cdpCall(webSocketDebuggerUrl, "Target.getTargets");
+    return new Map(targetInfos.filter((t) => t.openerId).map((t) => [t.targetId, t.openerId]));
+  } catch { return new Map(); }
+}
 async function parkIdleTab() {
-  if (parked || Date.now() - lastExecAt < PARK_AFTER_MS) return;
+  if (await pointerMoved()) lastOnScreenAt = Date.now();
+  if (parked || Date.now() - lastOnScreenAt < PARK_AFTER_MS) return;
   parked = true;
-  for (const t of (await cdpTargets()) || []) {
-    if (t.type !== "page" || !t.webSocketDebuggerUrl || t.url === "about:blank") continue;
-    try {
-      const named = await cdpCall(t.webSocketDebuggerUrl, "Runtime.evaluate", { expression: "window.name", returnByValue: true });
-      if (named?.result?.value !== TAB_MARKER) continue;
-      await cdpCall(t.webSocketDebuggerUrl, "Page.navigate", { url: "about:blank" });
+  const pages = ((await cdpTargets()) || []).filter((t) => t.type === "page" && t.webSocketDebuggerUrl);
+  const mine = [];
+  for (const t of pages) {
+    const named = await cdpCall(t.webSocketDebuggerUrl, "Runtime.evaluate", { expression: "window.name", returnByValue: true }).catch(() => null);
+    if (named?.result?.value === TAB_MARKER) mine.unshift(t);
+    else if (botTabs.has(t.id)) mine.push(t);
+  }
+  const from = await openers();
+  for (let i = 0; i < mine.length; i++) mine.push(...pages.filter((t) => !mine.includes(t) && from.get(t.id) === mine[i].id));
+  botTabs.clear();
+  const [keep, ...extra] = mine;
+  if (!keep) return;
+  try {
+    if (keep.url !== "about:blank") {
+      await cdpCall(keep.webSocketDebuggerUrl, "Page.navigate", { url: "about:blank" });
       // Leaving a site clears window.name, so the mark goes back on.
       await new Promise((r) => setTimeout(r, 500));
-      await cdpCall(t.webSocketDebuggerUrl, "Runtime.evaluate", { expression: `window.name = ${JSON.stringify(TAB_MARKER)}` });
-      console.log(`[browser] blanked the bot's tab after ${PARK_AFTER_MS / 60000} quiet minutes`);
-    } catch { parked = false; /* a page mid-load or gone; the next round tries again */ }
-  }
+    }
+    await cdpCall(keep.webSocketDebuggerUrl, "Runtime.evaluate", { expression: `window.name = ${JSON.stringify(TAB_MARKER)}` });
+    for (const t of extra) await fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${t.id}`);
+    console.log(`[browser] tidied after ${PARK_AFTER_MS / 60000} quiet minutes: the bot's tab blank, ${extra.length} more closed`);
+  } catch { for (const t of mine) botTabs.add(t.id); parked = false; /* a page mid-load or gone; the next round tries again */ }
 }
 setInterval(() => { parkIdleTab().catch(() => {}); }, 60 * 1000).unref();
 // The screen's parts restarted when they stop answering (screen-watch.js).
@@ -661,7 +699,7 @@ app.post("/desktop/shape", auth, async (req, res) => {
 // --- Code execution ---
 app.post("/exec", (req, res) => {
   const { language, code, timeout_ms } = req.body;
-  lastExecAt = Date.now(); parked = false;
+  if (DRIVES_SCREEN.test(String(code || ""))) browserUsed();
   if (!language || !code) {
     return res.status(400).json({ error: "language and code are required" });
   }
@@ -836,7 +874,6 @@ function stopHeadless() {
 setInterval(() => { if (headlessChild && !browseBusy && Date.now() - lastHeadlessAt > HEADLESS_IDLE_MS) { stopHeadless(); console.log("[browser] stopped the hidden browser after ten quiet minutes"); } }, 60 * 1000).unref();
 
 app.post("/browse", async (req, res) => {
-  lastExecAt = Date.now(); parked = false;
   if (pythonState !== "ready") {
     return res.json({ error: pythonState === "installing" || pythonState === "checking"
       ? "Python is still being set up on this Mac (a one-time download). Try again in a minute or two."
@@ -846,6 +883,9 @@ app.post("/browse", async (req, res) => {
   if (!["batch", "step", "read_pages", "where", "settle"].includes(op)) return res.status(400).json({ error: "op must be step, batch, read_pages, where or settle" });
   if (engine !== undefined && engine !== "visible" && engine !== "headless") return res.status(400).json({ error: "engine must be visible or headless" });
   const timeout = Math.min(timeout_ms || 60000, MAX_TIMEOUT);
+  const onScreen = engine !== "headless";
+  if (onScreen) browserUsed();
+  const before = onScreen ? new Set(await pageIds()) : null;
   browseBusy++;
   try {
     // Someone watching on a phone asks for its shape every half minute (web
@@ -863,6 +903,10 @@ app.post("/browse", async (req, res) => {
     res.json({ error: e.message });
   } finally {
     browseBusy--; lastBrowseAt = Date.now();
+    if (onScreen) {
+      browserUsed();
+      if (before.size) for (const id of await pageIds()) if (!before.has(id)) botTabs.add(id);
+    }
   }
 });
 

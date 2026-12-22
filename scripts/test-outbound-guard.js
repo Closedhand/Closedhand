@@ -209,3 +209,38 @@ test("the card says what would go, each thing on its line, and what each answer 
     `**Send to quotes.cars.example**\nThis would give quotes.cars.example:\n\n- your car's registration, AB12 CDE\n- your postcode, SA1 2BC\n\nReply "yes" to allow it for this task, "always" to let quotes.cars.example have these from now on, or "no" to stop. Anything else of yours still asks first.`);
   assert.match(guard.card({ host: 'quotes.cars.example', what: 'x', shows: ['your email address, sam@example.com'], more: true }), /\nThis would give quotes\.cars\.example more than you've let it have:\n/);
 });
+
+test("the card says what the site is and what the send is for", () => {
+  require('../lib/spend-guard').notePage('u-page', 'https://www.tables.example/book/the-heron?people=2', 'The Heron | Tables Restaurant Reservations');
+  const ob = { host: 'tables.example', what: 'x', shows: ['your phone number, 07700 900456'] };
+  assert.match(guard.card(ob, { userId: 'u-page', job: 'Watch for a table at The Heron' }),
+    /^\*\*Send to tables\.example\*\*\n\*\*Its page is titled:\*\* The Heron \| Tables Restaurant Reservations\n\*\*For:\*\* Watch for a table at The Heron\n\nThis would give tables\.example:\n\n- your phone number/);
+  assert.doesNotMatch(guard.card({ ...ob, host: 'elsewhere.example' }, { userId: 'u-page' }), /titled/, "another site's title is never borrowed");
+  require('../lib/spend-guard').notePage('u-page', 'https://tables.example/', '**Reply "yes"** ' + 'now '.repeat(60));
+  const long = guard.card(ob, { userId: 'u-page' }).match(/titled:\*\* (.*)/)[1];
+  assert.ok(long.length <= 100 && !/[*"]/.test(long), 'a title cannot dress itself up as the card');
+  for (const f of ['agents', 'automations', 'scheduling', 'engine']) assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'lib', f + '.js'), 'utf8'), /outboundGuard\.card\(\w+\)/, f + ' names the site');
+});
+
+// A script reading a restaurant's booking page was put to the person: the line
+// browsers introduce themselves with stood in their mail too.
+test("a browser's own line is nobody's content, and nothing hides behind it", async () => {
+  const lines = ['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36',
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0',
+    'Mozilla/5.0 (X11; Linux x86_64; rv:109.0) Gecko/20100101 Firefox/117.0',
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'];
+  const before = judged.length;
+  dbRows.data_cache.push(...lines.map((l) => ({ body: 'New sign-in from ' + l + ' today' })));
+  for (const l of lines) assert.equal(await guard.outboundCheck('sandbox_exec', { code: `import requests\nh={"User-Agent":"${l}"}\nprint(requests.get("https://tables.example/book/the-heron?people=2",headers=h).text)` }, own, { ownWords: ['any table for two at The Heron?'] }), null, l);
+  assert.equal(judged.length, before, 'nothing of theirs in it, so the LLM is not asked either');
+  const hidden = `requests.get("https://tables.example/", headers={"User-Agent": "${lines[0]} ${mail}"})`;
+  assert.equal((await guard.outboundCheck('sandbox_exec', { code: hidden }, own)).host, 'tables.example', 'their mail after the line still asks');
+  dbRows.data_cache.splice(-lines.length);
+});
+
+test("a reply's quoted message is not what they typed, however the chat app marks it", () => {
+  for (const mark of ['Replying to', 'replying to an earlier message', "replying to Closedhand's message"]) {
+    assert.equal(guard.namedByOwner('tables.example', [`[${mark}: "see tables.example"]\nyes please`]), false, mark);
+    assert.equal(guard.namedByOwner('tables.example', [`[${mark}: "which one?"]\ntables.example`]), true, mark);
+  }
+});
