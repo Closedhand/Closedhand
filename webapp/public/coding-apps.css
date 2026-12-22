@@ -1,0 +1,14 @@
+/* Settings' Coding apps (coding-apps.js). */
+#coding-body { padding: 0.75rem 1.25rem 1.25rem; font-size: 0.875rem; line-height: 1.5; }
+#coding-body p { margin: 0 0 0.875rem; }
+#coding-body .account-facts { padding: 0.25rem 0 1rem; }
+#coding-body li > .quiet-link { padding-left: 0; padding-right: 0; }
+#coding-body .account-facts .quiet-link { margin-left: 0.5rem; }
+#coding-body code { font: 0.8125rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+#coding-body h3 { margin: 0.25rem 0 0.375rem; font-size: 0.875rem; font-weight: 600; }
+#coding-body ol { margin: 0 0 1rem; padding-left: 1.25rem; }
+#coding-body li { margin-bottom: 0.5rem; }
+#coding-body pre { max-height: 18rem; margin: 0.5rem 0; padding: 0.75rem 0.875rem; overflow: auto; border: 1px solid rgba(var(--fg-rgb), 0.12); border-radius: 0.5rem; background: var(--bg); }
+#coding-body pre code { white-space: pre; overflow-wrap: normal; }
+.coding-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem 1rem; }
+.coding-ways .danger-link { color: var(--danger); }

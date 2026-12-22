@@ -819,7 +819,7 @@ test("Models: a card for each way Closedhand can run, their own LLM provider fir
   const classes = () => { const on = new Set(); return { toggle: (c, yes) => { if (yes) on.add(c); else on.delete(c); }, contains: (c) => on.has(c) }; };
   const el = (id) => (els[id] ||= { id, hidden: false, textContent: "", className: "", style: {}, dataset: {}, classList: classes(), querySelector: () => null, append(...parts) { this.textContent += parts.map((p) => (typeof p === "string" ? p : p.textContent)).join(""); },
     replaceChildren(...parts) { this.textContent = parts.map((p) => typeof p === "string" ? p : p.textContent).join(""); } });
-  const box = vm.createContext({ inPlace: { open() {}, back() {}, forget() {}, leave() {}, isOpen: () => false }, Date, document: { getElementById: el, createElement: () => ({ style: {}, textContent: "" }), querySelectorAll: () => [] } });
+  const box = vm.createContext({ inPlace: { open() {}, back() {}, forget() {}, leave() {}, isOpen: () => false }, codingApps: { load() {} }, Date, document: { getElementById: el, createElement: () => ({ style: {}, textContent: "" }), querySelectorAll: () => [] } });
   vm.runInContext(region(html, "    function accountLink(words) {", "    // Back to the person's own LLM provider, as Closedhand kept it.") + "\nthis.state = (s) => { includedState = s; llmStep = null; renderLlmOptions(); };", box);
   const word = (id) => els[id].hidden ? "" : `${els[id].textContent} (${els[id].className.trim()})`;
   const look = () => ({ own: word("llm-own-status"), managed: word("llm-managed-status"), ownCard: els["llm-own"].classList.contains("in-use"), managedCard: els["llm-managed"].classList.contains("in-use") });

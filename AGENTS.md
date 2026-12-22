@@ -315,8 +315,8 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   its subscription and this month's use, Where Closedhand runs (the computer it runs on by name, set apart as a
   value is, then the two moves as quiet rows titled for what each does), Usage folded to its line, and clearing
   or deleting data, last, each section under the one before, never side by side, and nothing inside one side by side either. Settings holds how
-  Closedhand works: Models first, then Image generation, Preferences, Notifications and Pulse, and the Wallet
-  folded to its line, last. A section folded to its line (Wallet, Usage) opens closed every time. Settings' Models is one choice between the person's own LLM provider and, while they
+  Closedhand works: Models first, then Image generation, Preferences, Notifications and Pulse, then Coding apps
+  (while the plan has Closedhand Abliterated) and the Wallet, each folded to its line, the Wallet last. A section folded to its line (Coding apps, Wallet, Usage) opens closed every time. Settings' Models is one choice between the person's own LLM provider and, while they
   is the person's, the uncensored LLM: the one in use is the one picked, and the uncensored LLM's
   card shows where the person stands on a line of its own (their free 7 days, their subscription and
   the day it renews or ends, paid ahead until a day, or ended), then says in one sentence what that
@@ -353,6 +353,13 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   puts the subscription first and the person's own LLM provider second. When their own LLM provider turns
   down what they asked, Closedhand offers the subscription's LLM after the answer, at most once a month
   (`lib/refusal-offer.js`).
+- Coding apps (`webapp/coding-apps.js`): with the subscription, Settings' Coding apps gives an address
+  (`/v1`, OpenAI's shape) and a key for using Closedhand Abliterated in OpenCode and other coding apps.
+  Closedhand has no coding agent of its own there. The key opens only the LLM, never the dashboard or
+  anything Closedhand keeps, and is shown once. Requests go only over the connection proven private, a
+  tool call is passed on only once the TEE has signed for the whole reply, and an LLM gone silent is asked
+  again. It runs on the fast model, counts towards the plan's fair use, and is always called Closedhand
+  Abliterated. `scripts/test-coding-apps.js` checks.
 - LLM providers are equal. No provider gets special treatment, fallback priority, or
   hardcoded references. Each provider is fully isolated.
   The uncensored LLM Closedhand provides (closedhand.com makes each account a key at the company

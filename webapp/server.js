@@ -347,6 +347,25 @@ const SUPPORTED_PLATFORMS = {
   whatsapp: { name: "WhatsApp", available: true },
 };
 
+// Coding apps (coding-apps.js) come with a key of their own and send whole
+// files, so they are answered here: before the small body limit and the
+// sign-in gate, which are for browsers.
+require("./coding-apps").createCodingApps({
+  settings: async () => {
+    const { data, error } = await require("./db").supabase.from("profiles").select("settings").eq("id", require("./admin").getAdminUserId()).maybeSingle();
+    if (error) throw new Error(error.message);
+    return data?.settings || {};
+  },
+  complete: (...args) => require("./near-private").complete(...args),
+  record: async (usage) => {
+    const { error } = await require("./db").supabase.rpc("record_token_usage", {
+      p_user_id: require("./admin").getAdminUserId(), p_day: new Date().toISOString().slice(0, 10), p_feature: "coding", p_model: "managed", p_calls: 1,
+      p_tokens_in: usage.prompt_tokens || 0, p_tokens_out: usage.completion_tokens || 0, p_tokens_cached: usage.prompt_tokens_details?.cached_tokens || 0, p_cost_usd: 0, p_costed_calls: 0,
+    });
+    if (error) throw new Error(error.message || error.code);
+  },
+}).mount(app, express.json);
+
 // Middleware
 app.use(express.static(path.join(__dirname, "public"), { setHeaders: assets.cacheHeaders }));
 // A body is read before anyone is known to be signed in, so it is small: 1 MB
@@ -2288,6 +2307,36 @@ app.post("/api/included-ai/own", async (req, res) => {
     res.json({ success: true });
   } catch (e) {
     res.status(400).json({ error: e.message || "Could not switch back to your own LLM provider." });
+  }
+});
+// Coding apps (coding-apps.js): whether the plan covers them, the address to
+// give one and the key made for them, never the key itself after the once.
+app.get("/api/coding-apps", async (req, res) => {
+  try {
+    const { data, error } = await supabase.from("profiles").select("settings").eq("id", getAdminUserId()).maybeSingle();
+    if (error) throw new Error(error.message);
+    const settings = data?.settings || {}, { MODEL, LIMITS } = require("./coding-apps"), kept = settings.coding_apps;
+    const personal = String((await getRuntimeConf("PHONE_PERMANENT_URL")) || "").replace(/\/+$/, "");
+    res.json({ available: require("./included-ai").live(settings), key: kept?.hash ? { end: kept.end, at: kept.at } : null, model: MODEL, limits: LIMITS, personal: personal ? personal + "/v1" : null });
+  } catch (_) {
+    res.status(503).json({ error: "Could not read your coding apps key just now." });
+  }
+});
+app.post("/api/coding-apps/key", async (req, res) => {
+  try {
+    const { key, kept } = require("./coding-apps").newKey();
+    await patchSettings(supabase, getAdminUserId(), { set: { coding_apps: kept } });
+    res.json({ key, end: kept.end, at: kept.at });
+  } catch (_) {
+    res.status(503).json({ error: "Could not make a key just now. Try again." });
+  }
+});
+app.delete("/api/coding-apps/key", async (req, res) => {
+  try {
+    await patchSettings(supabase, getAdminUserId(), { unset: ["coding_apps"] });
+    res.json({ success: true });
+  } catch (_) {
+    res.status(503).json({ error: "Could not remove the key just now. Try again." });
   }
 });
 // The subscription in My Account, through closedhand.com (phone-registration.js
