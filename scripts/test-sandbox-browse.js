@@ -15,19 +15,19 @@ const server = read("sandbox-image/agent/server.js");
 const helper = read("sandbox-image/agent/browser_helper.py");
 
 // The agent's queue, run against a stand-in Python process.
-function agentQueue(answer) {
+function agentQueue(answer, freed = () => 0) {
   const start = server.indexOf("let browseChild = null");
   const end = server.indexOf("// Started when a step first wants it", start);
   const spawned = [];
   const box = {
     console: { error() {} }, setTimeout, clearTimeout, JSON, Map, Promise, Error, Math, Date,
-    PYTHON: "python3", SANDBOX_PROFILE: "", WORKSPACE: "/workspace", execEnv: () => ({}), truncate: (s) => s,
+    PYTHON: "python3", SANDBOX_PROFILE: "", WORKSPACE: "/workspace", execEnv: () => ({}), truncate: (s) => s, freeStuckTabs: async () => freed(),
     spawn: (cmd, args) => {
       const child = new EventEmitter();
       child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
       child.exitCode = null; child.killed = false;
       child.kill = () => { child.killed = true; setTimeout(() => child.emit("exit"), 5); }; // a moment later, as a real one does
-      child.stdin = { write: (line) => { const req = JSON.parse(line); answer(req, (result) => child.stdout.emit("data", Buffer.from(JSON.stringify({ id: req.id, result }) + "\n"))); } };
+      child.stdin = { write: (line) => { const req = JSON.parse(line); answer(req, (result, more = {}) => child.stdout.emit("data", Buffer.from(JSON.stringify({ id: req.id, result, ...more }) + "\n"))); } };
       spawned.push({ cmd, args, child });
       return child;
     },
@@ -101,6 +101,17 @@ test("running code on the sandbox computer has no daily cap: it is part of the p
   const sandbox = read("lib/sandbox.js");
   assert.doesNotMatch(sandbox, /Daily execution limit|daily_exec/);
   assert.match(sandbox, /total_exec_count: \(sandbox\?\.total_exec_count \|\| 0\) \+ 1,\n\s*last_used_at: new Date\(\)\.toISOString\(\),/);
+});
+
+// One tab that never answered kept every new helper from attaching, so every
+// job's steps ran out their 60 seconds, one after another.
+test("a step that could not attach for a stuck tab is asked again once the tab is closed", async () => {
+  let looks = 0, asked = 0;
+  const { browseRequest } = agentQueue((req, reply) => { if (++asked === 1) reply({ error: "RuntimeError: Could not attach to the visible browser" }, { unreached: ["visible"] }); else reply({ ok: true }); }, () => ++looks - 1);
+  assert.deepEqual(await browseRequest({ op: "step", step: { action: "click" } }, 1000), { ok: true });
+  assert.deepEqual([looks, asked], [2, 2], "looked for before the helper started, and again when it could not attach");
+  const none = agentQueue((req, reply) => reply({ error: "RuntimeError: Could not attach to the visible browser" }, { unreached: ["visible"] }));
+  assert.match((await none.browseRequest({ op: "step", step: {} }, 1000)).error, /Could not attach/, "no stuck tab: said, not asked for ever");
 });
 
 // A page Playwright never finished attaching to is listed with no address,

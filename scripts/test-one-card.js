@@ -30,7 +30,7 @@ function loadConfirmation(pending, fail = null) {
   const ran = [], asked = [];
   const ctx = { openQuestions: { u1: [pending] }, activePlatform: "web" };
   const deps = {
-    "./project-rules": require("../lib/project-rules"), "./open-questions": require("../lib/open-questions"), "./sign-in-wall": { signInAnswer: () => null },
+    "./browser-job": require("../lib/browser-job"), "./project-rules": require("../lib/project-rules"), "./open-questions": require("../lib/open-questions"), "./sign-in-wall": { signInAnswer: () => null },
     "./context": ctx, "./storage": { saveStore() {} }, "./conversation": { getConversation: () => [] },
     "./tools/handlers": { saidYes: () => {}, handleInternalTool: async (name, input) => { ran.push(["own", name, input.event_id]); return { success: true }; } },
     "./mcp": { callMCPTool: async (name, input) => { ran.push(["mcp", name, input.event_id]); if (fail === input.event_id) throw new Error("the server said no"); return { content: [{ type: "text", text: "deleted " + input.event_id }] }; } },

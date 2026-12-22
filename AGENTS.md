@@ -212,6 +212,10 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   under the Browser switch, that one address, words only, closed again, and the reply says so. Never in
   a routine or reminder running by itself. Their default browser, Safari or Chrome, and only if it is open. Safari stays behind; Chrome comes
   forward for a moment, shows the page in its window while it is read, and needs Use apps too, so never while they are in Chrome. Anything done on a site stays in the sandbox.
+- Each job (the chat, a task, a routine's run) works in a sandbox browser tab of its own, with its own memory of the
+  page, its numbers and the card typed there (`lib/browser-job.js`): anything new that remembers "the page" keeps it
+  by job, never by person. The tab goes on with the work, and a routine running by itself waits while something the
+  person asked for is in the browser. `scripts/test-browser-jobs.js` checks.
 - macOS's own permissions behind the Mac menu's switches (MacPermission, shared by Closedhand for
   Mac and Closedhand Bridge) are asked for the moment a switch goes on, never first in the middle of
   a task. Turning the switch on is the yes: the menu asks nothing of its own before macOS does. A

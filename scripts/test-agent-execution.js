@@ -482,6 +482,6 @@ test("a task and a routine are warned of whichever limit runs out first, steps i
   for (const f of ["agents.js", "automations.js"]) {
     const src = fs.readFileSync(path.join(__dirname, "..", "lib", f), "utf8");
     assert.match(src, /const MAX_ITERATIONS = 50;/, f);
-    assert.match(src, /allowanceNote\(\{ elapsedMs: Date\.now\(\) - startTime - teamMs, timeoutMs(: AGENT_TIMEOUT_MS)?, step: iteration, steps: MAX_ITERATIONS, told: allowanceNotes \}\)/, f);
+    assert.match(src, /allowanceNote\(\{ elapsedMs: Date\.now\(\) - startTime - teamMs( - aside)?, timeoutMs(: AGENT_TIMEOUT_MS)?, step: iteration, steps: MAX_ITERATIONS, told: allowanceNotes \}\)/, f);
   }
 });

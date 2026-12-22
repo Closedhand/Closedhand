@@ -156,7 +156,7 @@ test("a task's line runs with the task, and its answer arrives as a message of i
   const agents = read("lib/agents.js");
   assert.match(agents, /if \(!task\) return;\n\s*\/\/[^\n]+\n\s*await require\("\.\/task-line"\)\.start\(taskId, platform, chatId, task\.chat_line\);/);
   assert.match(agents, /const showLive = \(status, \{ waiting = false \} = \{\}\) => \{\n\s*require\("\.\/task-line"\)\.step\(taskId, progressParts\(status, 0\)\.action\);/);
-  assert.match(agents, /await require\("\.\/task-line"\)\.end\(taskId, \(await getTask\(taskId\)\.catch\(\(\) => null\)\)\?\.delivery_status === "pending"\)/);
+  assert.match(agents, /const left = await getTask\(taskId\)\.catch\(\(\) => null\);\n\s+await require\("\.\/task-line"\)\.end\(taskId, left\?\.delivery_status === "pending"\)/);
   // Where the line shows, no "still on it" pings and no note after a file.
   assert.match(agents, /if \(platform === "web" \|\| require\("\.\/task-line"\)\.has\(taskId\) \|\| chatPings >= CHAT_STILL_MOST\) return;/);
   assert.match(agents, /if \(platform !== "web" && deliveredNow && !require\("\.\/task-line"\)\.has\(taskId\)\) await sendToPlatform/);

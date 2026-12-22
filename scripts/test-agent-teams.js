@@ -270,7 +270,7 @@ test("a routine keeps its agents and runs them first, keeping their state on the
   const runner = read("lib/automations.js");
   assert.match(runner, /if \(!resumeRow\?\.messages\?\.length && Array\.isArray\(config\.members\) && config\.members\.length\) \{/);
   assert.match(runner, /store: \{ save: \(updates\) => updateRun\(runId, updates\), read: \(\) => getRun\(runId\) \},/, "kept on the routine's run");
-  assert.match(runner, /if \(Date\.now\(\) - startTime > timeoutMs \+ teamMs\) \{/, "the team's time is not the run's");
+  assert.match(runner, /if \(Date\.now\(\) - startTime > timeoutMs \+ teamMs \+ aside\) \{/, "the team's time is not the run's");
   assert.match(read("lib/agents.js"), /dropConfirmation, runMapSub, pauseForAllowance, retryPaused, askToFinish, judgeResume, changedTask, resumeReplyIsChange \};/);
   const server = read("webapp/server.js");
   const create = server.slice(server.indexOf('app.post("/api/automations"'), server.indexOf('app.put("/api/automations/:id"'));

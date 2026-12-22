@@ -17,7 +17,7 @@ function loadConfirmation(pending) {
   let typing = () => {};
   const ctx = { openQuestions: { u1: [pending] }, activePlatform: "web" };
   const deps = {
-    "./project-rules": require("../lib/project-rules"), "./open-questions": require("../lib/open-questions"), "./sign-in-wall": { signInAnswer: () => null },
+    "./browser-job": require("../lib/browser-job"), "./project-rules": require("../lib/project-rules"), "./open-questions": require("../lib/open-questions"), "./sign-in-wall": { signInAnswer: () => null },
     "./context": ctx, "./storage": { saveStore() {} }, "./conversation": { getConversation: () => conversation },
     "./tools/handlers": { saidYes: () => {}, handleInternalTool: async (name, input) => { ran.push([name, input]); return { success: true, draft_id: "r-draft-1" }; } },
     "./mcp": { callMCPTool: async () => { throw new Error("not an MCP tool"); } },

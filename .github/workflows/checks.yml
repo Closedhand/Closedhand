@@ -43,6 +43,8 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-liberation fonts-noto-core fonts-noto-cjk
       - name: Forms, signatures, joining, converting, Word and Excel, QR codes
         run: DOCUMENTS_MUST_RUN=1 PYTHON="$RUNNER_TEMP/py/bin/python" node --test scripts/test-documents.js
+      - name: Each job in a browser tab of its own, and a stuck tab holds up no other, in a real Chrome
+        run: BROWSER_MUST_RUN=1 PYTHON="$RUNNER_TEMP/py/bin/python" node --test scripts/test-browser-stuck-tab.js
   # Drafts are built and read by the real mail libraries, against a stand-in
   # mail server, so only those libraries are installed for these tests.
   mail:
@@ -244,7 +246,7 @@ jobs:
         run: node --test scripts/test-build-inputs.js scripts/test-bridge-handshake.js scripts/test-sandbox-egress.js
 
       - name: Workspace file boundaries
-        run: node --test scripts/test-browser-park.js scripts/test-workspace-paths.js scripts/test-workspace-network.js scripts/test-workspace-host.js scripts/test-workspace-ui.js
+        run: node --test scripts/test-browser-park.js scripts/test-browser-jobs.js scripts/test-workspace-paths.js scripts/test-workspace-network.js scripts/test-workspace-host.js scripts/test-workspace-ui.js
 
       - name: No new unchecked database writes
         run: node scripts/check-unchecked-writes.js

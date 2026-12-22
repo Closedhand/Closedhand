@@ -64,6 +64,20 @@ _browsers = {}
 # window.name mark, and the next step opened a new tab instead of going on in
 # that one, again at every step after (2026-12-09). One per browser.
 _last_tabs = {}
+# Whose step this is (lib/browser-job.js): each job of Closedhand's drives a tab
+# of its own, marked with its name. They shared one, and a purchase came back
+# from its sign-in to a page a routine had opened there (2026-12-22). _job: ""
+# is the chat. _was: the job its tab was before. _done: jobs whose tabs can go.
+# _at: the page it is on, for a tab that has gone. _behind: the job on whose tab
+# a person is signing in, so this one stays behind it.
+_job = os.environ.get("CH_BROWSER_JOB") or ""
+_was = os.environ.get("CH_BROWSER_WAS")
+_done = []
+_at = None
+_behind = None
+# Browsers that could not be attached to, for the agent to look into
+# (server.js freeStuckTabs).
+_unreached = []
 # Whether this request runs where the person can see it (_hidden_start), and
 # where Closedhand's pointer last was on that screen (_point).
 _on_screen = False
@@ -172,9 +186,11 @@ def _get_browser(engine="visible"):
         _pw = pw
     url = CDP_URLS[engine]
     last_err = None
-    for _ in range(3):
+    # Attaching waits on every tab, so one that can't answer holds it up:
+    # given up on inside a step's 60 seconds, so the agent hears of it.
+    for _ in range(2):
         try:
-            browser = pw.chromium.connect_over_cdp(url)
+            browser = pw.chromium.connect_over_cdp(url, timeout=20000)
             contexts = list(browser.contexts)
             if not contexts:
                 raise RuntimeError(
@@ -189,6 +205,7 @@ def _get_browser(engine="visible"):
         except Exception as e:
             last_err = e
             time.sleep(2)
+    _unreached.append(engine)
     if not _PERSIST:
         pw.stop()
     raise RuntimeError(f"Could not attach to the {engine} browser at {url}: {last_err}")
@@ -289,7 +306,7 @@ def _page(context, url=None):
     Closedhand last drove is still its tab, and a page wanted on a site already
     open in a tab goes on there.
     """
-    mine = None
+    names, mine, me = {}, None, _key(context, _job)
     for page in context.pages:
         # Only a web page or a blank one can be Closedhand's tab. Asking any
         # other anything can wait for good: Playwright listed a page it never
@@ -299,47 +316,128 @@ def _page(context, url=None):
         if not _OURS.match(page.url or ""):
             continue
         try:
-            if _ask(page, "() => window.name") == TAB_MARKER:
-                mine = page
-                break
+            names[page] = _ask(page, "() => window.name")
         except Exception:
             continue  # still loading, frozen, or a page that refuses evaluation
+        if names[page] == _name(_job):
+            mine = page
+            if _was is None:
+                break
 
-    last = _last_tabs.get(id(context))
-    if mine is None and last is not None and last in context.pages and _OURS.match(last.url or ""):
-        mine = last
+    if mine is None:
+        mine = _kept(context, _job)
+    # The work came from another job (the chat's, handed to a task): its tab,
+    # in place of any this one had.
+    given = None if _was is None else next((p for p, n in names.items() if n == _name(_was)), None) or _kept(context, _was)
+    if given is not None:
+        if mine is not None and mine is not given:
+            try:
+                mine.close()
+            except Exception:
+                pass
+        mine = given
+
+    # Otherwise never a tab another job is on.
+    taken = [p for k, p in _last_tabs.items() if k != me and (k[0] if isinstance(k, tuple) else k) == id(context)]
+    free = [] if mine is not None else [p for p in context.pages if _OURS.match(p.url or "") and p not in taken
+                                        and not str(names.get(p) or "").startswith(TAB_MARKER)]
+    web = [p for p in free if re.match(r"^https?:", p.url or "")]
+    # Its own page gone (closed, or blank after a quiet spell): opened again.
+    if url is None and _at and (mine is None or mine.url == "about:blank"):
+        on = [p for p in web if _site(p.url) == _site(_at)] if mine is None else []
+        if on:
+            mine = on[-1]
+        else:
+            url = _at
     if mine is None and url:
-        site = re.sub(r"^www\.", "", _host(url))
-        same = [p for p in context.pages if _OURS.match(p.url or "") and site and re.sub(r"^www\.", "", _host(p.url)) == site]
+        same = [p for p in web if _site(url) and _site(p.url) == _site(url)]
         mine = same[-1] if same else None
     # A step that names no page carries on where the browser is. A blank tab
     # opened for it, brought to the front, covered the page a person was
     # signing in on (2026-12-09).
     if mine is None and url is None:
-        web = [p for p in context.pages if re.match(r"^https?:", p.url or "")]
         mine = web[-1] if web else None
+    # The chat's own tab, blank since a quiet spell, before one more is opened.
+    if mine is None:
+        mine = next((p for p, n in names.items() if n == TAB_MARKER and p.url == "about:blank"), None)
 
     if mine is None:
         mine = context.new_page()
         if url is None:
             url = "about:blank"
+        if _behind is not None:
+            _to_front(_tab_of(context, _behind))
 
     # Its own from here, whatever the page does: claimed only once the page
     # had loaded, each one that failed to left a blank tab behind and the next
     # step opened another. Twelve were open, most of them blank (2026-12-21).
-    _last_tabs[id(context)] = mine
+    for k in [k for k, p in _last_tabs.items() if p is mine and k != me]:
+        del _last_tabs[k]
+    _last_tabs[me] = mine
     _mark(mine)
     if url and not _same_page(mine.url, url):
         _goto(mine, url)
 
     _mark(mine)
+    _close_done(context, mine)
     _tidy(context, mine)
 
+    # Not over the page a person is signing in on for another job.
+    if _behind is None:
+        _to_front(mine)
+    return mine
+
+
+def _site(url):
+    return re.sub(r"^www\.", "", _host(url))
+
+
+def _name(job):
+    """A job's mark on its tab; the chat's is the marker alone."""
+    return f"{TAB_MARKER}:{job}" if job else TAB_MARKER
+
+
+def _key(context, job):
+    return (id(context), job) if job else id(context)
+
+
+def _kept(context, job):
+    """The tab this job last drove, if it is still open."""
+    page = _last_tabs.get(_key(context, job))
+    return page if page is not None and page in context.pages and _OURS.match(page.url or "") else None
+
+
+def _tab_of(context, job):
+    """A job's tab, by what is remembered or by its mark."""
+    page = _kept(context, job)
+    if page is not None:
+        return page
+    for page in context.pages:
+        try:
+            if _OURS.match(page.url or "") and _ask(page, "() => window.name") == _name(job):
+                return page
+        except Exception:
+            continue
+    return None
+
+
+def _to_front(page):
     try:
-        mine.bring_to_front()
+        page.bring_to_front()
     except Exception:
         pass
-    return mine
+
+
+def _close_done(context, mine):
+    """Close the tabs of jobs that are over (lib/browser-job.js)."""
+    for job in _done:
+        page = _tab_of(context, job) if job and job != _job else None
+        if page is not None and page is not mine:
+            _last_tabs.pop(_key(context, job), None)
+            try:
+                page.close()
+            except Exception:
+                pass
 
 
 def _tidy(context, mine):
@@ -380,7 +478,7 @@ def _mark(page):
     the page it was working on. Every navigation has to re-stamp.
     """
     try:
-        _ask(page, f"() => {{ window.name = {json.dumps(TAB_MARKER)}; }}")
+        _ask(page, f"() => {{ window.name = {json.dumps(_name(_job))}; }}")
     except Exception:
         pass
 
@@ -1570,12 +1668,14 @@ def batch(steps, url=None, engine="visible"):
     try:
         _fresh_request()
         _hidden_start(engine, context)
-        page = _page(context, url)
+        # Its first page is the one it starts on, not whichever is open.
+        start = url or (steps[0].get("url") if steps else None)
+        page = _page(context, start)
         hosts = {_host(page.url)}
         want_probe = any(st.get("probe") for st in steps or [])
         results = []
         for i, step in enumerate(steps or []):
-            if step.get("url") and not _same_page(page.url, step["url"]):
+            if step.get("url") and not (i == 0 and step["url"] == start) and not _same_page(page.url, step["url"]):
                 _goto(page, step["url"])
             try:
                 res = _step(page, context, step)
@@ -1907,16 +2007,17 @@ def where_now(engine="visible"):
     (_asks_person), read without touching anything: no tab claimed or brought to the front,
     nothing cleared. Looked at every few seconds while a person signs in
     (lib/sign-in-wall.js seenSignedIn), so it must never move what they are
-    typing in. ours: Closedhand's own tab."""
+    typing in. ours: this job's own tab."""
     pw, browser, context = _get_browser(engine)
     try:
-        tabs = []
+        tabs, whose = [], [_job] + ([_was] if _was is not None else [])
+        mine, marks = [_kept(context, j) for j in whose], [_name(j) for j in whose]
         for page in context.pages:
             if not _OURS.match(page.url or ""):
                 continue
             try:
                 tabs.append(dict({"url": page.url, "title": _ask(page, "() => document.title"),
-                                  "ours": page is _last_tabs.get(id(context)) or _ask(page, "() => window.name") == TAB_MARKER}, **_asks_person(page)))
+                                  "ours": page in mine or _ask(page, "() => window.name") in marks}, **_asks_person(page)))
             except Exception:
                 continue  # still loading: the next look sees it
         return {"tabs": tabs}
@@ -1951,7 +2052,7 @@ def serve():
     ({"id", "result"}). A request that fails drops the connection, so a Chrome
     that restarted is attached afresh on the next one.
     """
-    global _PERSIST
+    global _PERSIST, _job, _was, _done, _at, _behind
     _PERSIST = True
     import sys
     for line in sys.stdin:
@@ -1963,6 +2064,9 @@ def serve():
         except ValueError:
             continue
         engine = req.get("engine") or "visible"
+        _job, _was, _done = req.get("job") or "", req.get("was"), req.get("done") or []
+        _at, _behind = req.get("at"), req.get("behind")
+        _unreached.clear()
         try:
             if req.get("op") == "batch":
                 out = batch(req.get("steps") or [], url=req.get("url"), engine=engine)
@@ -1976,8 +2080,11 @@ def serve():
                 out = _one(req.get("step") or {}, engine=engine)
         except Exception as e:
             out = {"error": f"{type(e).__name__}: {e}"}
-            _drop()
-        sys.stdout.write(json.dumps({"id": req.get("id"), "result": out}, default=str) + "\n")
+            # A page too slow to open says nothing about the connection, and
+            # attaching again waits on that very page.
+            if type(e).__name__ != "TimeoutError":
+                _drop()
+        sys.stdout.write(json.dumps({"id": req.get("id"), "result": out, "unreached": _unreached}, default=str) + "\n")
         sys.stdout.flush()
 
 

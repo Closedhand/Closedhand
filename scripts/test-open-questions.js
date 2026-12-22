@@ -20,7 +20,7 @@ function load(questions, { rows = [] } = {}) {
   const resumed = [], dropped = [], ran = [], asked = [], sentAhead = [], conversation = [];
   const ctx = { openQuestions: { u1: questions }, activePlatform: "web" };
   const deps = {
-    "./project-rules": require("../lib/project-rules"), "./open-questions": require("../lib/open-questions"),
+    "./browser-job": require("../lib/browser-job"), "./project-rules": require("../lib/project-rules"), "./open-questions": require("../lib/open-questions"),
     "./sign-in-wall": { signInAnswer }, "./confirmation-lifetime": require("../lib/confirmation-lifetime"),
     "./context": ctx, "./storage": { saveStore() {} }, "./conversation": { getConversation: () => conversation },
     "./tools/handlers": { saidYes() {}, handleInternalTool: async (name, input) => { ran.push(name); return { success: true }; } },

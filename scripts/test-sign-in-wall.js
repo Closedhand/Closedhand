@@ -386,5 +386,5 @@ test('the job carries on by itself once seen signed in twice running, and the wa
   const wallSrc = fs.readFileSync(path.join(__dirname, '..', 'lib', 'sign-in-wall.js'), 'utf8');
   assert.match(wallSrc, /settle = \(pending\) => require\("\.\/sandbox"\)\.sandboxBrowse\(userId, \{ op: "settle", engine: "visible", site: pending\.site \}, 30000\)/);
   // A step that names no page never opens a blank one.
-  assert.match(helper, /if mine is None and url is None:\n\s+web = \[p for p in context\.pages if re\.match\(r"\^https\?:", p\.url or ""\)\]\n\s+mine = web\[-1\] if web else None/);
+  assert.match(helper, /if mine is None and url is None:\n\s+mine = web\[-1\] if web else None/);
 });

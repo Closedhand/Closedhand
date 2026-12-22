@@ -129,10 +129,23 @@ ensurePython();
 
 // The environment code runs in. On the desktop the helper modules sit beside
 // this file and the browser is wherever the app put it.
-function execEnv() {
+function execEnv(browser) {
   const env = { ...process.env, HOME: EXEC_HOME, CDP_URL: `http://127.0.0.1:${CDP_PORT}`, HEADLESS_CDP_URL: `http://127.0.0.1:${HEADLESS_PORT}` };
+  // Whose tab a script that drives the browser is on (browser_helper.py _job).
+  const { job, was } = jobFields(browser);
+  if (job) env.CH_BROWSER_JOB = job;
+  if (was !== undefined) env.CH_BROWSER_WAS = was;
   if (DESKTOP) env.PYTHONPATH = __dirname + (process.env.PYTHONPATH ? ":" + process.env.PYTHONPATH : "");
   return env;
+}
+
+// Which of Closedhand's jobs a request is for, and its tab (lib/browser-job.js).
+function jobFields(from) {
+  const f = from || {}, out = {}, name = (v) => typeof v === "string" && /^[\w-]{0,12}$/.test(v);
+  for (const k of ["job", "was", "behind"]) if (name(f[k])) out[k] = f[k];
+  if (Array.isArray(f.done)) out.done = f.done.filter(name);
+  if (typeof f.at === "string" && /^https?:\/\//i.test(f.at)) out.at = f.at;
+  return out;
 }
 
 // --- The browser on the desktop: Chrome over its debugging port ---
@@ -184,11 +197,11 @@ function cdpScreenshot() {
   });
 }
 // One command to a page over the debugging protocol.
-function cdpCall(wsUrl, method, params = {}) {
+function cdpCall(wsUrl, method, params = {}, limit = 8000) {
   return new Promise((resolve, reject) => {
     const WebSocket = require("ws");
     const ws = new WebSocket(wsUrl, { perMessageDeflate: false });
-    const timer = setTimeout(() => { ws.terminate(); reject(new Error(`${method} timed out`)); }, 8000);
+    const timer = setTimeout(() => { ws.terminate(); reject(new Error(`${method} timed out`)); }, limit);
     ws.on("open", () => ws.send(JSON.stringify({ id: 1, method, params })));
     ws.on("message", (raw) => {
       let msg; try { msg = JSON.parse(raw.toString()); } catch { return; }
@@ -244,8 +257,9 @@ async function parkIdleTab() {
   const mine = [];
   for (const t of pages) {
     const named = await cdpCall(t.webSocketDebuggerUrl, "Runtime.evaluate", { expression: "window.name", returnByValue: true }).catch(() => null);
-    if (named?.result?.value === TAB_MARKER) mine.unshift(t);
-    else if (botTabs.has(t.id)) mine.push(t);
+    const name = String(named?.result?.value || "");
+    if (name === TAB_MARKER) mine.unshift(t);
+    else if (name.startsWith(TAB_MARKER + ":") || botTabs.has(t.id)) mine.push(t);
   }
   const from = await openers();
   for (let i = 0; i < mine.length; i++) mine.push(...pages.filter((t) => !mine.includes(t) && from.get(t.id) === mine[i].id));
@@ -262,6 +276,34 @@ async function parkIdleTab() {
     for (const t of extra) await fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${t.id}`);
     console.log(`[browser] tidied after ${PARK_AFTER_MS / 60000} quiet minutes: the bot's tab blank, ${extra.length} more closed`);
   } catch { for (const t of mine) botTabs.add(t.id); parked = false; /* a page mid-load or gone; the next round tries again */ }
+}
+// A tab whose page can't answer (a script that never yields, a page frozen by
+// a computer short of memory) stops the helper attaching to its browser at
+// all. The step ran out its 60 seconds and was stopped, the helper started
+// after it hung on the same tab, and every job's steps in both browsers went
+// that way for ten minutes, the hidden one's too, as it takes its sign-ins from
+// this one (2026-12-22). Asked twice, a tab that says nothing is closed; one
+// the person opened is opened again at the same address. Returns how many.
+async function freeStuckTabs() {
+  let freed = 0;
+  for (const port of [CDP_PORT, HEADLESS_PORT]) {
+    const at = `http://127.0.0.1:${port}/json`;
+    const pages = ((await httpJson(`${at}/list`).catch(() => null)) || []).filter((t) => t.type === "page" && t.webSocketDebuggerUrl && /^(https?:|about:blank)/.test(t.url || ""));
+    let stuck = pages;
+    for (let i = 0; i < 2 && stuck.length; i++) {
+      const says = await Promise.all(stuck.map((t) => cdpCall(t.webSocketDebuggerUrl, "Runtime.evaluate", { expression: "1" }, 4000).then(() => true, (e) => !/timed out/.test(e.message))));
+      stuck = stuck.filter((_, n) => !says[n]);
+    }
+    for (const t of stuck) {
+      const theirs = port === CDP_PORT && !botTabs.has(t.id) && /^https?:/.test(t.url);
+      // The new one first: closing the last tab closes the browser.
+      if (theirs || pages.length === stuck.length) await fetch(`${at}/new?${encodeURIComponent(theirs ? t.url : "about:blank")}`, { method: "PUT" }).catch(() => {});
+      await fetch(`${at}/close/${t.id}`).catch(() => {});
+      freed++;
+      console.log(`[browser] closed a tab that had stopped answering${theirs ? " and opened its page again" : ""}: ${t.url.slice(0, 100)}`);
+    }
+  }
+  return freed;
 }
 setInterval(() => { parkIdleTab().catch(() => {}); }, 60 * 1000).unref();
 // The screen's parts restarted when they stop answering (screen-watch.js).
@@ -698,7 +740,7 @@ app.post("/desktop/shape", auth, async (req, res) => {
 
 // --- Code execution ---
 app.post("/exec", (req, res) => {
-  const { language, code, timeout_ms } = req.body;
+  const { language, code, timeout_ms, browser } = req.body;
   if (DRIVES_SCREEN.test(String(code || ""))) browserUsed();
   if (!language || !code) {
     return res.status(400).json({ error: "language and code are required" });
@@ -751,7 +793,7 @@ app.post("/exec", (req, res) => {
   const child = spawn(cmd, args, {
     cwd: WORKSPACE,
     timeout,
-    env: execEnv(),
+    env: execEnv(browser),
     stdio: ["ignore", "pipe", "pipe"],
   });
 
@@ -796,8 +838,9 @@ app.post("/exec", (req, res) => {
 let browseChild = null, browseSeq = 0, browseQueue = Promise.resolve();
 let browseBusy = 0, lastBrowseAt = 0;
 const browseWaiting = new Map(); // id -> { resolve, reject, timer, child }
+const helperRunning = () => !!browseChild && browseChild.exitCode === null && !browseChild.killed;
 function browseProcess() {
-  if (browseChild && browseChild.exitCode === null && !browseChild.killed) return browseChild;
+  if (helperRunning()) return browseChild;
   let cmd = PYTHON, args = ["-u", "-m", "browser_helper", "serve"];
   if (SANDBOX_PROFILE) { args = ["-f", SANDBOX_PROFILE, cmd, ...args]; cmd = "/usr/bin/sandbox-exec"; }
   const child = spawn(cmd, args, { cwd: WORKSPACE, env: execEnv(), stdio: ["pipe", "pipe", "pipe"] });
@@ -810,7 +853,7 @@ function browseProcess() {
       let msg; try { msg = JSON.parse(line); } catch { continue; }
       const waiting = browseWaiting.get(msg.id);
       if (!waiting) continue;
-      browseWaiting.delete(msg.id); clearTimeout(waiting.timer); waiting.resolve(msg.result);
+      browseWaiting.delete(msg.id); clearTimeout(waiting.timer); waiting.resolve(msg);
     }
   });
   child.stderr.on("data", (d) => { const t = d.toString().trim(); if (t) console.error("[browse]", truncate(t, 400)); });
@@ -823,17 +866,27 @@ function browseProcess() {
   return child;
 }
 function browseRequest(body, timeout) {
-  const run = () => new Promise((resolve, reject) => {
+  const ask = (limit) => new Promise((resolve, reject) => {
     const id = ++browseSeq;
     const timer = setTimeout(() => {
       browseWaiting.delete(id);
       try { browseChild && browseChild.kill("SIGKILL"); } catch {}
       reject(new Error(`The browser step was still running after ${Math.round(timeout / 1000)} seconds and was stopped.`));
-    }, timeout);
+    }, limit);
     const child = browseProcess();
     browseWaiting.set(id, { resolve, reject, timer, child });
     child.stdin.write(JSON.stringify({ id, ...body }) + "\n");
   });
+  const run = async () => {
+    const began = Date.now();
+    // A helper just started attaches to every open tab, and waits on each.
+    if (!helperRunning()) await freeStuckTabs();
+    let msg = await ask(timeout);
+    if (msg.unreached && msg.unreached.length && await freeStuckTabs() && /Could not attach/.test((msg.result && msg.result.error) || "")) {
+      msg = await ask(Math.max(8000, timeout - (Date.now() - began))); // nothing of it had run
+    }
+    return msg.result;
+  };
   const next = browseQueue.then(run, run);
   browseQueue = next.catch(() => {});
   return next;
@@ -926,7 +979,7 @@ app.post("/browse", async (req, res) => {
     }
     if (engine === "headless") await ensureHeadless();
     const body = op === "batch" ? { op, steps, url, engine } : op === "read_pages" ? { op, urls, engine } : op === "where" ? { op, engine } : op === "settle" ? { op, site: String(site || ""), engine } : { op, step, engine };
-    const result = await browseRequest(body, timeout);
+    const result = await browseRequest({ ...body, ...jobFields(req.body) }, timeout);
     res.json({ result });
   } catch (e) {
     res.json({ error: e.message });
