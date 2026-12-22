@@ -26,6 +26,12 @@ webapp
 !webapp/public
 webapp/public/*
 !webapp/public/brush-underline.svg
+# The app's font, which the pictures sent to chat apps are set in
+# (lib/answer-pictures.js).
+!webapp/public/fonts
+webapp/public/fonts/*
+!webapp/public/fonts/dm-sans-latin.woff2
+!webapp/public/fonts/dm-sans-latin-ext.woff2
 
 # Not needed at runtime.
 # The Mac app's sources and its build output (gigabytes of cached Node,

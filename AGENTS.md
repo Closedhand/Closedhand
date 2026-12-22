@@ -409,6 +409,16 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   (`lib/send-gate.js` `lastingAsk`). A question for a yes says what would happen in words: no cron
   lines, web addresses, request methods, ids or the LLM's own instructions
   (`lib/cron-words.js`, `lib/plain-change.js`; `scripts/test-routine-asks.js` checks).
+- A chat app shows an answer as well as the web chat does, with what that app has. What the web chat
+  draws, and a table a phone can read, go as a picture with the answer as its caption
+  (`lib/answer-pictures.js`, in the web chat's own icons and colours: a new kind of drawing is made in
+  both); the reply itself keeps every word, and goes in words where a picture can't. Pictures sent
+  together are one album (`lib/albums.js`), an event made and a number given are the app's own event and
+  contact (`lib/native-cards.js`), and nothing is captioned with its file name. An answer takes a tap
+  wherever one is clear (`lib/taps.js`): a card waiting for a yes, one offer at the end of a message,
+  options to pick from. A tap says what typing it as a reply to that message would, counts once, and
+  answers nothing else that waits. Paying, and trusting a site from now on, take the word itself.
+  `scripts/test-chat-app-sends.js` and `scripts/test-taps.js` check.
 - Questions mid-task go to the chat the task came from. The dashboard only shows
   that Closedhand is waiting, where it asked and when, and repeats the question.
   It never expects the answer there.

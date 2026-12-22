@@ -329,7 +329,7 @@ test("a 👍 on WhatsApp finds its card's draft by the message the card went as"
   assert.equal(await review.byMessage("u1", "WA-OTHER"), null);
   assert.equal(await review.byMessage("u1", null), null);
   const wa = read("lib/platforms/whatsapp-linked.js");
-  assert.match(wa, /if \(isSelfJid\(jid\) && emoji\.startsWith\("\\u\{1F44D\}"\) && !\(await yesFromCard\(m\.reactionMessage\.key\)\)\) await sendFromCard\(m\.reactionMessage\.key\);/, "only in their own chat, and not on a card waiting for a yes");
+  assert.match(wa, /if \(isSelfJid\(jid\) && emoji\.startsWith\("\\u\{1F44D\}"\) && !\(await yesFromCard\(m\.reactionMessage\.key\)\) && !\(await sendFromCard\(m\.reactionMessage\.key\)\)\) await yesFromOffer\(m\.reactionMessage\.key\);/, "only in their own chat, and not on a card waiting for a yes");
   assert.match(wa, /const out = await review\.sendAsShown\(_ownerUserId, id\);\n\s*if \(!out\.fresh\) await sayInSelfChat\(review\.notSent\(out\.state\)\);/);
   assert.match(wa, /function tickCard\(messageId\) \{\n\s*return react\(\{ remoteJid: _selfJid, fromMe: true, id: messageId \}, "\\u2705"\);/, "the tick comes once it is sent, whichever way");
   assert.match(wa, /messageId \? \{ messageId \} : undefined\)\);\n\s*noteAsked\(asked\.waiting, last\);\n\s*noteCard\(message, last\);/, "every card sent is noted");

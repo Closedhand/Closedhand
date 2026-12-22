@@ -24,7 +24,8 @@ function film({ brand = "isom", codec = "avc1", turned = false, seconds = 7 } = 
 }
 const linked = () => {
   const sent = [];
-  const source = read("lib/platforms/whatsapp-linked.js").match(/async function sendLinkedDocument\([^]*?\n\}/)[0];
+  const wa = read("lib/platforms/whatsapp-linked.js");
+  const source = ["shownMedia", "sendLinkedDocument"].map((f) => wa.match(new RegExp(`async function ${f}\\([^]*?\\n\\}`))[0]).join("\n");
   const send = vm.runInNewContext(`${source}\nsendLinkedDocument`, {
     Buffer, _open: true, _sock: { sendMessage: async (jid, payload) => { sent.push(payload); return { id: "sent" }; } },
     notConnected: () => new Error("not connected"), _gateSelfChat: (jid) => { if (jid !== "self") throw Error("Wrong recipient"); return jid; },
@@ -52,7 +53,7 @@ test("WhatsApp gets a video as a video, only in the person's own chat", async ()
   await send("self", bytes, "dad.mp4", "application/octet-stream");
   assert.equal(sent[0].video, bytes);
   assert.equal(sent[0].document, undefined);
-  assert.deepEqual([sent[0].mimetype, sent[0].caption, sent[0].seconds, sent[0].width, sent[0].height, sent[0].jpegThumbnail], ["video/mp4", "dad.mp4", 7, 1280, 720, "c3RpbGw="]);
+  assert.deepEqual([sent[0].mimetype, sent[0].caption, sent[0].seconds, sent[0].width, sent[0].height, sent[0].jpegThumbnail], ["video/mp4", undefined, 7, 1280, 720, "c3RpbGw="]);
   const mov = film({ brand: "qt  " });
   await send("self", mov, "dad.mov", "video/quicktime");
   assert.equal(sent[1].document, mov);
@@ -72,7 +73,7 @@ test("Telegram gets a video as a video, and every app is told what it is", async
   assert.deepEqual({ ...sent[0][3] }, { supports_streaming: true, width: 1280, height: 720, duration: 7 });
   await send("telegram", "c1", film({ codec: "hvc1" }), "dad.mp4", "video/mp4");
   assert.equal(sent[1][0], "document");
-  assert.match(source, /isPlayable\(buffer\)\) mimeType = "video\/mp4";\n\s*await sendDocumentOnly\(/);
+  assert.match(source, /isPlayable\(buffer\)\) mimeType = "video\/mp4";\n\s*await sendShown\(/);
 });
 
 test("the web chat plays it, and a kept one can be played and sought", () => {

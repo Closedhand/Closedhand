@@ -147,7 +147,7 @@ test("a pin or file sent while a turn works goes above its live message, and the
   // link instead) does not.
   const messaging = read("lib/messaging.js");
   assert.match(messaging, /throw new Error\(`Unsupported platform for location: \$\{ctx\.activePlatform\}`\);\n\s*\}\n\s*\}\n\s*noteSent\(ctx\.activeUserId\);\n\}/);
-  assert.match(messaging, /await sendDocumentOnly\(platform, chatId, buffer, filename, mimeType\);\n\s*noteSent\(ctx\.activeUserId\);/);
+  assert.match(messaging, /await sendShown\(platform, chatId, buffer, filename, mimeType\);\n\s*noteSent\(ctx\.activeUserId\);/);
   const ctx = require("../lib/context"), sending = require("../lib/messaging");
   await ctx.runWithInheritedContext(async () => {
     ctx.activeUserId = "u-pins"; ctx.activePlatform = "web";

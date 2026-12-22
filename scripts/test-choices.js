@@ -49,10 +49,11 @@ test("a vote names the option it chose by the SHA-256 of its words", () => {
 // also dropped a poll unless the reply ended on a question; replies that ask
 // and then say what they will do ("Morning or afternoon? I'll put it in for
 // whatever you pick") lost theirs, so every marked pick shows.
-test("WhatsApp tells the LLM how to mark options to pick from, and only WhatsApp", () => {
+test("the chat apps tell the LLM how to mark options to pick from, and the web chat does not", () => {
   const { presentationFor } = require("../lib/response-presentation");
   assert.match(presentationFor("whatsapp_linked"), /Only when you can't act until they pick one of two to four named options \(which slot to book, which Sam to message; not a yes or no\), end asking which, with \[\[choices: first \| second\]\] as the last line, a poll they tap\. Times or ideas offered for them to weigh up stay words; nothing else you write becomes a button\./);
-  assert.doesNotMatch(presentationFor("web") + presentationFor("telegram"), /choices/, "nowhere else shows a poll");
+  assert.match(presentationFor("telegram"), /pick one of two to four named options \(which slot to book, which Sam to message; not a yes or no\), end asking which, with \[\[choices: first \| second\]\] as the last line, buttons they tap/);
+  assert.doesNotMatch(presentationFor("web"), /choices/, "nowhere else shows them");
 });
 
 test("no mark leaves a turn or a message sent on its own, nor shows while the reply is written", () => {
@@ -69,18 +70,18 @@ test("no mark leaves a turn or a message sent on its own, nor shows while the re
 test("linked WhatsApp sends the options as a poll after the reply, and a vote answers as the option", () => {
   const wa = read("lib/platforms/whatsapp-linked.js");
   assert.match(wa, /onChoices\(options\) \{ work\.choices = options; \},/);
-  assert.match(wa, /const asked = work\.choices \? require\("\.\.\/choices"\)\.lastQuestion\(parts\[parts\.length - 1\]\) : null;\n\s*if \(asked\) parts\[parts\.length - 1\] = asked\.text;/);
+  assert.match(wa, /const asked = work\.choices && last\.text \? require\("\.\.\/choices"\)\.lastQuestion\(last\.text\) : null;\n\s*if \(asked\) last\.text = asked\.text;/);
   assert.match(wa, /await polled\(asked && asked\.question\);/);
   assert.match(wa, /try \{ await sendPoll\(question, work\.choices\); \}\n\s*catch \(err\) \{\n\s*console\.error\("\[wa-linked\] poll not sent:", err\.message\);\n\s*if \(question\) await sayInSelfChat\(question\);/, "a poll that cannot go leaves the question in words");
   assert.match(wa, /poll: \{ name: `\\u270A \$\{question \|\| "Tap one"\}`, values: options, selectableCount: 1, messageSecret: secret \}/);
   assert.match(wa, /if \(m\.pollUpdateMessage\) \{ if \(isSelfJid\(jid\)\) await voteFrom\(m\.pollUpdateMessage\); continue; \}/);
-  assert.match(wa, /b\.decryptPollVote\(update\.vote, \{ pollEncKey: poll\.secret, pollCreatorJid, pollMsgId: pollKey\.id, voterJid \}\)/);
-  assert.match(wa, /if \(!poll \|\| poll\.answered \|\| !update\.vote\) return;/, "the first vote is the answer");
+  assert.match(wa, /b\.decryptPollVote\(update\.vote, \{ pollEncKey: Buffer\.from\(poll\.secret, "base64"\), pollCreatorJid, pollMsgId: pollKey\.id, voterJid \}\)/);
+  assert.match(wa, /if \(!poll\?\.secret \|\| !update\.vote\) return;/, "the first vote is the answer");
   // A vote is a turn of the chat's own, as typing is: run outside one, it
   // read no settings ("Choose a chat model in Settings.") and was taken for
   // the web chat, so its words came back into the chat.
-  assert.match(wa, /poll\.answered = true;\n\s*await answerAs\(\{ remoteJid: _selfJid, fromMe: true, id: pollKey\.id \}, option\);/);
-  assert.match(wa, /await answerAs\(key, `\[replying to Closedhand's message: "\$\{said\}"\]\\nyes`\);/, "a 👍 on a card the same way, as a reply to that card");
+  assert.match(wa, /taps\.drop\(pollKey\.id\);\n\s*await answerAs\(\{ remoteJid: _selfJid, fromMe: true, id: pollKey\.id \}, option\);/);
+  assert.match(wa, /await answerAs\(key, taps\.asReply\(card\.card \|\| card\.asked\?\.text\)\);/, "a 👍 on a card the same way, as a reply to that card");
   assert.match(wa, /function answerAs\(key, text\) \{\n\s*return inSelfChatTurn\(async \(userId\) => \{[\s\S]{0,200}await work\.reply\(await queuedAsk\(userId, text, null, _selfJid, work\.opts\)\);[\s\S]{0,200}\}, \{ text, platform: "whatsapp_linked", chatId: _selfJid, ref: key \}\);/);
   assert.equal((wa.match(/queuedAsk\(_ownerUserId/g) || []).length, 0, "every turn from a tap runs in the chat's own");
 });

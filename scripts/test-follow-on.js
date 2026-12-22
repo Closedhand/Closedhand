@@ -45,7 +45,7 @@ test("Telegram's sender splits too, wherever it is called from", async () => {
 
 test("every chat app sender and every non-chat output handles breaks", () => {
   assert.match(read("lib/platforms/whatsapp-linked.js"), /sendParts\(message, \(part\) => sendLinkedMessage\(chatId, part, messageId\)\)/);
-  assert.match(read("lib/platforms/telegram.js"), /if \(streamInfo && inParts\)/, "a streamed Telegram reply is replaced by its parts");
+  assert.match(read("lib/platforms/telegram.js"), /if \(list\.length > 1 \|\|[^\n]*\) drop\(\);/, "a streamed Telegram reply is replaced by its parts");
   assert.match(read("lib/assistant-email.js"), /text = require\('\.\/follow-on'\)\.joined\(text\);/, "an email is one message");
   assert.match(read("lib/services/tts.js"), /speechText\(require\("\.\.\/follow-on"\)\.joined\(text\)\)/, "read aloud as paragraphs");
   assert.match(read("webapp/views/dashboard.html"), /md = String\(md\)\.replace\(\/\^\[ \\t\]\*\\\[\\\[next\\\]\\\]\[ \\t\]\*\$\/gm, ''\);/);

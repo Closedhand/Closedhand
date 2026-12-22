@@ -86,16 +86,14 @@ test("the cards before a send show the words that go as a quote, under bold labe
 
 test("on WhatsApp a 👍 on the card waiting for a yes answers yes, and on no other", () => {
   const wa = read("lib/platforms/whatsapp-linked.js");
-  const ASK_YES = new Function(wa.match(/const ASK_YES = .*;/)[0] + " return ASK_YES;")();
+  const ASK_YES = require("../lib/open-questions").ASK_YES;
   const ask = (t) => t.replace(ASK_YES, 'React 👍 or reply "yes" to $1, or "no" to $2.');
   assert.equal(ask('Reply "yes" to confirm or "no" to cancel.'), 'React 👍 or reply "yes" to confirm, or "no" to cancel.');
   assert.equal(ask('**3 things to do**\n\n1. A\n\nReply "yes" to do all 3, or "no" to cancel them.'), '**3 things to do**\n\n1. A\n\nReact 👍 or reply "yes" to do all 3, or "no" to cancel them.');
   assert.equal(ask('**Send this email**\n\nReply "yes" to send it, or "no" to skip it.'), '**Send this email**\n\nReact 👍 or reply "yes" to send it, or "no" to skip it.');
-  // A payment, or trusting a site from now on, takes the word itself.
-  assert.match(wa, /if \(!ASK_YES\.test\(String\(message \|\| ""\)\)\) return \{ message, waiting: null \};/);
-  // Only a card that waits, the one this message carries: a /clear or bug
-  // report question sent meanwhile is not it, nor a payment or a site to trust.
-  assert.match(wa, /const titleOf = \(q\) => String\(q\.card \|\| q\.asked\?\.text \|\| ""\)\.split\("\\n"\)\[0\]\.trim\(\);\n\s*const waiting = require\("\.\.\/open-questions"\)\.of\(ctx, _ownerUserId\)\.filter\(\(q\) => !q\.spend && !q\.outbound && q\.kind !== "sign_in"\)\n\s*\.reverse\(\)\.find\(\(q\) => titleOf\(q\) && String\(message\)\.includes\(titleOf\(q\)\)\) \|\| null;\n\s*if \(!waiting\) return \{ message, waiting: null \};/);
+  // Only a card that waits, the one this message carries, and never a payment
+  // or a site to trust (lib/open-questions.js waitingIn, test-taps).
+  assert.match(wa, /const waiting = waitingIn\(ctx, _ownerUserId, message\);\n\s*return \{ message: waiting \? String\(message\)\.replace\(ASK_YES, /);
   assert.match(read("lib/engine.js"), /    asked\.card = card;\n/);
   assert.match(read("lib/spend-guard.js"), /    card: verdict\.card,\n/);
   // The message carrying it is kept on what waits, sent or the live message changed into it.
@@ -105,9 +103,9 @@ test("on WhatsApp a 👍 on the card waiting for a yes answers yes, and on no ot
   // Only that message: the yes goes the way a typed one does, through the one chokepoint.
   // As a reply to that card saying yes would, in the chat's own turn (test-choices),
   // so with several questions waiting it answers that card (test-open-questions).
-  assert.match(wa, /const card = require\("\.\.\/open-questions"\)\.of\(ctx, _ownerUserId\)\.find\(\(q\) => q\.cardRef === key\.id\);\n\s*if \(card\) \{\n[^\n]*\n[^\n]*\n\s*await answerAs\(key, `\[replying to Closedhand's message: "\$\{said\}"\]\\nyes`\);\n\s*return true;/);
-  assert.match(wa, /if \(_askedOn\.has\(key\.id\)\) \{ await sayInSelfChat\("That one isn't waiting for a yes any more, so nothing was done just now\. Ask again if you still want it\."\); return true; \}/);
+  assert.match(wa, /const card = require\("\.\.\/open-questions"\)\.of\(ctx, _ownerUserId\)\.find\(\(q\) => q\.cardRef === key\.id\);\n\s*if \(card\) \{\n[^\n]*\n\s*await answerAs\(key, taps\.asReply\(card\.card \|\| card\.asked\?\.text\)\);\n\s*return true;/);
+  assert.match(wa, /if \(_askedOn\.has\(key\.id\)\) \{ await sayInSelfChat\(taps\.TOO_LATE\); return true; \}/);
   // Kept across restarts: a 👍 on a card from before an update once got nothing.
   assert.match(wa, /const _askedOn = new Set\(\(\(\) => \{ try \{ return JSON\.parse\(fs\.readFileSync\(ASKED_FILE, "utf8"\)\); \} catch \{ return \[\]; \} \}\)\(\)\);/);
-  assert.match(wa, /emoji\.startsWith\("\\u\{1F44D\}"\) && !\(await yesFromCard\(m\.reactionMessage\.key\)\)\) await sendFromCard\(m\.reactionMessage\.key\);/);
+  assert.match(wa, /emoji\.startsWith\("\\u\{1F44D\}"\) && !\(await yesFromCard\(m\.reactionMessage\.key\)\) && !\(await sendFromCard/);
 });

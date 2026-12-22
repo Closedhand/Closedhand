@@ -62,7 +62,7 @@ test("a failure from Telegram never reaches the chat", async () => {
 });
 
 test("it runs when the bot starts and at every rename, and setup says so", () => {
-  assert.match(read("lib/platforms/telegram.js"), /require\("\.\.\/telegram-name"\)\.showName\(\);\n  require\("\.\.\/telegram-shortcuts"\)\.startShortcuts\(\);\n\}\n\nmodule\.exports = \{ setup \};/);
+  assert.match(read("lib/platforms/telegram.js"), /require\("\.\.\/telegram-name"\)\.showName\(\);\n  require\("\.\.\/telegram-shortcuts"\)\.startShortcuts\(\);\n\}\n\nmodule\.exports = \{ setup, sendReply \};/);
   assert.match(read("lib/onboarding.js"), /await saveProfileSetting\("bot_name", got\.bot\);\n\s*have\.bot = got\.bot;\n\s*require\("\.\/telegram-name"\)\.showName\(got\.bot\);/);
   assert.match(read("lib/tools/handlers.js"), /if \(toolInput\.bot_name\) require\("\.\.\/telegram-name"\)\.showName\(toolInput\.bot_name\);/);
   const setup = read("webapp/views/setup.html");

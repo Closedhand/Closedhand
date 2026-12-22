@@ -176,7 +176,7 @@ test("each app fetches a file, pictures or a pin as it arrives and hands it over
   assert.match(wa, /: doc \? \{ platform: "whatsapp_linked", chatId: _selfJid, ref: key, file: doc,/);
   assert.match(wa, /: pin \? \{ platform: "whatsapp_linked", chatId: _selfJid, ref: key, pin \}/);
   // Pictures gathered on arrival, not in a turn that waits behind the reply.
-  assert.match(wa, /if \(media === "image"\) \{\n\s+react\(key, "🤔"\);[\s\S]{0,400}bufferImage\(await downloadMedia\(msg\)[\s\S]{0,300}return;\n\s+\}\n[\s\S]{0,400}const doc = /);
+  assert.match(wa, /if \(media === "image"\) \{\n\s+react\(key, "🤔"\);[\s\S]{0,400}bufferImage\(await downloadMedia\(msg\)[\s\S]{0,400}return;\n\s+\}\n[\s\S]{0,400}const doc = /);
   assert.match(tg, /if \(msg\.photo && msg\.media_group_id\) \{ gatherAlbum\(userId, chatId, msg\); return; \}/);
   assert.match(tg, /: fetched \? \{ platform: "telegram", chatId, file: fetched, caption: msg\.caption \|\| null \}\n\s+: pin \? \{ platform: "telegram", chatId, pin \}/);
   assert.match(tg, /\}, \{ platform: "telegram", chatId, file: pictures, caption: batch\.caption \}\)/);

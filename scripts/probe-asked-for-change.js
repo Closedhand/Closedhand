@@ -87,7 +87,7 @@ async function main() {
   say(`${cases.length} cases, ${RUNS} runs each, ${SYSTEM_FILE ? "wording from " + SYSTEM_FILE : "the wording in use"}`);
   let right = 0, all = 0;
   for (const c of cases) {
-    const content = check.question({ userMessage: c.latest, lastAssistant: c.before || "", earlier: c.earlier || [], steps: c.steps || [], toolName: c.tool, input: c.input });
+    const content = check.question({ userMessage: c.latest, lastAssistant: c.before || "", earlier: c.earlier || [], steps: c.steps || [], toolName: c.tool, input: c.input, whole: c.whole });
     const answers = await Promise.all(Array.from({ length: RUNS }, async () => {
       try {
         const res = await require("../lib/task-model").modelCall(client, { model, max_tokens: 5, effort: "fast", system, messages: [{ role: "user", content }] }, { purpose: "asked-for-change", timeoutMs: 20000 });

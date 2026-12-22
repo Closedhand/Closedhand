@@ -50,7 +50,7 @@ test("its answer adds one short message saying so, and the first time ever where
 
 test("every chat app says when its message was sent", () => {
   const read = (f) => fs.readFileSync(path.join(root, "lib/platforms", f), "utf8");
-  assert.equal((read("telegram.js").match(/createTelegramStatusOpts\(chatId, msg\.date \* 1000\)/g) || []).length, 4);
+  assert.equal((read("telegram.js").match(/createTelegramStatusOpts\(chatId, msg\.date \* 1000\)/g) || []).length, 3, "words, voice, and anything sent as a file");
   // Pictures sent together: the time of the last, when the album is answered.
   assert.match(read("telegram.js"), /batch\.sentAt = msg\.date \* 1000;[\s\S]{0,1500}createTelegramStatusOpts\(chatId, batch\.sentAt\)/);
   assert.match(read("telegram.js"), /\.\.\.\(sentAt \? \{ sentAt \} : \{\}\),/);

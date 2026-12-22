@@ -22,10 +22,12 @@ if (fs.existsSync(path.join(root, linkedFile))) test("linked WhatsApp previews r
     remember: value => value,
     movedUnder: async value => value,
     require: () => require("../lib/playable-video"),
+    shownMedia: loadFunction(linkedFile, "shownMedia", { require: () => require("../lib/playable-video") }),
   });
   const bytes = Buffer.from("preview");
   await send("self", bytes, "chart.png", "image/png", true);
   assert.equal(sent[0].payload.image, bytes);
+  assert.equal(sent[0].payload.caption, undefined, "its file name means nothing under it");
   assert.equal(sent[0].payload.document, undefined);
   await send("self", bytes, "original.png", "image/png");
   assert.equal(sent[1].payload.document, bytes);

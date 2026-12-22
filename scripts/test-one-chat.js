@@ -49,7 +49,7 @@ test("switching to a bot app mid-topic shows where they left off, both sides, as
 });
 
 test("after the card, the answer goes as a reply to their new message", () => {
-  assert.match(read("lib/platforms/telegram.js"), /if \(statusOpts\.opts\.caughtUp\) \{[\s\S]{0,800}i === 0 \? \{ reply_to_message_id: msg\.message_id, allow_sending_without_reply: true \} : undefined/);
+  assert.match(read("lib/platforms/telegram.js"), /await sendReply\(chatId, response, \{ \.\.\.statusOpts\.extras, stream: streamInfo, replyTo: statusOpts\.opts\.caughtUp \? msg\.message_id : null \}\);/);
   // A reply in parts quotes their message on its first part only.
   const sent = [];
   const bot = require("../lib/follow-on").splitTelegram({ sendMessage: async (id, text, o) => sent.push(o || null) });
@@ -62,7 +62,7 @@ test("a turn's messages carry the app; the other apps get the turn: the web chat
   const web = [], wa = [];
   const oneChat = load({
     "./web-chat-ws": { hasWebChatConnection: () => true, sendToUser: (userId, msg) => web.push(msg) },
-    "./platforms/whatsapp-linked": { selfChat: () => "447700900001@s.whatsapp.net", mirrorPersonToSelf: async (x) => wa.push(["me", x]), sendLinkedMessage: async (jid, x) => wa.push(["closedhand", x]) },
+    "./platforms/whatsapp-linked": { selfChat: () => "447700900001@s.whatsapp.net", mirrorPersonToSelf: async (x) => wa.push(["me", x]), sendLinkedReply: async (jid, x) => wa.push(["closedhand", x]) },
   }, t);
   const before = { role: "user", content: "old" };
   const conv = [before, { role: "user", content: "new" }, { role: "assistant", content: "reply" }];
@@ -91,7 +91,7 @@ test("a message sent on its own shows in the web chat and their own WhatsApp cha
   const web = [], wa = [];
   const oneChat = load({
     "./web-chat-ws": { hasWebChatConnection: () => true, sendToUser: (userId, msg) => web.push(msg) },
-    "./platforms/whatsapp-linked": { selfChat: () => "447700900001@s.whatsapp.net", mirrorPersonToSelf: async (x) => wa.push(["me", x]), sendLinkedMessage: async (jid, x) => wa.push(["closedhand", x]) },
+    "./platforms/whatsapp-linked": { selfChat: () => "447700900001@s.whatsapp.net", mirrorPersonToSelf: async (x) => wa.push(["me", x]), sendLinkedReply: async (jid, x) => wa.push(["closedhand", x]) },
   }, t);
   const tick = () => new Promise((r) => setImmediate(r));
   oneChat.sentElsewhere("u1", "web", "The draft to Priya Fixture is shorter now, still unsent.");
@@ -120,7 +120,7 @@ test("a message sent on its own shows in the web chat and their own WhatsApp cha
 test("the turn's hook, proactive messages and the web chat page", () => {
   const engine = read("lib/engine.js");
   assert.match(engine, /const card = oneChat\.catchUp\(conversation, platform, \{ botName: ctx\.activeUserStore\?\.profile\?\.settings\?\.bot_name \|\| "Closedhand" \}\);\n\s*if \(card && await oneChat\.sendCatchUp\(platform, chatId, card\)[\s\S]{0,140}opts\.caughtUp = true;/, "the card goes before the answer, in the app they are in");
-  assert.match(engine, /oneChat\.after\(\{ userId, via: platform, said: userMessage, reply, fileData, project: project && !project\.inPlace \? project\.project : null \}\)/);
+  assert.match(engine, /oneChat\.after\(\{ userId, via: platform, said: userMessage, reply, pictured, fileData, project: project && !project\.inPlace \? project\.project : null \}\)/);
   const messaging = read("lib/messaging.js");
   assert.match(messaging, /if \(userId && !require\("\.\/one-chat"\)\.turnsOwn\(userId\)\) \{\n\s*try \{ require\("\.\/one-chat"\)\.sentElsewhere\(/, "a proactive message shows in the other app; a turn's own sends do not show twice");
   assert.match(engine, /const turn = \(\) => require\("\.\/one-chat"\)\.asTurn\(userId, run\);\n\s*ctx\.userQueues\[userId\] = ctx\.userQueues\[userId\]\.then\(turn, turn\);/, "each turn runs as itself");
@@ -144,7 +144,7 @@ test("the pictures and files Closedhand sent in a turn go with it to the other a
   const web = [], wa = [];
   const oneChat = load({
     "./web-chat-ws": { hasWebChatConnection: () => true, sendToUser: (userId, msg) => web.push(msg) },
-    "./platforms/whatsapp-linked": { selfChat: () => "447700900001@s.whatsapp.net", mirrorPersonToSelf: async (x) => wa.push(["me", x]), sendLinkedMessage: async (jid, x) => wa.push(["closedhand", x]),
+    "./platforms/whatsapp-linked": { selfChat: () => "447700900001@s.whatsapp.net", mirrorPersonToSelf: async (x) => wa.push(["me", x]), sendLinkedReply: async (jid, x) => wa.push(["closedhand", x]),
       sendLinkedDocument: async (jid, buffer, name, mime, picture) => wa.push(["file", name, mime, picture, buffer.toString()]) },
   }, t);
   oneChat.noteFile("u1", "draw a lighthouse", { buffer: Buffer.from("JPEG"), filename: "image.jpg", mimeType: "image/jpeg" });
@@ -173,7 +173,7 @@ test("a file sent outside a turn is kept and reaches the other app at once; a tu
   const web = [], wa = [], kept = [];
   const stubs = {
     "./web-chat-ws": { hasWebChatConnection: () => true, sendToUser: (userId, msg) => web.push(msg) },
-    "./platforms/whatsapp-linked": { selfChat: () => "447700900001@s.whatsapp.net", mirrorPersonToSelf: async () => {}, sendLinkedMessage: async () => {},
+    "./platforms/whatsapp-linked": { selfChat: () => "447700900001@s.whatsapp.net", mirrorPersonToSelf: async () => {}, sendLinkedReply: async () => {},
       sendLinkedDocument: async (jid, buffer, name) => wa.push([jid, name]) },
     "./attachments": { saveAttachment: (userId, f, description) => { kept.push([f.fileName, f.direction, description]); return "att_" + kept.length; } },
   };

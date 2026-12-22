@@ -92,10 +92,7 @@ test("a 👍 on WhatsApp answers its own card, even beside another that begins t
   const a = task("t-ines", head + 'To: ines@harbour.test\n\nReply "yes" to send it, or "no" to skip it.');
   const b = task("t-sam", head + 'To: sam@tidepool.test\n\nReply "yes" to send it, or "no" to skip it.');
   const c = load([a, b]);
-  // As lib/platforms/whatsapp-linked.js yesFromCard says it for the card the 👍 was on.
-  const wa = read("lib/platforms/whatsapp-linked.js");
-  const quote = new Function("card", wa.match(/    const said = String\(card\.card \|\| card\.asked\?\.text \|\| ""\)[^\n]*/)[0] + "\nreturn said;");
-  assert.equal(await c.say(`[replying to Closedhand's message: "${quote(b)}"]\nyes`), "Carrying on: t-sam.");
+  assert.equal(await c.say(require("../lib/taps").asReply(b.card || b.asked?.text)), "Carrying on: t-sam.");
   assert.deepEqual(c.open(), ["t-ines"]);
 });
 

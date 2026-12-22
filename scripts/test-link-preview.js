@@ -37,11 +37,25 @@ test("a draft's review link previews its subject and opening words; a page, its 
   note.notePreview(DRAFT, { subject: "Friday delivery", body: "Hi Dana,\n\nFriday's delivery will be with you by 7am.\n\nThanks,\nRobin" });
   assert.deepEqual(note.previewOf(DRAFT), { title: "Friday delivery", description: "" });
   assert.equal(typeof review.previewOf, "function");
-  const page = await preview.previewFor(`Your plan: ${BASE}/page/${PAGE}`, BASE, { pageTitle: async (id) => (id === PAGE ? "Tokyo trip" : null) });
+  const page = await preview.previewFor(`Your plan: ${BASE}/page/${PAGE}`, BASE, { page: async (id) => (id === PAGE ? { title: "Tokyo trip", picture: async () => Buffer.from("its own") } : null) });
   assert.equal(page["matched-text"], `${BASE}/page/${PAGE}`);
   assert.equal(page.title, "Tokyo trip");
-  assert.equal(await preview.previewFor(`${BASE}/page/${PAGE}`, BASE, { pageTitle: async () => null }), null, "a page it cannot name goes without one");
-  assert.equal(await preview.previewFor(`${BASE}/draft/${DRAFT}`, BASE, { pageTitle: async () => null }), null, "a draft not kept in this process goes without one");
+  assert.equal(page.jpegThumbnail.toString(), "its own", "a page's own first picture, before the fist");
+  assert.equal(await preview.previewFor(`${BASE}/page/${PAGE}`, BASE, { page: async () => null }), null, "a page it cannot name goes without one");
+  assert.equal(await preview.previewFor(`${BASE}/draft/${DRAFT}`, BASE, { page: async () => null }), null, "a draft not kept in this process goes without one");
+});
+
+test("a page's picture is the first it shows, small, and none when there is none", async () => {
+  assert.equal(await preview.pagePicture("Words only.", async () => assert.fail("nothing to read")), null);
+  let sharp;
+  try { sharp = require("sharp"); } catch (_) { return; } // CI's unit job has no packages
+  const asked = [];
+  const png = await sharp({ create: { width: 800, height: 500, channels: 3, background: "#336699" } }).png().toBuffer();
+  const small = await preview.pagePicture("Hello\n![The sums](sums.html)\n![The harbour](harbour.png)\n![Later](later.png)", async (name) => { asked.push(name); return png; });
+  assert.deepEqual(asked, ["harbour.png"]);
+  const meta = await sharp(small).metadata();
+  assert.deepEqual([meta.format, meta.width, meta.height], ["jpeg", 300, 300]);
+  assert.equal(await preview.pagePicture("![Gone](gone.png)", async () => null), null, "a file no longer there leaves the fist");
 });
 
 test("WhatsApp sends the preview with the part that holds the link, and none otherwise", () => {
@@ -49,7 +63,7 @@ test("WhatsApp sends the preview with the part that holds the link, and none oth
   assert.match(wa, /return \(chunk\) => preview && chunk\.includes\(preview\["matched-text"\]\) \? \{ linkPreview: preview \} : NO_PREVIEW;/);
   assert.match(wa, /const preview = await previewed\(text, base\);\n\s*let last = null;\n\s*for \(const chunk of chunks\) last = remember\(await _sock\.sendMessage\(jid, \{ text: chunk, \.\.\.preview\(chunk\) \},/);
   assert.match(wa, /\{ text, edit: ownKey\(jid, sentId\), \.\.\.\(await previewed\(text, base\)\)\(text\) \}/, "and when the live message becomes it");
-  assert.match(wa, /supabase\.from\("reports"\)\.select\("title"\)\.eq\("id", id\)\.eq\("user_id", _ownerUserId\)/, "a page's title, of this person's pages");
+  assert.match(wa, /supabase\.from\("reports"\)\.select\("title, content"\)\.eq\("id", id\)\.eq\("user_id", _ownerUserId\)/, "a page's title, of this person's pages");
   // The picture is the fist from the brand set in place, never a copy of it.
   assert.match(read("lib/link-preview.js"), /sharp\(path\.join\(__dirname, "\.\.", "webapp", "public", "fist\.png"\)\)/);
 });

@@ -130,6 +130,6 @@ test("pinning it is not a message: the bot's own pin, and Telegram's notes about
   assert.equal(written({ from: owner, photo: [{ file_id: "p1" }] }, { type: "photo" }), true);
   assert.equal(written({ from: owner, story: { id: 3 } }, {}), true, "a kind the library does not know yet still reaches the handler");
   // Before anything else: before the access check that refused the pin, and before a task's line moves below it.
-  const handler = telegram.slice(telegram.indexOf('ctx.bot.on("message", async (msg, meta) => {'));
-  assert.match(handler, /^ctx\.bot\.on\("message", async \(msg, meta\) => \{\n\s+if \(!written\(msg, meta\)\) return;\n\s+ctx\.pollingErrors = 0;/);
+  const handler = telegram.slice(telegram.indexOf("const onMessage = async (msg, meta) => {"));
+  assert.match(handler, /^const onMessage = async \(msg, meta\) => \{\n\s+if \(!written\(msg, meta\)\) return;\n\s+ctx\.pollingErrors = 0;/);
 });

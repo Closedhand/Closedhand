@@ -27,7 +27,7 @@ test("an open connection that has heard nothing since is opened again, at most o
 test("whatever comes in is timed, and Closedhand writing in the self-chat expects something back", () => {
   assert.match(wa, /for \(const tag of \["CB:message", "CB:receipt", "CB:notification"\]\) sock\.ws\.on\(tag, heard\);/);
   assert.match(wa, /if \(u\.connection === "open"\) \{\n\s*_open = true;\n\s*_catchingUp = true;\n\s*heard\(\);/, "opening counts as hearing, and starts the catch-up");
-  assert.match(wa, /noteCard\(message, last\);\n\s*afterWriting\(\);\n\s*return last;/);
+  assert.match(wa, /noteCard\(message, last\);\n[^\n]*noteOffer\(message, last\);\n\s*afterWriting\(\);\n\s*return last;/);
   assert.match(wa, /setTimeout\(\(\) => reopenIfDeaf\(at - BEFORE_WRITING_MS, "since Closedhand wrote"\), ANSWER_MS\)/);
   assert.match(wa, /setInterval\(\(\) => reopenIfDeaf\(Date\.now\(\) - QUIET_MS, "for an hour"\), 5 \* 60 \* 1000\)\.unref\(\);/);
   assert.match(wa, /_reopenedAt = now;\n\s*console\.log\(`\[wa-linked\] nothing has come in \$\{why\}; opening the connection again`\);\n\s*try \{ _sock\.end\(new Error\("nothing coming in"\)\); \} catch \(_\) \{\}/);

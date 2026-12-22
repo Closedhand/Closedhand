@@ -180,7 +180,7 @@ test("in linked WhatsApp every live message, a turn's or a task's, stays below w
   assert.match(wa, /async function sayAside[\s\S]{0,300}?await linesBelow\(\);\n\}/);
   assert.match(wa, /async function movedUnder\(sentId\) \{\n\s*await linesBelow\(\);\n\s*return sentId;\n\}/);
   assert.match(wa, /const sentFromElsewhere = \(chatId, message, messageId\) => sendLinkedMessage\(chatId, message, messageId\)\.then\(movedUnder\);/);
-  assert.match(wa, /module\.exports = \{ setup, sendLinkedMessage: sentFromElsewhere, removeLinkedMessage, liveLine,/);
+  assert.match(wa, /module\.exports = \{ setup, sendLinkedMessage: sentFromElsewhere, sendLinkedReply: replyFromElsewhere, sendLinkedAlbum, removeLinkedMessage, liveLine,/);
   assert.match(wa, /async reply\(response, how\) \{ try \{ return await replied\(response, how\); \} finally \{ if \(response\) await linesBelow\(\); \} \},/);
   assert.match(wa, /if \(!\(await finishLive\(words\)\)\) await sayInSelfChat\(words\);\n\s*await linesBelow\(\);/);
   // The line's own messages never move it (they go by the file's own send).

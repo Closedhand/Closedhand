@@ -118,7 +118,7 @@ test("a position shared from the phone is saved and answered, from Telegram and 
   assert.match(wa, /const pin = !text && !media && \(m\.locationMessage \|\| m\.liveLocationMessage\);/);
   assert.match(wa, /const pin = pinned \? require\("\.\.\/location"\)\.placeOf\(pinned\.degreesLatitude, pinned\.degreesLongitude\) : null;/);
   assert.match(wa, /const place = keepPosition\(await pin\);\n[^\n]*\n\s+if \(ctx\.foldedIn\) return;\n\s+work = atWork\(key, sentAt\);\n\s+await work\.reply\(await queuedAsk\(userId, positionShared\(place\), null, _selfJid, work\.opts\)\);/);
-  assert.match(wa, /"I can handle text, images, voice messages, documents and locations\."/);
+  assert.match(wa, /"I can handle text, pictures, videos, voice messages, files, contacts and locations\."/);
 });
 
 test("Pulse and the chat are told where the person is by the same line", () => {
