@@ -121,9 +121,21 @@ test("a task handed over from chat takes its goal from the conversation, not the
   const alone = await v.prepareTask("What's the weather in Thornby tomorrow?", "owner", {}, null, null);
   assert.equal(alone.goal, undefined);
   assert.equal(sent.messages[0].content, "What's the weather in Thornby tomorrow?");
+  // The chat saw further back than the last few turns: what it had begun says
+  // what "this" is ("try doing this again", with the shop's page open, became
+  // a task to delete a routine, 2026-12-23).
+  const steps = v.doneSoFar([{ role: "user", content: "Can you try doing this again" },
+    { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "sandbox_browse", input: { url: "https://shop.example/lamp" } }] },
+    { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: JSON.stringify({ outline: "x", title: "Lamp part, 8V: Shop" }) }] }]);
+  assert.equal(steps, '- sandbox_browse {"url":"https://shop.example/lamp"}: Lamp part, 8V: Shop');
+  assert.equal(v.doneSoFar(null), null);
+  assert.equal(v.doneSoFar([{ role: "user", content: "hi" }]), null);
+  await v.prepareTask("Can you try doing this again", "owner", {}, null, earlier, steps);
+  assert.ok(sent.messages[0].content.endsWith(`The request:\nCan you try doing this again\n\nSteps already taken on the request:\n${steps}`));
+  assert.match(sent.system, /the request is about what the steps are about, never the earlier messages/);
   // The task works to it: its instructions, check and name.
   const agents = fs.readFileSync(path.join(__dirname, "..", "lib", "agents.js"), "utf8");
-  assert.match(agents, /await prepareTask\(goal, userId, userStore, successCriteria \|\| task\.success_criteria, task\.runtime\?\.request\?\.earlier\);\n[^\n]*\n\s*if \(prepared\.goal\) goal = prepared\.goal;/);
+  assert.match(agents, /await prepareTask\(goal, userId, userStore, successCriteria \|\| task\.success_criteria, task\.runtime\?\.request\?\.earlier, doneSoFar\(task\.runtime\?\.request\?\.messages\)\);\n[^\n]*\n\s*if \(prepared\.goal\) goal = prepared\.goal;/);
   assert.match(agents, /\.\.\.\(prepared\.goal \? \{ goal \} : \{\}\)/, "and the task keeps it");
   const engine = fs.readFileSync(path.join(__dirname, "..", "lib", "engine.js"), "utf8");
   assert.match(engine, /snapshot\.earlier = \(mine > 0 \? conversation\.slice\(Math\.max\(0, mine - 6\), mine\) : \[\]\)/);
