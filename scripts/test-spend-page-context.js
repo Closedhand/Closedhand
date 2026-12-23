@@ -91,6 +91,7 @@ test('the total is one the page calls that, never the largest amount on it', () 
   assert.equal(total('Subtotal: £7.99\nOrder total: £9.99'), '£9.99');
   assert.equal(total('Lamp £7.99\nHeadphones £199.99'), null, 'not known, so not said');
   assert.equal(total('Donate £20\nPay £20'), '£20', 'the only amount there is');
+  assert.equal(total('Payment method\nGet a £50 gift card instantly when you are approved\nDeliver to this address'), null, 'an offer is not a price');
   assert.equal(total('Total savings\nHeadphones £199.99\nLamp £7.99'), null, 'a line that is more than an amount is not the label\'s');
 });
 

@@ -34,10 +34,20 @@ const box = { require: (n) => (n === "ws" ? Socket : require(n)), CDP_PORT: PORT
 vm.runInNewContext(["httpJson", "cdpCall", "freeStuckTabs"].map(take).join("\n") + "\nthis.free = freeStuckTabs; this.list = () => httpJson(`http://127.0.0.1:${CDP_PORT}/json/list`);", box);
 const tabs = async () => (await box.list()).filter((t) => t.type === "page");
 
+// A shop's list of addresses: the choices are drawn by their labels, and the
+// button is an empty input laid over its words (2026-12-23).
+const CHOICES = `<title>choose</title><style>.r{opacity:0;position:absolute}.gone{display:none}</style>
+<input class="r" type="radio" name="a" id="a1" checked><label for="a1">Ada Example, 1 High Street</label>
+<label><input class="gone" type="radio" name="a" id="a2">Bo Example, 2 Low Road</label>
+<input class="gone" type="radio" name="a" id="a3">
+<span><span><input type="submit" onclick="document.title='sent'"><span>Deliver to this address</span></span></span>
+<input type="submit" aria-labelledby="x1"><span id="x1">Use this card</span><input type="submit" value="Go back">
+<div><button></button><a href="#">One</a></div>`;
 async function withChrome(fn) {
   const site = http.createServer((q, s) => {
     s.setHeader("content-type", "text/html");
     if (q.url === "/never") return; // accepted, and never answered
+    if (q.url === "/choose") return s.end(CHOICES);
     s.end(`<title>${q.url.slice(1)}</title><p>${"Words on the page. ".repeat(20)}</p><button onclick="document.title='pressed'">Press</button>${q.url === "/stuck" ? "<script>setTimeout(() => { while (true) {} }, 1500)</script>" : ""}`);
   }).listen(SITE);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ch-tabs-"));
@@ -91,6 +101,17 @@ test("two jobs in the real helper keep to their own pages, and one's stuck page 
     const chat = await ask("", { action: "eval_js", script: "document.title" }, { was: "task", done: ["routine"] });
     assert.equal(chat.result.result, "pressed");
     assert.ok(!(await tabs()).some((t) => t.url === page("table")));
+
+    // A choice drawn by its label is listed and pressed, and a button has the
+    // name a person sees on it.
+    const list = (await ask("chooser", { action: "outline", url: page("choose") })).result.outline;
+    assert.match(list, /radio "Ada Example, 1 High Street" \(checked\)/, list);
+    assert.match(list, /button "Deliver to this address"/, list);
+    assert.match(list, /button "Use this card"\n\[\d+\] button "Go back"\n\[\d+\] button\n/, list);
+    assert.equal((list.match(/radio/g) || []).length, 2, "one hidden with nothing to press is not listed: " + list);
+    const second = Number(/\[(\d+)\] radio "Bo Example, 2 Low Road"/.exec(list)[1]);
+    assert.equal((await ask("chooser", { action: "click", ref: second })).result.clicked, true);
+    assert.equal((await ask("chooser", { action: "eval_js", script: "document.querySelector('[name=a]:checked').id" })).result.result, "a2");
 
     // A step that never ends says what it waits on when asked, before it is stopped.
     ask("", { action: "eval_js", script: "new Promise(() => {})" });

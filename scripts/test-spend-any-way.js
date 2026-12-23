@@ -68,16 +68,20 @@ test("the question names the card the site will charge, and says when it is not 
   assert.equal(g.siteCard("Visa ending in 1881\nMastercard ending in 4242"), null, "two named, none picked");
   assert.equal(g.siteCard("Visa ending in 1881\nMastercard ending in 4242", ["Mastercard ending in 4242 Ada Fixture"]), "4242", "the one picked");
   assert.equal(g.siteCard("Arrives 24 December 2026\nCard fees may apply. Order 1881"), null);
-  const ask = (card, limits, from = g) => from.assess({ userId: "u", userStore: { profile: { settings: { spend_limits: limits || {} } } }, toolName: "sandbox_browse", source: "chat", intent: { kind: "click" },
-    page: { host: "shop.example", url: "https://shop.example/checkout", title: "Checkout", total: { value: 7.99, currency: "GBP", text: "£7.99" }, amounts: [], ways: [], card } });
+  // Not theirs: the task is told to choose theirs first, and asked about only when it comes back with the same one.
+  const asked = [], once = async (args, from) => { const v = await from.assess(args); if (v.action === "refuse") { asked.push(v.message); return from.assess(args); } return v; };
+  const ask = (card, limits, from = g) => once({ userId: "u", userStore: { profile: { settings: { spend_limits: limits || {} } } }, toolName: "sandbox_browse", source: "chat", intent: { kind: "click" },
+    page: { host: "shop.example", url: "https://shop.example/checkout", title: "Checkout", total: { value: 7.99, currency: "GBP", text: "£7.99" }, amounts: [], ways: [], card, delivery: "Ada Fixture, 1 High Street" } }, from);
   const own = await ask("4242");
-  assert.match(own.card, /\*\*Total:\*\* £7\.99\n\*\*Card:\*\* Mastercard ending 4242 \(Travel\), yours, saved on the site/);
+  assert.match(own.card, /\*\*Total:\*\* £7\.99\n\*\*Delivering to:\*\* Ada Fixture, 1 High Street\n\*\*Card:\*\* Mastercard ending 4242 \(Travel\), yours, saved on the site/);
   assert.doesNotMatch(own.card, /not one in your Wallet/);
   assert.equal(rows[0].card_id, "c1");
   const pressing = async (button) => (await g.assess({ userId: "u", userStore: { profile: { settings: { spend_limits: {} } } }, toolName: "sandbox_browse", source: "chat", intent: { kind: "click", button }, page: { host: "shop.example", title: "Checkout" } })).card;
   assert.match(await pressing("Buy now"), /\n\*\*Button:\*\* "Buy now"\n/, "what is about to be pressed is shown");
   assert.doesNotMatch(await pressing(""), /Button:/);
   assert.match((await ask("1881")).card, /\*\*Card:\*\* ending 1881, saved on the site[\s\S]*- That card is not one in your Wallet\./);
+  assert.equal(asked.length, 1, "their own card needs no telling");
+  assert.match(asked[0], /set to a card ending 1881, which is not one of theirs\. Choose their own card on the page first \(Mastercard ending 4242\)/);
   assert.match((await ask(null)).card, /\*\*Card:\*\* the one the site has chosen, which I could not read/);
   const under = { always_ask: false, auto_under: 20 };
   assert.equal((await ask("4242", under)).action, "allow");
@@ -101,4 +105,25 @@ test("the prompts state the person's rule, not a ban on paying from code", () =>
   }
   assert.match(agents, /paying for anything are put to the user first, however the payment is made, unless their card is set to not need asking/);
   assert.match(defs, /Any purchase, however it is made, is put to the user before it runs unless their card is set to not need asking\./);
+});
+
+test("the question says where the order goes, as the page says it", () => {
+  const { g } = guard();
+  assert.equal(g.deliveringTo("Secure checkout\nDelivering to Ada Fixture\n1 HIGH STREET, SMALLTOWN, AB1 2CD, United Kingdom\nAdd delivery instructions\nChange\nPaying with Visa 4242"), "Ada Fixture, 1 HIGH STREET, SMALLTOWN, AB1 2CD, United Kingdom");
+  assert.equal(g.deliveringTo("Shipping address\nBo Fixture\n2 Low Road\nSmalltown AB1 2CD\nEdit"), "Bo Fixture, 2 Low Road, Smalltown AB1 2CD");
+  assert.equal(g.deliveringTo("Deliver to this address\nItems:\n£7.99\nSelect a delivery address\nAda Fixture\n1 High Street"), null, "a list to choose from is not a choice");
+  assert.equal(g.deliveringTo("Delivery address\nFull name\nPhone number"), null, "nor is an empty form");
+});
+
+test("a no to a payment ends the paying for that task, until the person changes what they asked", () => {
+  const { g } = guard();
+  const no = { role: "user", content: [{ type: "tool_result", tool_use_id: "a", content: JSON.stringify({ declined: true, note: "The user said no to this payment, and nothing was paid." }) }] };
+  const step = { role: "user", content: [{ type: "tool_result", tool_use_id: "b", content: "{}" }] };
+  assert.equal(g.saidNo([step]), false);
+  assert.equal(g.saidNo([no, step]), true);
+  assert.equal(g.saidNo([no, { role: "user", content: [{ type: "text", text: "The user corrected this task: use the other card. Apply this." }] }]), false);
+  const agents = fs.readFileSync(require.resolve("../lib/agents"), "utf8");
+  assert.match(agents, /note: "The user said no to this payment,/);
+  assert.match(agents, /`The user corrected this task: \$\{/);
+  assert.match(agents, /if \(intent && spendGuard\.saidNo\(messages\)\) \{[\s\S]{0,200}spendGuard\.SAID_NO[\s\S]{0,60}continue;/);
 });

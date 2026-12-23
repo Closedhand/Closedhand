@@ -597,6 +597,9 @@ _OUTLINE_JS = r"""
     const st = getComputedStyle(el);
     return st.visibility !== 'hidden' && st.display !== 'none' && st.opacity !== '0';
   };
+  // A choice drawn by its label, its own circle or box hidden, is on view
+  // where its label is: a shop's list of addresses showed none to choose.
+  const onView = (el) => shown(el) || (/^(radio|checkbox)$/.test(el.type || '') && Array.from(el.labels || []).some(shown));
   const words = (t, n) => (t || '').replace(/\s+/g, ' ').trim().slice(0, n);
   // A card's number and code and a password are never read back, only that
   // the field is filled: what the outline says goes to the LLM, and after
@@ -649,9 +652,22 @@ _OUTLINE_JS = r"""
       if (words(said, 80)) return words(hideCards(said), 80);
     }
     if (el.tagName === 'SELECT') return words(el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('name'), 80);
+    // A button may be called what another element says, or, an input laid
+    // over its words, what stands with it: a shop's "Deliver to this address"
+    // read as a button with no name (2026-12-23).
+    const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((i) => i && document.getElementById(i)).filter(Boolean).map((x) => x.innerText || x.textContent).join(' ');
+    if (words(by, 80)) return words(hideCards(by), 80);
     const img = el.querySelector && el.querySelector('img[alt]');
     return words(hideCards(el.getAttribute('aria-label') || el.getAttribute('title') || el.innerText ||
-      el.getAttribute('placeholder') || el.getAttribute('alt') || (img ? img.getAttribute('alt') : '')), 80);
+      el.getAttribute('placeholder') || el.getAttribute('alt') || (img ? img.getAttribute('alt') : '') || (kind(el) === 'button' ? el.value || beside(el) : '')), 80);
+  };
+  const beside = (el) => {
+    for (let at = el.parentElement, up = 0; at && up < 3; at = at.parentElement, up++) {
+      if (at.querySelectorAll(ACT).length > 1) return '';
+      const t = words(at.innerText, 100);
+      if (t) return t.length <= 60 ? t : '';
+    }
+    return '';
   };
   const lines = [], has = new Map(), listed = new Set();
   let count = 0, more = 0, last = 0;
@@ -672,7 +688,7 @@ _OUTLINE_JS = r"""
   }
   let behind = false;
   for (const el of all) {
-    if (!shown(el)) continue;
+    if (!onView(el)) continue;
     if (over && !behind && !over.contains(el)) { behind = true; lines.push('(behind the dialog)'); }
     if (/^H[1-3]$/.test(el.tagName) && !el.matches(ACT)) {
       const t = words(el.innerText, 100);
@@ -719,6 +735,19 @@ _OUTLINE_JS = r"""
 """
 
 OUTLINE_CHARS = 6000
+
+# A choice whose own circle or box is hidden is pressed by its label.
+_LABEL_JS = r"""
+(s) => {
+  const el = document.querySelector(s);
+  const shown = (e) => { const r = e.getBoundingClientRect(), st = getComputedStyle(e); return r.width && r.height && st.visibility !== 'hidden' && st.display !== 'none' && st.opacity !== '0'; };
+  if (!el || !/^(radio|checkbox)$/.test(el.type || '') || shown(el)) return false;
+  const label = Array.from(el.labels || []).find(shown);
+  document.querySelectorAll('[data-ch-label]').forEach((e) => e.removeAttribute('data-ch-label'));
+  if (label) label.setAttribute('data-ch-label', '1');
+  return !!label;
+}
+"""
 
 
 def _outline(page, limit=150):
@@ -1474,6 +1503,8 @@ def _do(page, context, step):
         # not at all.
         if step.get("ref") not in (None, ""):
             timeout = min(timeout, 2000)
+            if action == "click" and page.evaluate(_LABEL_JS, selector):
+                selector = "[data-ch-label]"
         try:
             page.wait_for_selector(selector, timeout=timeout, state="visible")
         except Exception:
