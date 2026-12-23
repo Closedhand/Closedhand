@@ -26,7 +26,7 @@ fake("self-send.js", { sendsOnlyToSelf: (name, input) => input.to === "me@kestre
 fake("whatsapp-send.js", { resolve: async (userId, to) => (to === "Harbour Dental" ? { jid: "111@lid", label: "Harbour Dental" } : { error: `No WhatsApp chat called "${to}".` }) });
 let paying = false;
 let focused = { name: "", known: true };
-fake("spend-guard.js", { refLabel: (userId, ref) => (ref === 7 ? 'button "Send"' : ref === 8 ? 'button "Delete account"' : ""), focusOf: () => focused, spendIntent: () => (paying ? { kind: "click" } : null), lastPage: () => ({ url: "https://forum.kestrel.example/thread/9" }) });
+fake("spend-guard.js", { nameTargets: async () => {}, refLabel: (userId, ref) => (ref === 7 ? 'button "Send"' : ref === 8 ? 'button "Delete account"' : ""), focusOf: () => focused, spendIntent: () => (paying ? { kind: "click" } : null), lastPage: () => ({ url: "https://forum.kestrel.example/thread/9" }) });
 const saved = [];
 fake("profile-settings.js", { updateSettings: async (userId, change, { store }) => { saved.push(change); Object.assign(store.profile.settings, change); return store.profile.settings; } });
 fake("wallet.js", { findCard: async (userId, ref) => (ref === "none" ? null : { id: "c1", last4: "4242", brand: "Visa" }) });

@@ -104,3 +104,44 @@ test('a bare Buy is paying, a buyer is not', () => {
   assert.equal(g.spendIntent('sandbox_browse', { _userId: 'u', action: 'click', text: 'Buyer details' }), null);
   assert.equal(g.spendIntent('sandbox_browse', { _userId: 'u', action: 'click', selector: '#buyBox-help' }), null);
 });
+
+// On the checkout, the link that changes the card was picked by its address,
+// which says "pay", and put to the person as the payment (2026-12-23).
+test('a click picked by a selector is judged by what the page says it is', async () => {
+  let page = '', asked = 0;
+  const sandbox = { sandboxBrowse: async (u, body) => { asked++; assert.equal(body.step.action, 'eval_js'); return { result: { result: page } }; } };
+  const engines = { ...require('../lib/browse-engine'), choose: () => 'visible', engineNow: () => 'visible' };
+  const context = { module: { exports: {} }, URL, console, require: (name) => (name === './sandbox' ? sandbox : name === './browse-engine' ? engines : name === './browser-job' ? require('../lib/browser-job') : {}) };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../lib/spend-guard'), 'utf8'), context);
+  const g = context.module.exports;
+  const SPC = 'https://shop.example/checkout/p/p-1/spc';
+  const judged = async (says, step) => {
+    g.notePage('u', SPC, 'Place Your Order'); page = says;
+    await g.nameTargets('u', 'sandbox_browse', step);
+    return g.spendIntent('sandbox_browse', { ...step, _userId: 'u' });
+  };
+  const click = (selector) => ({ action: 'click', selector });
+  const links = 'link "Paying with Mastercard/EuroCard 1881" -> /checkout/p/p-1/pay?x=1\nlink "Change payment method" -> /checkout/p/p-1/pay?x=2';
+  assert.ok(g.notePage('u', SPC, '') || g.spendIntent('sandbox_browse', { ...click('a[href*="/pay?"]'), _userId: 'u' }), 'unread, it is asked about as before');
+  assert.equal(await judged(links, click('a[href*="/pay?"]')), null);
+  assert.equal(await judged(links, { action: 'batch', steps: [click('a[href*="/pay?"]'), { action: 'outline' }] }), null);
+  assert.equal(await judged('radio "Mastercard ending in 1881 A Person"', click('input[name="pay-with"]')), null);
+  assert.equal(await judged('button "Use this payment method"', click('input[name="ppw-Submit"]')), null);
+  for (const says of ['button "Buy now"', 'button "Continue"', 'button ""', links + '\nbutton "Buy now"', 'link "Place your order" -> /checkout/p/p-1/go', 'link "Next" -> #', 'link "Next" -> /checkout/place-order']) {
+    assert.ok(await judged(says, click('.pay-btn')), says);
+  }
+  assert.ok(await judged('button "Buy now"', click('#a-autoid-0')), 'a pay button whose code says nothing');
+  assert.ok(await judged(links, { action: 'batch', steps: [click('a[href*="/pay?"]'), click('button.pay')] }), 'what comes after it is judged by itself');
+  g.notePage('u', SPC, 'Place Your Order');
+  assert.ok(g.spendIntent('sandbox_browse', { ...click('a[href*="/pay?"]'), _userId: 'u' }), 'and what was read is forgotten once the page may have changed');
+  asked = 0; g.notePage('u', 'https://shop.example/dp/1', 'A lamp');
+  await g.nameTargets('u', 'sandbox_browse', click('#x'));
+  assert.equal(asked, 0, 'only on a checkout');
+});
+
+test('every place that asks before paying reads it first', () => {
+  const read = (f) => fs.readFileSync(require.resolve('../lib/' + f), 'utf8');
+  assert.equal(read('agents.js').match(/await spendGuard\.nameTargets\(/g).length, 2);
+  assert.match(read('engine.js'), /await spendGuard\.nameTargets\(/);
+  assert.match(read('send-gate.js'), /async function unattended[\s\S]{0,200}nameTargets\(/, 'routines and scheduled tasks');
+});

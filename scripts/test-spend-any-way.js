@@ -64,6 +64,7 @@ test("the question names the card the site will charge, and says when it is not 
   const wallet = [{ id: "c1", label: "Travel", brand: "Mastercard", last4: "4242", is_default: true }];
   const { g, rows } = guard(wallet);
   assert.equal(g.siteCard("Paying with Mastercard 4242\nDelivering to Ada\nOrder total: £7.99"), "4242");
+  assert.equal(g.siteCard("Paying with Mastercard/EuroCard 4242\nBuy now"), "4242");
   assert.equal(g.siteCard("Visa ending in 1881\nMastercard ending in 4242"), null, "two named, none picked");
   assert.equal(g.siteCard("Visa ending in 1881\nMastercard ending in 4242", ["Mastercard ending in 4242 Ada Fixture"]), "4242", "the one picked");
   assert.equal(g.siteCard("Arrives 24 December 2026\nCard fees may apply. Order 1881"), null);
