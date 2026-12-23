@@ -74,6 +74,9 @@ test("the question names the card the site will charge, and says when it is not 
   assert.match(own.card, /\*\*Total:\*\* £7\.99\n\*\*Card:\*\* Mastercard ending 4242 \(Travel\), yours, saved on the site/);
   assert.doesNotMatch(own.card, /not one in your Wallet/);
   assert.equal(rows[0].card_id, "c1");
+  const pressing = async (button) => (await g.assess({ userId: "u", userStore: { profile: { settings: { spend_limits: {} } } }, toolName: "sandbox_browse", source: "chat", intent: { kind: "click", button }, page: { host: "shop.example", title: "Checkout" } })).card;
+  assert.match(await pressing("Buy now"), /\n\*\*Button:\*\* "Buy now"\n/, "what is about to be pressed is shown");
+  assert.doesNotMatch(await pressing(""), /Button:/);
   assert.match((await ask("1881")).card, /\*\*Card:\*\* ending 1881, saved on the site[\s\S]*- That card is not one in your Wallet\./);
   assert.match((await ask(null)).card, /\*\*Card:\*\* the one the site has chosen, which I could not read/);
   const under = { always_ask: false, auto_under: 20 };

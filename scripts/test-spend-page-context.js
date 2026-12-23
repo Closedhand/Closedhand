@@ -139,6 +139,22 @@ test('a click picked by a selector is judged by what the page says it is', async
   assert.equal(asked, 0, 'only on a checkout');
 });
 
+// "Show more addresses", to find the person's own, was put to them as paying
+// £7.99 (2026-12-23).
+test('a button that only shows, edits or goes back on a checkout is not paying; one not known to be is asked about', () => {
+  const g = guard();
+  g.notePage('u', 'https://shop.example/checkout/address', 'Checkout');
+  const intent = (line) => { g.noteOutline('u', '[7] ' + line); return g.spendIntent('sandbox_browse', { _userId: 'u', action: 'click', ref: 7 }); };
+  for (const line of ['button "Show more addresses" (closed)', 'button "Show more cards"', 'button "See details"', 'link "Edit address" -> #', 'link "Add delivery instructions" -> #', 'link "Details" -> #', 'button "View order summary"', 'button "Back to top"', 'button "Enter a gift card, voucher or promo code"', 'button "Your items" (closed)', 'button "Learn more about secure checkout"', 'button "Increase item quantity"', 'button "Minimum quantity reached; delete item"']) {
+    assert.equal(intent(line), null, line);
+  }
+  for (const line of ['button "Buy now"', 'button "Place your order"', 'button "Continue"', 'button "Next"', 'button "OK"', 'button', 'button "Jetzt bestellen"', 'button "Zahlungspflichtig bestellen"', 'button "Confirm"', 'button "Show and pay"', 'button "Edit and continue"', 'button "Back this project now"', 'button "Learn more about it and buy now"', 'button "Change plan"', 'button "Add 1 seat"', 'button "More for £4.99"', 'button "Buy now" (closed)', 'button "" (closed)', 'link "Finish" -> #']) {
+    assert.ok(intent(line), line);
+  }
+  assert.equal(intent('button "Buy now"').button, 'Buy now');
+  assert.equal(intent('button "Continue"').button, 'Continue');
+});
+
 test('every place that asks before paying reads it first', () => {
   const read = (f) => fs.readFileSync(require.resolve('../lib/' + f), 'utf8');
   assert.equal(read('agents.js').match(/await spendGuard\.nameTargets\(/g).length, 2);
