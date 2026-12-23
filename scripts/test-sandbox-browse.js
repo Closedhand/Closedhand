@@ -182,7 +182,7 @@ test("upload puts the person's attachments into the page's file box", () => {
   assert.match(read("lib/browse-engine.js"), /const ACTS = new Set\(\["click", "fill", "press", "upload"\]\);/, "done where the person watches");
   assert.match(read("lib/tools/definitions.js"), /attachment_ids: \{\n\s*type: "array",\n\s*items: \{ type: "string" \},\n\s*description: "For upload: the person's files/);
   assert.match(helper, /with page\.expect_file_chooser\(timeout=8000\) as chooser:\n\s*target\.click\(timeout=timeout\)\n\s*chooser\.value\.set_files\(files\)/);
-  assert.match(helper, /_CHANGES_PAGE = \("goto", "click", "press", "upload"\)/);
+  assert.match(helper, /_CHANGES_PAGE = \("goto", "click", "fill", "press", "upload"\)/);
 });
 
 // A ticket behind an email's "View tickets" button was never an attachment,

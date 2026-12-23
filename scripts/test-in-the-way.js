@@ -464,7 +464,7 @@ test("the sweep asks every web frame, presses with a real click, stops at four, 
 test("it runs on every page opened, around every step, and before every handoff, and is logged", () => {
   assert.match(helper, /def _goto\(page, url, timeout=30000\):[\s\S]*?_mark\(page\)\n[\s\S]{0,300}?    _clear_in_the_way\(page\)\n/, "every page Closedhand opens");
   assert.match(helper, /out = _with_outline\(page, _step\(page, context, step\), step\)\n\s+return _hidden_end\(engine, context, page, hosts, _with_cleared\(out\)/, "a single step");
-  assert.match(helper, /res = _step\(page, context, step\)/, "each step of a batch");
+  assert.match(helper, /res = _step\(page, context, step, last=i == len\(steps\) - 1\)/, "each step of a batch");
   assert.equal((helper.match(/_hidden_end\(engine, context, page, hosts, _with_cleared\(\{/g) || []).length, 2, "both of a batch's answers say what was cleared");
   assert.equal((helper.match(/_fresh_request\(\)\n/g) || []).length, 3, "a step, a batch and settling a site's tabs each start afresh");
   assert.match(helper, /if action == "clear":\n[\s\S]{0,300}_clear_in_the_way\(page, wait_ms=min\(int\(step\.get\("wait_ms"\) or HANDOFF_WAIT_MS\), 5000\)\)/);

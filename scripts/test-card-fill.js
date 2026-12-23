@@ -57,6 +57,12 @@ function runFill(layout) {
 
 const NUMBER = 'input[autocomplete="cc-number"]', CVC = 'input[autocomplete="cc-csc"]', EXP = 'input[autocomplete="cc-exp"]', NAME = 'input[autocomplete="cc-name"]';
 
+test("a card or an address comes back with the page as it reads now", () => {
+  const handlers = fs.readFileSync(path.join(__dirname, "../lib/tools/handlers.js"), "utf8");
+  assert.match(handlers, /const seen = await sandboxBrowse\(userId, \{ op: "step", engine: require\("\.\.\/browse-engine"\)\.choose\(userId, \{ action \}\), step: \{ action: "outline" \} \}, 30000\)/);
+  assert.match(handlers, /parsed\.outline = seen\.result\.outline; parsed\.others = seen\.result\.others;/, "with what the guard before paying reads");
+});
+
 test("the card is typed into the page's own frames and a payment company's, never another site's", (t) => {
   const run = runFill([
     { url: "https://shop.kestrel.example/checkout", fields: [NAME] },

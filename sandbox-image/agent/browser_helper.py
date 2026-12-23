@@ -1752,12 +1752,11 @@ def _do(page, context, step):
 
 # After these the page has usually changed, so the step brings back its
 # outline: the next step can act on a number without a separate look.
-_CHANGES_PAGE = ("goto", "click", "press", "upload")
+_CHANGES_PAGE = ("goto", "click", "fill", "press", "upload")
 
 
 def _with_outline(page, res, step):
-    acted = step.get("action") in _CHANGES_PAGE or (step.get("action") == "fill" and step.get("submit"))
-    if acted and not res.get("error") and "outline" not in res:
+    if step.get("action") in _CHANGES_PAGE and not res.get("error") and "outline" not in res:
         res["outline"] = _outline(page)
     return res
 
@@ -1849,7 +1848,7 @@ class _Settling:
                 pass
 
 
-def _step(page, context, step):
+def _step(page, context, step, last=True):
     """One step, with what is in the way cleared first, so it acts on the
     page and not on a dialog over it, and after it if it led to another
     page, so the outline that comes back is of the page. A dialog that
@@ -1859,8 +1858,10 @@ def _step(page, context, step):
     if action != "clear":
         _clear_in_the_way(page, keep=_target(step))
     before = page.url
-    # Pressing Enter in a chat or a form, and a press, set things off.
-    sets_off = action in ("click", "press", "upload") or (action == "fill" and step.get("submit"))
+    # Pressing Enter in a chat or a form, and a press, set things off. So can
+    # typing (a postcode brings the ways to send it), waited for once, at the
+    # end of a run of boxes.
+    sets_off = action in ("click", "press", "upload") or (action == "fill" and (step.get("submit") or last))
     settling = _Settling(page) if sets_off else None
     try:
         res = _do(page, context, step)
@@ -1946,7 +1947,7 @@ def batch(steps, url=None, engine="visible"):
             if step.get("url") and not (i == 0 and step["url"] == start) and not _same_page(page.url, step["url"]):
                 _goto(page, step["url"])
             try:
-                res = _step(page, context, step)
+                res = _step(page, context, step, last=i == len(steps) - 1)
             except Exception as e:
                 res = {"error": f"{type(e).__name__}: {e}"}
             hosts.add(_host(page.url))

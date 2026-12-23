@@ -55,12 +55,17 @@ change.onclick = async () => { list.innerHTML = '<h2>Choose an address</h2>'; li
 setInterval(() => { clock.textContent = 'Held for ' + Date.now(); }, 90); fetch('/never').catch(() => {});
 customElements.define('day-choice', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<p>Pick a day</p><label><input type="radio" name="d">Monday</label>'; } });
 </script>`;
+// A form whose postcode brings the ways to send it a moment later.
+const DELIVERY = `<title>delivery</title><h1>Delivery</h1><input id="nm" placeholder="Full name" autocomplete="name"><input id="pc" placeholder="Postcode" autocomplete="postal-code"><div id="ways"></div><script>
+pc.oninput = async () => { if (pc.value.length < 7) return; ways.textContent = 'Looking'; ways.innerHTML = await (await fetch('/ways')).text(); };</script>`;
 async function withChrome(fn) {
   const site = http.createServer((q, s) => {
     s.setHeader("content-type", "text/html; charset=utf-8");
     if (q.url === "/never") return; // accepted, and never answered
     if (q.url === "/choose") return s.end(CHOICES);
     if (q.url === "/checkout") return s.end(SHOP);
+    if (q.url === "/delivery") return s.end(DELIVERY);
+    if (q.url === "/ways") return setTimeout(() => s.end('<label><input type="radio" name="w">Standard, free</label>'), 1000);
     if (q.url === "/paybox") return s.end(`<p>Card on file</p><button onclick="this.textContent='Paid £14.50'">Pay £14.50</button>`);
     if (q.url === "/addresses") return setTimeout(() => s.end('<label><input type="radio" name="to">Ada Example, 1 High Street</label>'), 1200);
     if (q.url === "/slowpage") return setTimeout(() => s.end("<title>review</title><h1>Review</h1><p>Delivering to Ada Example</p><button>Place order</button>"), 1500);
@@ -151,6 +156,22 @@ test("two jobs in the real helper keep to their own pages, and one's stuck page 
     const review = await at({ action: "click", ref: num(shopping, 'button "Review order"') });
     assert.equal(review.title, "review", JSON.stringify(review).slice(0, 600));
     assert.match(review.outline, /# Review\n- Delivering to Ada Example\n\[\d+\] button "Place order"/);
+    // Typing comes back with the page as it ended up too, on its own, at the
+    // end of a run of boxes, and as an address from the Wallet.
+    const form = (await at({ action: "outline", url: page("delivery") })).outline, box1 = num(form, 'textbox "Full name"'), box2 = num(form, 'textbox "Postcode"');
+    const typed = await at({ action: "fill", ref: box2, text: "SA1 2MP" });
+    assert.match(typed.outline, /textbox "Postcode" = "SA1 2MP"\n\[\d+\] radio "Standard, free"/, JSON.stringify(typed).slice(0, 600));
+    await at({ action: "outline", url: page("fine") });
+    await at({ action: "outline", url: page("delivery") });
+    const run = await ask("buyer", undefined, { op: "batch", steps: [{ action: "fill", ref: box1, text: "Ada Example" }, { action: "fill", ref: box2, text: "SA1 2MP" }] });
+    assert.match(run.result.outline, /"Ada Example"[^]*radio "Standard, free"/, JSON.stringify(run).slice(0, 600));
+    assert.ok(run.result.results.every((r) => r.filled && !r.outline), "the page comes once, at the end");
+    await at({ action: "outline", url: page("fine") });
+    await at({ action: "outline", url: page("delivery") });
+    const script = require("../lib/wallet").addressScript({ name: "Ada Example", postcode: "SA1 2MP" });
+    const put = await new Promise((ok) => { let out = ""; const c = spawn(PYTHON, ["-c", script], { env: { ...process.env, PYTHONPATH: AGENT, PYTHONDONTWRITEBYTECODE: "1", CDP_URL: `http://127.0.0.1:${PORT}`, CH_BROWSER_JOB: "buyer" }, stdio: ["ignore", "pipe", "inherit"] }); c.stdout.on("data", (d) => { out += d; }).on("end", () => ok(out)); });
+    assert.deepEqual(JSON.parse(put).filled, ["name", "postcode"], put);
+    assert.match((await at({ action: "outline" })).outline, /radio "Standard, free"/, "waited for what the address brought");
     const gone = await at({ action: "click", selector: "#not-here" });
     assert.ok(gone.clicked === false && gone.took < 4500, `what is not there is said soon: ${gone.took} ms`);
 
