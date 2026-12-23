@@ -161,6 +161,30 @@ test("completion notice is sent at most once, including after a failed transport
     await delivery.deliverOnce(h.db,info,send);assert.equal(sent,1);assert.equal(h.db.tables.task_deliveries[0].status,fail?"uncertain":"sent");
   }
 });
+// An order waited three hours for the person's no. The app was updated a
+// minute after it, and the task, carried on with those hours counted, stopped
+// at once and sent a note of Closedhand's own as what it had found (2026-12-23).
+test("a task a restart cut off has the time it had left, whatever it waited for before or since",async()=>{
+  const ago=m=>new Date(Date.now()-m*60000).toISOString();
+  const cut=(table,over)=>row({lease_until:ago(55),created_at:ago(300),updated_at:ago(60),...over});
+  const run=async(ran)=>{
+    const h=harness({tables:{agent_tasks:[cut("agent_tasks",{runtime:{budget:{startedAt:Date.now()-(60+ran)*60000}}})]}});
+    await h.load("agents").processPendingTasks();await until(()=>["completed","partial","failed"].includes(h.db.tables.agent_tasks[0].status));return h;
+  };
+  const h=await run(3);assert.equal(h.db.tables.agent_tasks[0].status,"completed","three minutes in when it was cut off an hour ago");assert.equal(h.calls.length,1);
+  const spent=await run(16);assert.notEqual(spent.db.tables.agent_tasks[0].status,"completed","one that had used its time has still used it");
+  const auto=cut("automation_runs",{status:"running",runtime:{config:{task_prompt:"Read departure",task_max_duration:900},budget:{startedAt:Date.now()-63*60000}},started_at:ago(63)});
+  const r=harness({tables:{automation_runs:[auto]}});await r.load("automations").processPendingAutomationRuns();
+  await until(()=>["success","partial","failed"].includes(r.db.tables.automation_runs[0].status));assert.equal(r.db.tables.automation_runs[0].status,"success","a routine's run too");
+});
+test("a note of Closedhand's own is never a stopped task's findings",()=>{
+  const {writtenAnswer}=require("../lib/task-outcome");
+  const said=(content)=>({role:"assistant",content});
+  const note=said("[Handed to a background task, which carries on with this.]");
+  assert.equal(writtenAnswer([{role:"user",content:"Buy one lamp"},note]),null);
+  const answer=said("Not bought: the shop has sold out [1].");
+  assert.equal(writtenAnswer([answer,{role:"user",content:"Go on"},note]),answer);
+});
 test("an old worker lease cannot overwrite the new worker's result",async()=>{
   const h=harness({tables:{agent_tasks:[row()]}});const lease=h.load("task-lease");const scope=h.load("task-model");
   const first=await lease.claim(h.db,"agent_tasks","task","user");h.db.tables.agent_tasks[0].lease_until="2000-01-01T00:00:00Z";
