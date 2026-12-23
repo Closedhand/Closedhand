@@ -57,7 +57,7 @@ customElements.define('day-choice', class extends HTMLElement { constructor() { 
 </script>`;
 async function withChrome(fn) {
   const site = http.createServer((q, s) => {
-    s.setHeader("content-type", "text/html");
+    s.setHeader("content-type", "text/html; charset=utf-8");
     if (q.url === "/never") return; // accepted, and never answered
     if (q.url === "/choose") return s.end(CHOICES);
     if (q.url === "/checkout") return s.end(SHOP);
