@@ -18,7 +18,9 @@ enum SystemBridge {
             }
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate")
-            process.arguments = ["-di"] // prevent display sleep + idle sleep
+            // No display sleep or idle sleep, for as long as this app runs: a
+            // quit, an update or a crash ends it too, so none is left behind.
+            process.arguments = ["-di", "-w", String(ProcessInfo.processInfo.processIdentifier)]
             do {
                 try process.run()
                 caffeinateProcess = process
@@ -31,11 +33,6 @@ enum SystemBridge {
             caffeinateProcess = nil
             return ["status": "normal", "message": "Computer can sleep normally"]
         }
-    }
-
-    static func stopCaffeinate() {
-        caffeinateProcess?.terminate()
-        caffeinateProcess = nil
     }
 
     // MARK: - System Info

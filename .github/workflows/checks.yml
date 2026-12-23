@@ -243,7 +243,7 @@ jobs:
       # Closedhand that proved itself; the sandbox computer kept off the
       # local network.
       - name: Build inputs, Bridge's handshake and the sandbox computer's way out
-        run: node --test scripts/test-build-inputs.js scripts/test-bridge-handshake.js scripts/test-sandbox-egress.js
+        run: node --test scripts/test-build-inputs.js scripts/test-bridge-handshake.js scripts/test-keep-awake.js scripts/test-sandbox-egress.js
 
       - name: Workspace file boundaries
         run: node --test scripts/test-browser-park.js scripts/test-browser-jobs.js scripts/test-workspace-paths.js scripts/test-workspace-network.js scripts/test-workspace-host.js scripts/test-workspace-ui.js
