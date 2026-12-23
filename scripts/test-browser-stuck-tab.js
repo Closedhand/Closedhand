@@ -139,7 +139,7 @@ test("two jobs in the real helper keep to their own pages, and one's stuck page 
     const num = (text, what) => { const m = new RegExp(`\\[(\\d+)\\] ${what}`).exec(text); assert.ok(m, `${what} in: ${text}`); return Number(m[1]); };
     const shopping = (await at({ action: "outline", url: page("checkout") })).outline;
     assert.match(shopping, /- Total \| £14\.50/, shopping);
-    assert.match(shopping, /- Pick a day\n\[\d+\] radio "Monday"/, "inside a web component: " + shopping);
+    assert.match(shopping, /Pick a day\n\[\d+\] radio "Monday"/, "inside a web component: " + shopping);
     assert.match(shopping, /\(in a box from localhost\)\n- Card on file\n\[1001\] button "Pay £14\.50"/, "and a box from elsewhere: " + shopping);
     const nothing = await at({ action: "click", ref: num(shopping, 'button "Nothing"') });
     assert.ok(nothing.clicked && nothing.took < 5000, `a page that never rests is not waited out: ${nothing.took} ms`);

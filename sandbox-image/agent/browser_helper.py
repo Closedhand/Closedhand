@@ -736,6 +736,7 @@ _OUTLINE_JS = r"""
     if (!el) {
       const t = words(hideCards(x.text), 300), before = lines[lines.length - 1];
       if (x.side || !t || /^[\W_]+$/.test(t)) continue;
+      if (before && before.label === t) continue; // a button's own words, laid beside it
       // Short pieces side by side ("Total", "£20") are one line.
       if (before && before.text && before.line.length + t.length < 200) { if (!before.line.endsWith(' ' + t)) before.line += ' | ' + t; }
       else lines.push({ line: '- ' + t, text: true });
@@ -776,7 +777,7 @@ _OUTLINE_JS = r"""
     if (aria('expanded')) line += aria('expanded') === 'true' ? ' (open)' : ' (closed)';
     if (el.checked && !aria('checked')) line += ' (checked)';
     if (el.disabled) line += ' (disabled)';
-    lines.push({ line, n, side: x.side });
+    lines.push({ line, n, side: x.side, label });
   }
   // Over its room, the site's menus and footer go first, then words from the
   // end, then what is furthest down: a pay button at the foot of a page was
