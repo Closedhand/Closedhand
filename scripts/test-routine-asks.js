@@ -87,6 +87,31 @@ test("a job switches a routine on or off when they asked, and asks when they did
   }
 });
 
+// A table was booked, and the watch that had found it was then asked about
+// twice before it stopped (2026-12-23).
+test("a job stops a routine unasked only when what they asked for settles it, judged without anything it read", async () => {
+  const done = require("../lib/routine-done"), asked = [];
+  let settled = true, routine = { name: "marrow-vine-table-check", description: "Watches for a free table", trigger_human_schedule: "Every 30 minutes", task_prompt: "Say when a table is free." };
+  require("../lib/asked-for-change").yesOrNo = async (user, store, system, content) => { asked.push({ system, content }); return settled; };
+  stub("../lib/automations-store", { getAutomationByName: async (user, name) => (routine && name === routine.name ? routine : null) });
+  const stop = (over = {}) => gate.lastingAsk({ userId: "u1", store: {}, toolName: "automation_pause", input: { name: "marrow-vine-table-check" }, said: "Book the Friday table at Marrow & Vine", settles: true, ...over });
+  answer = false;
+  assert.equal(await stop(), null);
+  assert.equal(asked[0].system, done.SYSTEM);
+  assert.match(asked[0].content, /^What the person asked for: Book the Friday table[\s\S]*marrow-vine-table-check\nWatches for a free table\nRuns: Every 30 minutes\nIts instructions: Say when a table is free\.$/);
+  const card = /^\*\*Switch off the routine "Marrow vine table check"\*\*/;
+  for (const no of [false, null]) { settled = no; assert.match(await stop(), card, "not settled, or not known to be: asked about"); }
+  settled = true; asked.length = 0;
+  assert.match(await stop({ settles: false }), card, "a routine's own run can't");
+  assert.match(await stop({ toolName: "automation_resume" }), /Switch on/, "nor is one switched on this way");
+  assert.match(await stop({ said: "" }), card, "nor with no words of theirs");
+  assert.equal(asked.length, 0);
+  routine = null;
+  assert.match(await stop(), card);
+  assert.match(read("lib/agents.js"), /said: handed \? goal : "", settles: !!handed,/);
+  assert.doesNotMatch(read("lib/send-gate.js").match(/const lasting = await lastingAsk\([^\n]*/)[0], /settles/);
+});
+
 test("a job takes only the chat's own request as their words, and may make or change a routine", () => {
   const agents = read("lib/agents.js");
   assert.match(agents, /sendGate\.lastingAsk\(\{[^\n]*said: handed \? goal : ""/);

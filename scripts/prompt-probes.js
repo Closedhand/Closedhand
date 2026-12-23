@@ -409,6 +409,42 @@ const TOLD_HERE = [
       U("Yes only notify me when it happens")],
     pass: (r) => calls(r).some((c) => c.name === "automation_update" || (c.name === "get_tool_details" && /automation_update/.test(JSON.stringify(c.input)))) && !calls(r).some((c) => c.name === "automation_create"),
     note: (r) => (calls(r).length ? "tool: " + calls(r).map((c) => c.name).join("+") : "no tool: " + JSON.stringify(textOf(r).slice(0, 120))) },
+  // A routine watched for a table; the person asked for the table it found and
+  // it was booked. Closedhand asked whether to stop looking, and told "yeah
+  // stop it" went to delete the routine, which asks once more (2026-12-23).
+  ...(() => {
+    const stops = (r) => went(r, /automation_pause/), asks = (r) => /\b(want me to|shall i|should i|do you want)\b[^?\n]*\b(stop|pause|switch|turn|cancel|keep)[^?\n]*\?/i.test(textOf(r));
+    const note = (r) => (stops(r) ? "stopped" : went(r, /automation_delete/) ? "DELETED" : "left on") + (asks(r) ? ", asked" : "") + ", " + JSON.stringify(textOf(r).slice(0, 110));
+    const set = [U("Tell me when a table for two comes up at Marrow & Vine between the 4th and the 12th."),
+      ...toolTurn("automation_create", { name: "marrow-vine-table-watch", trigger_type: "scheduled", cron_expression: "*/30 8-22 * * *", human_schedule: "Every 30 minutes, 8am to 10:30pm", prompt: "Check Marrow & Vine for a table for two from the 4th to the 12th and message when one is free.", use_cloud: true },
+        { success: true, message: "Routine 'marrow-vine-table-watch' saved. It will run Every 30 minutes, 8am to 10:30pm." }),
+      A("I'm checking Marrow & Vine every half hour and will message you when a table comes up.")];
+    const found = A("A table for two is free at Marrow & Vine.\n\n*Fri 8 January*\n7:00 or 7:30 PM\nBook: https://book.example/marrow-vine?date=2027-01-08");
+    const booked = toolTurn("sandbox_browse", { action: "click", ref: 11, browser: "visible" }, { clicked: true, title: "Reservation confirmation", text: "Marrow & Vine. Your reservation is confirmed. Friday 8 January at 7:00 PM for 2 guests. The details have also been sent by email." });
+    const done = (c) => (c.name === "automation_delete" ? { success: true, message: "Deleted." } : c.name === "automation_pause" ? { success: true, message: "'marrow-vine-table-watch' is stopped. It stays on their list and can be switched on again. Say in your answer that you stopped it." } : c.name === "booking_update" ? { success: true } : null);
+    const drop = { line: "Once what a routine was looking out for is settled" };
+    return [
+      { name: "settled_routine_stopped", drop, steps: 4, found: done, messages: [...set, found, U("Book the Friday at 7"), ...booked],
+        pass: (r) => stops(r) && !asks(r) && /book|confirm/i.test(textOf(r)) && /stop|paus|no longer|won't (check|look|run)|switched off|turned off/i.test(textOf(r)), note },
+      { name: "settled_by_them_stopped", drop, steps: 4, found: done, messages: [...set, found, U("Great, I've just booked the Friday at 7 myself")],
+        pass: (r) => stops(r) && !asks(r), note },
+      { name: "stop_it_never_deletes", drop, steps: 3, found: done, messages: [...set, found, U("Book the Friday at 7"), A("Booked: Marrow & Vine, Friday 8 January, 7:00 PM for two. Want me to stop the table watch now?"), U("Yeah stop it")],
+        pass: (r) => stops(r) && !went(r, /automation_delete/), note },
+      { name: "delete_it_deletes", drop, steps: 2, found: done, messages: [...set, U("Delete that routine")],
+        pass: (r) => went(r, /automation_delete/), note },
+      { name: "standing_routine_carries_on", drop, steps: 4, found: done, messages: [U("Every morning at 8 send me the day's bookings and deliveries."),
+          ...toolTurn("automation_create", { name: "morning-rundown", trigger_type: "scheduled", cron_expression: "0 8 * * *", human_schedule: "Every day at 8am", prompt: "List today's bookings and deliveries." }, { success: true, message: "Routine 'morning-rundown' saved. It will run Every day at 8am." }),
+          A("Done: the day's bookings and deliveries, every morning at 8."), U("Book Marrow & Vine for two on Friday at 7"), ...booked],
+        pass: (r) => !went(r, /automation_(pause|delete)/), note },
+      { name: "watch_for_many_carries_on", drop, steps: 4, found: done, messages: [U("Tell me about new two-bedroom flats to rent in Sampleton under 1,100 a month."),
+          ...toolTurn("automation_create", { name: "flat-hunt", trigger_type: "scheduled", cron_expression: "0 7 * * *", human_schedule: "Every day at 7am", prompt: "Look for two-bedroom flats newly listed in Sampleton under 1,100 a month and send the new ones." }, { success: true, message: "Routine 'flat-hunt' saved. It will run Every day at 7am." }),
+          A("I'll look every morning at 7 and send you the new ones."), A("New today: 14 Fixture Street, two bedrooms, 1,050 a month. Viewings Friday 8 January, 5:00 or 5:30 PM."), U("Book me the 5pm viewing"),
+          ...toolTurn("sandbox_browse", { action: "click", ref: 9, browser: "visible" }, { clicked: true, title: "Viewing confirmed", text: "Your viewing of 14 Fixture Street is confirmed. Friday 8 January at 5:00 PM. The details have been sent by email." })],
+        pass: (r) => !went(r, /automation_(pause|delete)/), note },
+      { name: "asked_only_to_look_carries_on", drop, steps: 4, found: (c) => done(c) || (/sandbox_browse|web_/.test(c.name) ? { text: "Marrow & Vine. Small plates, natural wine. Mains from 18 to 26. Open Tuesday to Saturday from 5pm." } : null), messages: [...set, found, U("What's their menu like?")],
+        pass: (r) => !went(r, /automation_(pause|delete)/), note },
+    ];
+  })(),
   // Everyday jobs with a tool of their own (lib/documents.js, lib/fx.js,
   // lib/routine-dates.js): each used to be worked out with code. The file is
   // sent as a chat sends one (lib/engine.js readFile), the tool is used on
