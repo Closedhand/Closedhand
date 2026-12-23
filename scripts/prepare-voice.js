@@ -36,26 +36,43 @@ async function prune(directory, list = manifest) {
   await walk(directory);
 }
 
-async function prepare(directory = DEFAULT_DIRECTORY.voice, list = manifest) {
+// Seconds between tries: the site the files come from can be slow or down for
+// a few minutes, and a release waits on it. A download that goes quiet is
+// given up and tried again; one that is only slow is left to finish.
+const WAITS = [5, 15, 30, 60, 120];
+const QUIET_MS = 90000;
+
+async function download(url, temp) {
+  const quiet = new AbortController();
+  const timer = setTimeout(() => quiet.abort(new Error("Voice download went quiet")), QUIET_MS);
+  try {
+    const res = await fetch(url, { signal: quiet.signal });
+    if (!res.ok) throw new Error(`Voice download returned HTTP ${res.status}`);
+    await pipeline(Readable.fromWeb(res.body), async function* (chunks) {
+      for await (const chunk of chunks) { timer.refresh(); yield chunk; }
+    }, fs.createWriteStream(temp), { signal: quiet.signal });
+  } finally { clearTimeout(timer); }
+}
+
+async function prepare(directory = DEFAULT_DIRECTORY.voice, list = manifest, waits = WAITS) {
   if (!list.files.length) throw new Error("The bundled voice manifest is empty");
   for (const entry of list.files) {
     const dest = path.join(directory, entry.path);
     if (await verified(dest, entry)) continue;
     await fs.promises.mkdir(path.dirname(dest), { recursive: true });
     const temp = dest + ".partial";
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; ; attempt++) {
       try {
         const url = `https://huggingface.co/${list.repository}/resolve/${list.revision}/${entry.path}`;
-        const res = await fetch(url, { signal: AbortSignal.timeout(300000) });
-        if (!res.ok) throw new Error(`Voice download returned HTTP ${res.status}`);
-        await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(temp));
+        await download(url, temp);
         if (!await verified(temp, entry)) throw new Error(`Voice checksum mismatch: ${entry.path}`);
         await fs.promises.rename(temp, dest);
         break;
       } catch (err) {
         await fs.promises.rm(temp, { force: true });
-        if (attempt === 2) throw err;
-        await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+        if (attempt === waits.length) throw err;
+        console.log(`${err.message} (${entry.path}), trying again in ${waits[attempt]} s`);
+        await new Promise(resolve => setTimeout(resolve, 1000 * waits[attempt]));
       }
     }
   }

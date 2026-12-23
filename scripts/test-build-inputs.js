@@ -14,7 +14,7 @@ const workflows = fs.readdirSync(path.join(root, ".github/workflows")).filter((f
 test("every action runs at one commit, and no checkout leaves its token behind", () => {
   for (const f of workflows) {
     const text = read(".github/workflows/" + f);
-    for (const [line] of text.matchAll(/uses: .*/g)) assert.match(line, /^uses: [\w.-]+\/[\w.-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, `${f}: ${line}`);
+    for (const [line] of text.matchAll(/uses: .*/g)) assert.match(line, /^uses: [\w.-]+\/[\w.-]+(?:\/[\w.-]+)*@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, `${f}: ${line}`);
     const checkouts = [...text.matchAll(/- uses: actions\/checkout@[^\n]*\n((?: {8}[^\n]*\n)*)/g)];
     assert.ok(checkouts.length > 0 || !text.includes("actions/checkout"), f);
     for (const [, block] of checkouts) assert.match(block, /persist-credentials: false/, f + ": no job pushes with git; releases go through gh");

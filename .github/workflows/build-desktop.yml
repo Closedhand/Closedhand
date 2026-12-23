@@ -154,6 +154,28 @@ jobs:
         with:
           path: desktop/.cache/pg-${{ matrix.arch }}
           key: pg-16.15-pgvector-${{ matrix.arch }}-${{ hashFiles('desktop/pg.sh') }}
+      # The voice files come from another site, which can be down. They are
+      # kept between builds, and saved as soon as they are here, whatever
+      # becomes of the rest of the build.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: voice
+        with:
+          path: |
+            desktop/.cache/voice
+            desktop/.cache/listen
+          key: voice-${{ hashFiles('lib/speech/assets.json', 'lib/speech/listen-assets.json') }}
+      - name: Fetch the voice files
+        if: ${{ steps.voice.outputs.cache-hit != 'true' }}
+        run: |
+          node scripts/prepare-voice.js desktop/.cache/voice/kokoro-v1
+          node scripts/prepare-voice.js --listening desktop/.cache/listen/whisper-base
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: ${{ steps.voice.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            desktop/.cache/voice
+            desktop/.cache/listen
+          key: ${{ steps.voice.outputs.cache-primary-key }}
 
       # The app downloads its sandbox computer as the newest published
       # manifest lists it.
