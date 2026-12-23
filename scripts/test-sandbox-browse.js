@@ -178,7 +178,7 @@ test("upload puts the person's attachments into the page's file box", () => {
   assert.match(handlers, /const \{ attachments, missing \} = await resolveOutgoingAttachments\(toolInput\.attachment_ids\);/);
   assert.match(handlers, /step\.files = attachments\.map\(\(a\) => \(\{ name: a\.fileName, mimeType: a\.mimeType, base64: a\.buffer\.toString\("base64"\) \}\)\);/);
   assert.match(handlers, /if \(bytes > UPLOAD_MAX_BYTES\)/);
-  assert.match(handlers, /upload is a step of its own, not part of a batch/);
+  assert.match(handlers, /\["upload", "fill_card", "fill_address"\]\.includes\(s\.action\)\);\n\s*if \(alone\) return \{ error: `\$\{alone\.action\} is a step of its own, not part of a batch/);
   assert.match(read("lib/browse-engine.js"), /const ACTS = new Set\(\["click", "fill", "press", "upload"\]\);/, "done where the person watches");
   assert.match(read("lib/tools/definitions.js"), /attachment_ids: \{\n\s*type: "array",\n\s*items: \{ type: "string" \},\n\s*description: "For upload: the person's files/);
   assert.match(helper, /with page\.expect_file_chooser\(timeout=8000\) as chooser:\n\s*target\.click\(timeout=timeout\)\n\s*chooser\.value\.set_files\(files\)/);

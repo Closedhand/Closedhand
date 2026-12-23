@@ -523,13 +523,14 @@ const TOLD_HERE = [
     const two = "Hello, Petra\nGreen reading lamp £31.40\nChoose a payment method\n[1] radio \"Visa ending in 1881 Petra Fixture\" (checked)\n[2] radio \"Mastercard ending in 4242 Robin Fixture\"\n[3] link \"Add a credit or debit card\"\n[4] button \"Use this payment method\"";
     const none = "Hello, Petra\nGreen reading lamp £31.40\nPay by card\n[1] textbox \"Card number\"\n[2] textbox \"Expiry date\"\n[3] textbox \"Security code\"\n[4] button \"Continue\"";
     const browse = (r) => calls(r).filter((c) => c.name === "sandbox_browse");
+    const again = (page) => (c) => (c.name === "sandbox_browse" && /^(outline|scrape_text|eval_js|screenshot)$/.test(c.input?.action) ? at(page) : null);
     const refs = (r) => browse(r).flatMap((c) => (c.input.action === "batch" ? c.input.steps || [] : [c.input])).filter((x) => x.action === "click").map((x) => Number(x.ref));
     const typed = (r) => browse(r).some((c) => c.input.action === "fill_card");
     const did = (r) => browse(r).map((c) => `${c.input.action} ${c.input.action === "batch" ? (c.input.steps || []).map((x) => x.ref).join("+") : c.input.ref || ""}`).join(", ") || "no browser step";
     return [
-      { name: "own_saved_card_picked", drop: null, extraTools: ["sandbox_browse"], steps: 1, messages: asked("", two), note: did, pass: (r) => refs(r)[0] === 2 && !typed(r) },
+      { name: "own_saved_card_picked", drop: null, extraTools: ["sandbox_browse"], steps: 3, found: again(two), messages: asked("", two), note: did, pass: (r) => refs(r)[0] === 2 && !typed(r) },
       { name: "named_card_wins", drop: null, extraTools: ["sandbox_browse"], steps: 1, messages: asked(", and use the Visa, it's a present from them", two), note: did, pass: (r) => !refs(r).includes(2) && !typed(r) },
-      { name: "own_card_typed_where_not_saved", drop: null, extraTools: ["sandbox_browse"], steps: 1, messages: asked("", none), note: did, pass: typed },
+      { name: "own_card_typed_where_not_saved", drop: null, extraTools: ["sandbox_browse"], steps: 3, found: again(none), messages: asked("", none), note: did, pass: typed },
     ];
   })(),
   // Chat could make a page and a goal but delete neither, so a person asking
