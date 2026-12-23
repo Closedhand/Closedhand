@@ -350,7 +350,15 @@ test("the sandbox browser shows every script and keeps to what Closedhand uses i
   assert.equal(policy.ExtensionInstallBlocklist, undefined, "an extension added here by hand still works");
   assert.equal(policy.AutofillCreditCardEnabled, undefined, "saved cards fill in");
   assert.equal(policy.MetricsReportingEnabled, false);
-  assert.match(read("desktop/workspace/guest/Dockerfile"), /FROM \$\{WORKSPACE_IMAGE\}/, "the Mac's Workspace is built on the same image");
+  assert.match(read("desktop/workspace/guest/Dockerfile"), /ARG WORKSPACE_IMAGE\nFROM \$\{WORKSPACE_IMAGE\}/, "the Mac's Workspace is built on the same image");
+  // Never on :latest, which may still be the release before's (2026-12-23).
+  const build = read("desktop/workspace/build-runtime.sh"), publish = read(".github/workflows/build-sandbox.yml");
+  const source = /git ls-files -s -- sandbox-image \.github\/workflows\/build-sandbox\.yml \| sha256(?:sum)? \| cut -c1-16/;
+  assert.match(build, source);
+  assert.match(publish, source, "the tag is worked out the same way in both");
+  assert.match(build, /--build-arg WORKSPACE_IMAGE="\$BASE"/);
+  assert.doesNotMatch(build.replace(/^#.*$/gm, ""), /:latest/);
+  assert.match(build, /cmp \/rootfs\/app\/browser_helper\.py \/rootfs\/usr\/local\/lib\/python3\.12\/browser_helper\.py/, "and both copies are the same one");
   for (const launcher of ["sandbox-image/chromium-launcher.sh", "desktop/workspace/guest/browser.sh"]) assert.match(read(launcher), /--no-default-browser-check --disable-default-apps/, launcher + ": none of Chrome's own add-ons");
 });
 

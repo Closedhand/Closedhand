@@ -231,7 +231,7 @@ test("a file a site gives is downloaded and kept, and only the person's own file
 // neither a field's label nor a list's choices, so the only way through a form
 // was a script the person watching saw nothing of (2026-12-22).
 test("a field is called by its label, a list shows its choices, and a list and a date can be set", () => {
-  assert.match(helper, /if \(FIELD\.test\(el\.tagName\) && !el\.getAttribute\('aria-label'\) && el\.labels && el\.labels\.length\)/);
+  assert.match(helper, /if \(FIELD\.test\(el\.tagName\) && !el\.getAttribute\('aria-label'\) && labelsOf\(el\)\.length\)/);
   assert.match(helper, /line \+= ' \(choices: ' \+ all\.slice\(0, 25\)\.join\(' \| '\)/);
   assert.match(helper, /if \(el\.tagName === 'SELECT' && !secret\(el\)\) \{/, "a card's month and year are not read back");
   assert.match(helper, /page\.select_option\(selector, index=choice, timeout=timeout\)/);

@@ -39,6 +39,7 @@ const tabs = async () => (await box.list()).filter((t) => t.type === "page");
 const CHOICES = `<title>choose</title><style>.r{opacity:0;position:absolute}.gone{display:none}</style>
 <input class="r" type="radio" name="a" id="a1" checked><label for="a1">Ada Example, 1 High Street</label>
 <label><input class="gone" type="radio" name="a" id="a2">Bo Example, 2 Low Road</label>
+<label for=""><input class="r" type="radio" name="a" id="a4">Cy Example, 3 Back Lane <a href="#e">Edit</a></label>
 <input class="gone" type="radio" name="a" id="a3">
 <span><span><input type="submit" onclick="document.title='sent'"><span>Deliver to this address</span></span></span>
 <input type="submit" aria-labelledby="x1"><span id="x1">Use this card</span><input type="submit" value="Go back">
@@ -106,12 +107,17 @@ test("two jobs in the real helper keep to their own pages, and one's stuck page 
     // name a person sees on it.
     const list = (await ask("chooser", { action: "outline", url: page("choose") })).result.outline;
     assert.match(list, /radio "Ada Example, 1 High Street" \(checked\)/, list);
+    assert.match(list, /radio "Cy Example, 3 Back Lane Edit"/, "one whose label says it is for nothing: " + list);
     assert.match(list, /button "Deliver to this address"/, list);
     assert.match(list, /button "Use this card"\n\[\d+\] button "Go back"\n\[\d+\] button\n/, list);
-    assert.equal((list.match(/radio/g) || []).length, 2, "one hidden with nothing to press is not listed: " + list);
+    assert.equal((list.match(/radio/g) || []).length, 3, "one hidden with nothing to press is not listed: " + list);
     const second = Number(/\[(\d+)\] radio "Bo Example, 2 Low Road"/.exec(list)[1]);
     assert.equal((await ask("chooser", { action: "click", ref: second })).result.clicked, true);
     assert.equal((await ask("chooser", { action: "eval_js", script: "document.querySelector('[name=a]:checked').id" })).result.result, "a2");
+
+    const third = Number(/\[(\d+)\] radio "Cy Example/.exec(list)[1]);
+    assert.equal((await ask("chooser", { action: "click", ref: third })).result.clicked, true);
+    assert.equal((await ask("chooser", { action: "eval_js", script: "document.querySelector('[name=a]:checked').id" })).result.result, "a4");
 
     // A step that never ends says what it waits on when asked, before it is stopped.
     ask("", { action: "eval_js", script: "new Promise(() => {})" });

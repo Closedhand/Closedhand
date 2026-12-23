@@ -599,7 +599,9 @@ _OUTLINE_JS = r"""
   };
   // A choice drawn by its label, its own circle or box hidden, is on view
   // where its label is: a shop's list of addresses showed none to choose.
-  const onView = (el) => shown(el) || (/^(radio|checkbox)$/.test(el.type || '') && Array.from(el.labels || []).some(shown));
+  // One around it whose own "for" is empty is not among its labels.
+  const labelsOf = (el) => (el.labels && el.labels.length ? Array.from(el.labels) : [el.closest && el.closest('label:not([for]), label[for=""]')].filter(Boolean));
+  const onView = (el) => shown(el) || (/^(radio|checkbox)$/.test(el.type || '') && labelsOf(el).some(shown));
   const words = (t, n) => (t || '').replace(/\s+/g, ' ').trim().slice(0, n);
   // A card's number and code and a password are never read back, only that
   // the field is filled: what the outline says goes to the LLM, and after
@@ -643,8 +645,8 @@ _OUTLINE_JS = r"""
     // A field is called what its label calls it. Left out, a form read as a
     // row of nameless boxes, and the LLM wrote scripts to find out which was
     // which (2026-12-22).
-    if (FIELD.test(el.tagName) && !el.getAttribute('aria-label') && el.labels && el.labels.length) {
-      const said = Array.from(el.labels).map((l) => {
+    if (FIELD.test(el.tagName) && !el.getAttribute('aria-label') && labelsOf(el).length) {
+      const said = labelsOf(el).map((l) => {
         const c = l.cloneNode(true);
         for (const f of Array.from(c.querySelectorAll('input, textarea, select, button'))) f.remove();
         return c.textContent;
@@ -658,8 +660,8 @@ _OUTLINE_JS = r"""
     const by = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((i) => i && document.getElementById(i)).filter(Boolean).map((x) => x.innerText || x.textContent).join(' ');
     if (words(by, 80)) return words(hideCards(by), 80);
     const img = el.querySelector && el.querySelector('img[alt]');
-    return words(hideCards(el.getAttribute('aria-label') || el.getAttribute('title') || el.innerText ||
-      el.getAttribute('placeholder') || el.getAttribute('alt') || (img ? img.getAttribute('alt') : '') || (kind(el) === 'button' ? el.value || beside(el) : '')), 80);
+    return words(hideCards((el.getAttribute('aria-label') || '').trim() || (el.getAttribute('title') || '').trim() || el.innerText ||
+      el.getAttribute('placeholder') || el.getAttribute('alt') || (img ? img.getAttribute('alt') : '') || (kind(el) === 'button' ? (el.value || '').trim() || beside(el) : '')), 80);
   };
   const beside = (el) => {
     for (let at = el.parentElement, up = 0; at && up < 3; at = at.parentElement, up++) {
@@ -742,7 +744,7 @@ _LABEL_JS = r"""
   const el = document.querySelector(s);
   const shown = (e) => { const r = e.getBoundingClientRect(), st = getComputedStyle(e); return r.width && r.height && st.visibility !== 'hidden' && st.display !== 'none' && st.opacity !== '0'; };
   if (!el || !/^(radio|checkbox)$/.test(el.type || '') || shown(el)) return false;
-  const label = Array.from(el.labels || []).find(shown);
+  const label = (el.labels && el.labels.length ? Array.from(el.labels) : [el.closest('label:not([for]), label[for=""]')].filter(Boolean)).find(shown);
   document.querySelectorAll('[data-ch-label]').forEach((e) => e.removeAttribute('data-ch-label'));
   if (label) label.setAttribute('data-ch-label', '1');
   return !!label;
@@ -1496,6 +1498,7 @@ def _do(page, context, step):
         # that is gone never comes back, and nothing behind an open dialog can
         # be pressed. Said at once: these waited 6 and 30 seconds for nothing
         # while the person watched a still screen (2026-12-22).
+        by_label = None
         stopped = page.evaluate(_STOPPED_JS, [selector, step.get("ref") not in (None, "")])
         if stopped:
             return dict({key: False, "error": stopped, "outline": _outline(page)}, **_where(page, context))
@@ -1504,7 +1507,7 @@ def _do(page, context, step):
         if step.get("ref") not in (None, ""):
             timeout = min(timeout, 2000)
             if action == "click" and page.evaluate(_LABEL_JS, selector):
-                selector = "[data-ch-label]"
+                by_label, selector = selector, "[data-ch-label]"
         try:
             page.wait_for_selector(selector, timeout=timeout, state="visible")
         except Exception:
@@ -1558,6 +1561,11 @@ def _do(page, context, step):
                              "outline": _outline(page)}, **_where(page, context))
             page.wait_for_timeout(600)
             _mark(page)  # the click may have followed a link to another origin
+            if by_label:  # a label that is for nothing chooses nothing by itself
+                try:
+                    page.evaluate("(s) => { const e = document.querySelector(s); if (e && e.type === 'radio' && !e.checked) e.click(); }", by_label)
+                except Exception:
+                    pass  # it led to another page
             return dict({"clicked": True, "selector": selector, "index": index,
                          "matches": len(elements)}, **_where(page, context))
 
