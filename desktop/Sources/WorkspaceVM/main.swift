@@ -104,7 +104,12 @@ final class Machine: NSObject, VZVirtualMachineDelegate, VZVirtioSocketListenerD
         serial.attachment = VZFileHandleSerialPortAttachment(fileHandleForReading: nil, fileHandleForWriting: .standardError)
         config.serialPorts = [serial]
         for (path, readOnly) in [(options.root, true), (options.data, false)] {
-            let attachment = try VZDiskImageStorageDeviceAttachment(url: URL(fileURLWithPath: path), readOnly: readOnly)
+            // Through the Mac's file cache, never left to macOS to choose: its
+            // own choice ("automatic") can wipe the memory beside a 4 KB read
+            // when the Mac is short of memory (16 KB pages). One start in ten
+            // crashed, and programs died at random (github.com/utmapp/UTM/issues/4840).
+            let attachment = try VZDiskImageStorageDeviceAttachment(url: URL(fileURLWithPath: path), readOnly: readOnly,
+                                                                    cachingMode: .cached, synchronizationMode: .full)
             config.storageDevices.append(VZVirtioBlockDeviceConfiguration(attachment: attachment))
         }
         try config.validate()

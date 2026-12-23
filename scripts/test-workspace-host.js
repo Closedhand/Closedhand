@@ -198,6 +198,8 @@ test('a guest that dies says so, and is stopped at once', () => {
   const fs = require('node:fs'), path = require('node:path');
   const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const swift = read('desktop/Sources/WorkspaceVM/main.swift');
+  assert.match(swift, /VZDiskImageStorageDeviceAttachment\(url: URL\(fileURLWithPath: path\), readOnly: readOnly,\s+cachingMode: \.cached, synchronizationMode: \.full\)/,
+    'macOS choosing by itself wipes the guest\'s memory when the Mac is short of it');
   const line = swift.match(/loader\.commandLine = "([^"]*)"/)[1];
   // At loglevel=0 even a kernel panic printed nothing.
   assert.match(line, /\bloglevel=[1-9]\b/);
