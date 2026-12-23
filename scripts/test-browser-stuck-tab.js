@@ -44,11 +44,26 @@ const CHOICES = `<title>choose</title><style>.r{opacity:0;position:absolute}.gon
 <span><span><input type="submit" onclick="document.title='sent'"><span>Deliver to this address</span></span></span>
 <input type="submit" aria-labelledby="x1"><span id="x1">Use this card</span><input type="submit" value="Go back">
 <div><button></button><a href="#">One</a></div>`;
+// Checkouts that work differently, each as shops build them: addresses that
+// arrive a second after the press, a choice inside a web component, a
+// countdown that never rests, a poll never answered, and a payment company's
+// own box (2026-12-23).
+const SHOP = `<title>shop checkout</title><header><nav><a href="/shop">Shop</a></nav></header><main><h1>Checkout</h1>
+<button id="change">Change address</button><button id="nothing">Nothing</button><p>Total</p><p>£14.50</p><p id="clock"></p><div id="list"></div><day-choice></day-choice>
+<iframe src="http://localhost:${SITE}/paybox" width="300" height="120"></iframe><button onclick="location.href='/slowpage'">Review order</button></main><script>
+change.onclick = async () => { list.innerHTML = '<h2>Choose an address</h2>'; list.innerHTML += await (await fetch('/addresses')).text(); };
+setInterval(() => { clock.textContent = 'Held for ' + Date.now(); }, 90); fetch('/never').catch(() => {});
+customElements.define('day-choice', class extends HTMLElement { constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<p>Pick a day</p><label><input type="radio" name="d">Monday</label>'; } });
+</script>`;
 async function withChrome(fn) {
   const site = http.createServer((q, s) => {
     s.setHeader("content-type", "text/html");
     if (q.url === "/never") return; // accepted, and never answered
     if (q.url === "/choose") return s.end(CHOICES);
+    if (q.url === "/checkout") return s.end(SHOP);
+    if (q.url === "/paybox") return s.end(`<p>Card on file</p><button onclick="this.textContent='Paid £14.50'">Pay £14.50</button>`);
+    if (q.url === "/addresses") return setTimeout(() => s.end('<label><input type="radio" name="to">Ada Example, 1 High Street</label>'), 1200);
+    if (q.url === "/slowpage") return setTimeout(() => s.end("<title>review</title><h1>Review</h1><p>Delivering to Ada Example</p><button>Place order</button>"), 1500);
     s.end(`<title>${q.url.slice(1)}</title><p>${"Words on the page. ".repeat(20)}</p><button onclick="document.title='pressed'">Press</button>${q.url === "/stuck" ? "<script>setTimeout(() => { while (true) {} }, 1500)</script>" : ""}`);
   }).listen(SITE);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ch-tabs-"));
@@ -118,6 +133,26 @@ test("two jobs in the real helper keep to their own pages, and one's stuck page 
     const third = Number(/\[(\d+)\] radio "Cy Example/.exec(list)[1]);
     assert.equal((await ask("chooser", { action: "click", ref: third })).result.clicked, true);
     assert.equal((await ask("chooser", { action: "eval_js", script: "document.querySelector('[name=a]:checked').id" })).result.result, "a4");
+
+    // A press comes back with the page as it ended up, its words included.
+    const at = async (step) => { const from = Date.now(), r = (await ask("buyer", step)).result; return { ...r, took: Date.now() - from }; };
+    const num = (text, what) => { const m = new RegExp(`\\[(\\d+)\\] ${what}`).exec(text); assert.ok(m, `${what} in: ${text}`); return Number(m[1]); };
+    const shopping = (await at({ action: "outline", url: page("checkout") })).outline;
+    assert.match(shopping, /- Total \| £14\.50/, shopping);
+    assert.match(shopping, /- Pick a day\n\[\d+\] radio "Monday"/, "inside a web component: " + shopping);
+    assert.match(shopping, /\(in a box from localhost\)\n- Card on file\n\[1001\] button "Pay £14\.50"/, "and a box from elsewhere: " + shopping);
+    const nothing = await at({ action: "click", ref: num(shopping, 'button "Nothing"') });
+    assert.ok(nothing.clicked && nothing.took < 5000, `a page that never rests is not waited out: ${nothing.took} ms`);
+    const chosen = await at({ action: "click", ref: num(shopping, 'button "Change address"') });
+    assert.match(chosen.outline, /## Choose an address\n\[\d+\] radio "Ada Example, 1 High Street"/, "what came a second later is there: " + chosen.outline);
+    const monday = await at({ action: "click", ref: num(shopping, 'radio "Monday"') });
+    assert.match(monday.outline, /radio "Monday" \(checked\)/, JSON.stringify(monday).slice(0, 600));
+    assert.match((await at({ action: "click", ref: 1001 })).outline, /\[1001\] button "Paid £14\.50"/, "pressed inside the box");
+    const review = await at({ action: "click", ref: num(shopping, 'button "Review order"') });
+    assert.equal(review.title, "review", JSON.stringify(review).slice(0, 600));
+    assert.match(review.outline, /# Review\n- Delivering to Ada Example\n\[\d+\] button "Place order"/);
+    const gone = await at({ action: "click", selector: "#not-here" });
+    assert.ok(gone.clicked === false && gone.took < 4500, `what is not there is said soon: ${gone.took} ms`);
 
     // A step that never ends says what it waits on when asked, before it is stopped.
     ask("", { action: "eval_js", script: "new Promise(() => {})" });

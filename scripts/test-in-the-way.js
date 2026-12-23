@@ -319,6 +319,8 @@ class Frame:
 class Page:
     def __init__(s, url, main, others=()):
         s.url, s.main_frame, s.frames, s.waited = url, main, [main] + list(others), 0
+    def on(s, what, fn): pass
+    def remove_listener(s, what, fn): pass
     def wait_for_timeout(s, ms):
         s.waited += ms
         clock[0] += ms / 1000.0

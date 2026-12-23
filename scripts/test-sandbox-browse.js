@@ -81,7 +81,7 @@ test("the helper keeps its connection while serving and reads pages as a numbere
   assert.match(helper, /el\.setAttribute\('data-ch-ref', String\(n\)\);/);
   assert.match(helper, /if \(k === 'password' \|\| \(\(k === 'textbox' \|\| k === 'combobox'\) && secret\(el\)\)\) \{ if \(el\.value\) line \+= ' \(filled\)'; \}/, "a password or a card field is never read back");
   assert.match(helper, /selector = '\[data-ch-ref="%d"\]' % int\(step\["ref"\]\)/, "a number names its element, and only a number");
-  assert.match(helper, /page\.fill\(selector, ""\)\n[\s\S]{0,1000}page\.keyboard\.type\(line, delay=pace\)/, "a box is cleared before typing");
+  assert.match(helper, /at\.fill\(selector, ""\)\n[\s\S]{0,1000}page\.keyboard\.type\(line, delay=pace\)/, "a box is cleared before typing");
   assert.match(helper, /"hint": "Do not guess again\. Act on a \[number\] from this outline with ref\.",\n\s*"outline": _outline\(page\)/);
   assert.match(helper, /if __name__ == "__main__":\n    import sys\n    if sys\.argv\[1:\] == \["serve"\]:\n        serve\(\)/);
 });
@@ -234,7 +234,7 @@ test("a field is called by its label, a list shows its choices, and a list and a
   assert.match(helper, /if \(FIELD\.test\(el\.tagName\) && !el\.getAttribute\('aria-label'\) && labelsOf\(el\)\.length\)/);
   assert.match(helper, /line \+= ' \(choices: ' \+ all\.slice\(0, 25\)\.join\(' \| '\)/);
   assert.match(helper, /if \(el\.tagName === 'SELECT' && !secret\(el\)\) \{/, "a card's month and year are not read back");
-  assert.match(helper, /page\.select_option\(selector, index=choice, timeout=timeout\)/);
+  assert.match(helper, /at\.select_option\(selector, index=choice, timeout=timeout\)/);
   const js = /_CHOICE_JS = r"""\n([\s\S]*?)\n"""/.exec(helper)[1];
   const choice = vm.runInNewContext(js);
   const list = (...texts) => ({ options: texts.map((t, index) => ({ text: t, value: String(index), index, disabled: false })) });
@@ -252,7 +252,7 @@ test("a field is called by its label, a list shows its choices, and a list and a
 test("a dropdown is never pressed open, a refused value is said, and a switch says how it stands", () => {
   assert.match(helper, /if elements\[index\]\.evaluate\("el => el\.tagName === 'SELECT'"\):\n\s+return dict\(\{"clicked": False, "error": "This is a dropdown, which is not opened: choose with fill/);
   assert.ok(helper.indexOf("This is a dropdown, which is not opened") < helper.indexOf("elements[index].click(timeout=timeout)"), "before anything is pressed");
-  assert.match(helper, /if said and not page\.input_value\(selector, timeout=timeout\):\n\s+raise ValueError/);
+  assert.match(helper, /if said and not at\.input_value\(selector, timeout=timeout\):\n\s+raise ValueError/);
   assert.match(helper, /k === 'switch' \? \(aria\('checked'\) === 'true' \? ' \(on\)' : ' \(off\)'\)/);
   assert.match(helper, /if "Illegal return statement" not in str\(e\):\n\s+raise\n/, "only a script of which nothing ran is run again");
 });
@@ -269,9 +269,9 @@ test("a press that cannot land is said at once", () => {
   assert.equal(stopped([button], []), null);
   assert.match(stopped([button], [dialog]), /A dialog is open over the page/);
   assert.equal(stopped([inDialog], [dialog]), null);
-  assert.ok(helper.indexOf("page.evaluate(_STOPPED_JS") < helper.indexOf('page.wait_for_selector(selector, timeout=timeout, state="visible")'));
+  assert.ok(helper.indexOf("at.evaluate(_STOPPED_JS") > 0 && helper.indexOf("at.evaluate(_STOPPED_JS") < helper.indexOf('at.wait_for_selector(selector, timeout=timeout, state="visible")'));
   assert.match(helper, /elements\[index\]\.click\(timeout=timeout\)/, "never Playwright's own 30 seconds");
-  assert.match(helper, /page\.click\(selector, timeout=timeout\)/);
+  assert.match(helper, /at\.click\(selector, timeout=timeout\)/);
 });
 
 // Told to work by script, the LLM pressed and typed where nobody watching
@@ -291,9 +291,9 @@ test("the LLM is told to work a page by hand, and to script only to read", () =>
 test("an element keeps its number, and the checks know the ones not listed", () => {
   const js = /_OUTLINE_JS = r"""\n([\s\S]*?)\n"""/.exec(helper)[1];
   assert.match(js, /const n = Number\(el\.getAttribute\('data-ch-ref'\)\) \|\| \+\+last;/);
-  assert.match(js, /if \(!its \|\| has\.has\(its\)\) \{ el\.removeAttribute\('data-ch-ref'\); continue; \}/, "a copied element gets a number of its own");
-  assert.match(js, /all = all\.filter\(\(el\) => over\.contains\(el\)\)\.concat/, "an open dialog comes first, what is behind it after");
-  assert.match(helper, /out\["others"\] = "\\n"\.join\(page\.evaluate\("\(\) => window\.__chOthers \|\| \[\]"\)\)/);
+  assert.match(js, /if \(!its \|\| its <= from \|\| has\.has\(its\)\) \{ el\.removeAttribute\('data-ch-ref'\); continue; \}/, "a copied element gets a number of its own");
+  assert.match(js, /all = all\.filter\(inside\)\.concat/, "an open dialog comes first, what is behind it after");
+  assert.match(helper, /out\["others"\] = "\\n"\.join\(page\.evaluate\("\(\) => window\.__chOthers \|\| \[\]"\) \+ _others\)/);
   const guard = require("../lib/spend-guard"), gate = require("../lib/send-gate");
   guard.noteOutline("u-menu", '[1] button "Options" (closed)', '[7] menuitem "Pay now"\n[8] menuitem "Send"');
   const open = (ref) => ({ _userId: "u-menu", action: "batch", steps: [{ action: "click", ref: 1 }, { action: "click", ref }] });

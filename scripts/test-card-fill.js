@@ -101,9 +101,9 @@ test("the page outline never reads a card or a password back", () => {
   const helper = read("sandbox-image/agent/browser_helper.py");
   const js = helper.slice(helper.indexOf('_OUTLINE_JS = r"""') + 18, helper.indexOf('"""', helper.indexOf('_OUTLINE_JS = r"""') + 18));
   const field = (attrs, value, type = "text") => ({
-    tagName: "INPUT", type, value, isContentEditable: false, innerText: "", checked: false, disabled: false,
+    nodeType: 1, childNodes: [], closest: () => null, tagName: "INPUT", type, value, isContentEditable: false, innerText: "", checked: false, disabled: false,
     getAttribute: (k) => attrs[k] ?? null, get id() { return attrs.id || ""; }, setAttribute() {}, removeAttribute() {},
-    matches: () => true, querySelector: () => null, getBoundingClientRect: () => ({ width: 10, height: 10 }),
+    matches: (s) => !/^nav/.test(s), querySelector: () => null, getBoundingClientRect: () => ({ width: 10, height: 10 }),
   });
   const els = [
     field({ autocomplete: "cc-number", "aria-label": "Card number" }, "4111 1111 1111 1111"),
@@ -114,7 +114,7 @@ test("the page outline never reads a card or a password back", () => {
     field({ "aria-label": "Password" }, "hunter2", "password"),
     field({ name: "city", "aria-label": "City" }, "Lisbon"),
   ];
-  const document = { querySelectorAll: () => [], body: { querySelectorAll: () => els } };
+  const document = { querySelectorAll: () => [], body: { ...field({}, ""), tagName: "BODY", matches: () => false, childNodes: els } };
   const outline = vm.runInNewContext(`(${js})(50)`, { document, window: {}, getComputedStyle: () => ({ visibility: "visible", display: "block", opacity: "1" }) });
   assert.doesNotMatch(outline, /4111|4242|123"|hunter2/, outline);
   assert.match(outline, /\[1\] textbox "Card number" \(filled\)/);

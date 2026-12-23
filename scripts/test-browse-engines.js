@@ -195,7 +195,7 @@ test("Closedhand's pointer is drawn on the screen the person can watch, and nowh
   const helper = read("sandbox-image/agent/browser_helper.py");
   assert.match(helper, /_on_screen = engine == "visible"/);
   assert.match(helper, /_point_at\(page, elements\[index\]\)\n\s+elements\[index\]\.scroll_into_view_if_needed\(\)\n\s+try:\n\s+elements\[index\]\.click\(timeout=timeout\)/, "it goes there, then the press is a real one");
-  assert.match(helper, /_point_at\(page, page\.locator\(selector\)\.first, along=0\.9\)\n[\s\S]{0,2200}\n\s+page\.click\(selector, timeout=timeout\)\n/);
+  assert.match(helper, /_point_at\(page, at\.locator\(selector\)\.first, along=0\.9\)\n[\s\S]{0,2200}\n\s+at\.click\(selector, timeout=timeout\)\n/);
   assert.match(helper, /_hide_pointer\(page\)\n\s+img = page\.screenshot\(/, "never in a picture for the LLM");
   assert.match(helper, /_hide_pointer\(page\)\n\s+_clear_in_the_way\(page, wait_ms=/, "nor on a page handed to the person");
   assert.match(helper, /'pointer-events': 'none'/);
@@ -248,7 +248,7 @@ print('ok')
 // said to have failed: pressed again, two went in the basket (2026-12-23).
 test("a press that went through is said to have, though the page it opens is still loading", () => {
   const helper = read("sandbox-image/agent/browser_helper.py");
-  const press = helper.slice(helper.indexOf("elements[index].click(timeout=timeout)"), helper.indexOf("page.wait_for_timeout(600)", helper.indexOf("elements[index].click(timeout=timeout)")));
+  const press = helper.slice(helper.indexOf("elements[index].click(timeout=timeout)"), helper.indexOf("page.wait_for_timeout(100)", helper.indexOf("elements[index].click(timeout=timeout)")));
   const went = press.indexOf('if "click action done" in str(e)'), may = press.indexOf('if "performing click action" in str(e)'), not = press.indexOf('"clicked": False');
   assert.ok(went > 0 && went < may && may < not);
   assert.match(press.slice(went, may), /"clicked": True[\s\S]*do not press again/);
