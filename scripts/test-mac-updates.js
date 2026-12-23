@@ -84,21 +84,55 @@ test("a release whose feed does not verify with the app's key is not published",
 
 // Three versions on GitHub at a time: once a release is out, it and the two
 // before it stay, for the next release's small updates; older ones go with
-// their tags. The sandbox computer this release names and the one before
-// (for apps not yet updated) stay, their tags moved onto the same commit; older
-// ones go. Older deploy records and runs, which name earlier commits, go too.
+// their tags. The sandbox computers those apps name stay, their tags moved
+// onto the same commit; older ones go. Older deploy records and runs, which name earlier commits, go too.
 test("each release leaves itself and the two before it, and the sandbox computer's files at the same commit", () => {
   const wf = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", ".github/workflows/build-desktop.yml"), "utf8");
   const step = wf.slice(wf.indexOf("- name: Keep the last three releases"));
-  assert.match(step, /gh release view "\$TAG" >\/dev\/null\n/, "only once this release is there");
   assert.match(step, /--json tagName,createdAt --jq 'sort_by\(\.createdAt\) \| reverse \| \.\[\]\.tagName' \| grep '\^v' \| grep -vx "\$TAG" \| tail -n \+3\); do gh release delete "\$t" --cleanup-tag --yes; done/, "v releases older than the newest three go by name, never a workspace one");
-  assert.match(step, /for t in \$\(echo "\$WS_ALL" \| head -2\); do gh api -X PATCH "repos\/\$GITHUB_REPOSITORY\/git\/refs\/tags\/\$t" -f sha="\$SHA" -F force=true/, "the newest two sandbox computers move onto this commit");
-  assert.match(step, /for t in \$\(echo "\$WS_ALL" \| tail -n \+3\); do gh release delete "\$t" --cleanup-tag --yes; done/, "older sandbox computers go, so no earlier commit stays reachable");
   assert.match(step, /deployments\?per_page=100" --jq '\.\[1:\]\[\]\.id'/);
-  assert.match(step, /NEWER=\$\(gh api "repos\/\$GITHUB_REPOSITORY\/compare\/\$SHA\.\.\.main" --jq '\[\.commits\[\]\.sha\] \| join\(" "\)'\)/, "the commits made after this release");
-  assert.match(step, /select\(\.head_sha != \\"\$SHA\\" and \.id != \$GITHUB_RUN_ID and \.status == \\"completed\\" and \(\.head_sha as \\\$h \| \\"\$NEWER\\" \| contains\(\\\$h\) \| not\)\)/, "their runs stay: a newer commit's passing Checks, deleted, left the next release with nothing to ship");
+  assert.match(step, /LATER=\$\(gh api "repos\/\$GITHUB_REPOSITORY\/compare\/\$SHA\.\.\.main" --jq '\[\.commits\[\]\.sha\] \| join\(" "\)'\)/, "the commits made after this release");
+  assert.match(step, /select\(\.head_sha != \\"\$SHA\\" and \.id != \$GITHUB_RUN_ID and \.status == \\"completed\\" and \(\.head_sha as \\\$h \| \\"\$LATER\\" \| contains\(\\\$h\) \| not\)\)/, "their runs stay: a newer commit's passing Checks, deleted, left the next release with nothing to ship");
   assert.match(wf, /permissions:\n  contents: write\n[^\n]*\n  deployments: write\n  actions: write\n/);
   assert.doesNotMatch(wf, /\[Every change\]/, "no link to a release that is gone");
+});
+
+// The clean-up itself, run with a stand-in for GitHub.
+test("the clean-up keeps every sandbox computer a kept app downloads, and does nothing unless this release is out", () => {
+  const { spawnSync } = require("node:child_process");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "keep-"));
+  const wf = read(".github/workflows/build-desktop.yml");
+  const run = wf.slice(wf.indexOf("        run: |\n", wf.indexOf("- name: Keep the last three releases")) + 15).split("\n").map((l) => l.slice(10)).join("\n");
+  // Only what clears releases: the rest clears deploy records and runs.
+  const script = run.slice(0, run.indexOf("for id in $(gh api"));
+  assert.match(script, /gh release delete/);
+  fs.writeFileSync(path.join(dir, "gh"), `#!/bin/bash
+echo "$*" >> "${dir}/asked"
+case "$1 $2" in
+  "release list") if [ "$7" = --jq ]; then jq -r "$8" "${dir}/list"; else cat "${dir}/list"; fi ;;
+  "release delete") jq --arg t "$3" 'map(select(.tagName != $t))' "${dir}/list" > "${dir}/left"; mv "${dir}/left" "${dir}/list" ;;
+  "api repos/x/y/releases/latest") cat "${dir}/latest" ;;
+esac
+`, { mode: 0o755 });
+  const clear = (list, latest, version) => {
+    fs.writeFileSync(path.join(dir, "list"), JSON.stringify(list.map(([tagName, at]) => ({ tagName, publishedAt: `2030-01-${at}:00Z`, createdAt: `2030-01-${at}:00Z` }))));
+    fs.writeFileSync(path.join(dir, "latest"), latest + "\n"); fs.writeFileSync(path.join(dir, "asked"), "");
+    const out = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: "x/y", VERSION: version, SHA: "abc" } });
+    const asked = fs.readFileSync(path.join(dir, "asked"), "utf8");
+    return { code: out.status, err: out.stderr, gone: [...asked.matchAll(/^release delete (\S+)/gm)].map((m) => m[1]), moved: [...asked.matchAll(/refs\/tags\/(\S+)/g)].map((m) => m[1]) };
+  };
+  // Two sandbox computers from releases that failed came after the one 1.0.2 downloads.
+  const list = [["v1.0.3", "05T10:00"], ["workspace-e", "05T09:00"], ["workspace-d", "04T09:00"], ["v1.0.2", "03T10:00"], ["workspace-c", "03T09:00"], ["v1.0.1", "02T10:00"], ["workspace-b", "02T09:00"], ["v1.0.0", "01T10:00"], ["workspace-a", "01T09:00"]];
+  let done = clear(list, "v1.0.3", "1.0.3");
+  assert.equal(done.code, 0, done.err);
+  assert.deepEqual(done.gone, ["v1.0.0", "workspace-a"]);
+  assert.deepEqual(done.moved, ["workspace-e", "workspace-d", "workspace-c", "workspace-b"]);
+  done = clear(list.slice(1), "v1.0.2", "1.0.3");
+  assert.equal(done.code, 1);
+  assert.deepEqual([done.gone, done.moved], [[], []], "a release that did not come out clears nothing");
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.match(wf, /\nconcurrency:\n  group: mac-release\n  cancel-in-progress: false\n/, "and two releases never run together");
+  assert.match(wf, /HAS=\$\(gh release view "\$TAG" --json targetCommitish --jq \.targetCommitish\)\n\s+\[ "\$HAS" = "\$SHA" \] \|\| \{ [^\n]+ exit 1; \}\n\s+gh release upload/, "nor adds to another commit's");
 });
 
 test("a released app is not kept again as a build artifact", () => {

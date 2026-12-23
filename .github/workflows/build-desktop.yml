@@ -26,6 +26,14 @@ permissions:
   deployments: write
   actions: write
 
+# One release at a time. The daily one started five hours late, beside one
+# started by hand; each uploaded into the other's unfinished release, neither
+# came out, and the clean-up went ahead (2026-12-22). The one that waits
+# decides afresh what is left to release.
+concurrency:
+  group: mac-release
+  cancel-in-progress: false
+
 jobs:
   decide:
     runs-on: ubuntu-latest
@@ -80,7 +88,7 @@ jobs:
           fi
           # The Mac sandbox computer is built again only when its code changed
           # since the newest one published.
-          WS=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("workspace-"))][0].tagName // ""')
+          WS=$(gh release list --limit 100 --json tagName,publishedAt --jq '[.[] | select(.tagName | startswith("workspace-"))] | sort_by(.publishedAt) | last.tagName // ""')
           WORKSPACE=true
           if [ -n "$WS" ]; then
             WS_SHA=$(git rev-list -n1 "$WS" 2>/dev/null || true)
@@ -153,7 +161,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          WS=$(gh release list --limit 100 --json tagName --jq '[.[] | select(.tagName | startswith("workspace-"))][0].tagName')
+          WS=$(gh release list --limit 100 --json tagName,publishedAt --jq '[.[] | select(.tagName | startswith("workspace-"))] | sort_by(.publishedAt) | last.tagName')
           gh release download "$WS" --pattern manifest.json --dir "$RUNNER_TEMP/ws" --clobber
           cp "$RUNNER_TEMP/ws/manifest.json" desktop/workspace/manifest.json
           echo "Sandbox computer: $WS"
@@ -263,6 +271,9 @@ jobs:
             for d in "$RUNNER_TEMP"/updates/*.delta; do [ -f "$d" ] && ASSETS+=("$d"); done
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
+            # Only this same commit's release is finished off, never another's.
+            HAS=$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)
+            [ "$HAS" = "$SHA" ] || { echo "$TAG is already released from ${HAS::7}."; exit 1; }
             gh release upload "$TAG" "${ASSETS[@]}" --clobber
           else
             LAST=$(git tag --list 'v*' --sort=-v:refname | grep -vx "$TAG" | head -1) || true
@@ -286,20 +297,28 @@ jobs:
           SHA: ${{ needs.decide.outputs.sha }}
         run: |
           TAG="v$VERSION"
-          gh release view "$TAG" >/dev/null
+          # Nothing goes unless this release is the one people now download.
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG" ] || { echo "$TAG is not published; nothing cleared."; exit 1; }
           for t in $(gh release list --limit 100 --json tagName,createdAt --jq 'sort_by(.createdAt) | reverse | .[].tagName' | grep '^v' | grep -vx "$TAG" | tail -n +3); do gh release delete "$t" --cleanup-tag --yes; done
-          # Each app downloads the sandbox computer its own build names, so the
-          # one before stays for apps not yet updated; older ones go.
-          WS_ALL=$(gh release list --limit 100 --json tagName --jq '.[] | select(.tagName | startswith("workspace-")) | .tagName')
-          for t in $(echo "$WS_ALL" | head -2); do gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$t" -f sha="$SHA" -F force=true >/dev/null; done
-          for t in $(echo "$WS_ALL" | tail -n +3); do gh release delete "$t" --cleanup-tag --yes; done
+          # Each app downloads the sandbox computer its own build names, the
+          # newest when it was built. So every one published since the oldest
+          # app kept stays, and the one before that; older ones go. Counted as
+          # the newest two, a release that failed left new downloads of the
+          # app with none to fetch (2026-12-22).
+          LIST=$(gh release list --limit 100 --json tagName,publishedAt)
+          SINCE=$(echo "$LIST" | jq -r '[.[] | select(.tagName | startswith("v")) | .publishedAt] | min')
+          WS_ALL=$(echo "$LIST" | jq -r '[.[] | select(.tagName | startswith("workspace-"))] | sort_by(.publishedAt) | reverse | .[].tagName')
+          NEWER=$(echo "$LIST" | jq --arg since "$SINCE" '[.[] | select((.tagName | startswith("workspace-")) and .publishedAt > $since)] | length')
+          KEEP=$(( NEWER + 1 ))
+          for t in $(echo "$WS_ALL" | head -$KEEP); do gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$t" -f sha="$SHA" -F force=true >/dev/null; done
+          for t in $(echo "$WS_ALL" | tail -n +$(( KEEP + 1 ))); do gh release delete "$t" --cleanup-tag --yes; done
           for id in $(gh api "repos/$GITHUB_REPOSITORY/deployments?per_page=100" --jq '.[1:][].id'); do
             gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=inactive >/dev/null || true
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/deployments/$id" >/dev/null || true
           done
           # Runs for commits after this release stay: deleting a newer commit's
           # passing Checks left the next release finding nothing new to ship.
-          NEWER=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...main" --jq '[.commits[].sha] | join(" ")')
-          for id in $(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --jq ".workflow_runs[] | select(.head_sha != \"$SHA\" and .id != $GITHUB_RUN_ID and .status == \"completed\" and (.head_sha as \$h | \"$NEWER\" | contains(\$h) | not)) | .id"); do
+          LATER=$(gh api "repos/$GITHUB_REPOSITORY/compare/$SHA...main" --jq '[.commits[].sha] | join(" ")')
+          for id in $(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --jq ".workflow_runs[] | select(.head_sha != \"$SHA\" and .id != $GITHUB_RUN_ID and .status == \"completed\" and (.head_sha as \$h | \"$LATER\" | contains(\$h) | not)) | .id"); do
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id" >/dev/null || true
           done
