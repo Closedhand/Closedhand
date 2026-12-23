@@ -226,49 +226,43 @@ const PARK_AFTER_MS = 10 * 60 * 1000;
 let lastOnScreenAt = Date.now();
 let parked = false;
 const botTabs = new Set(); // tabs that opened during the bot's own steps
-// Which tabs are its own outlives the browser: started again after an update,
-// Chrome brings its old tabs back with new ids and no marks, and they were
-// taken for the person's and left open for good (2026-12-23). So their
-// addresses are kept beside the browser's own list of tabs, and the ones that
-// come back are claimed, each once, when a browser is first seen.
-const BOT_TABS_FILE = path.join(BROWSER_PROFILE, "closedhand-tabs.json");
-let seenBrowser = null, keepTimer = null;
-async function claimRestored(pages) {
+// Chrome started again brings its old tabs back, with new ids and no marks.
+// Nobody is using one, so it closes like the bot's own after a quiet spell, and
+// a step never takes it for the page its job is on. Told apart by the addresses
+// written down before, tabs older than that or moved on since stayed open for
+// good, and an order at one shop asked for a sign-in at a travel site
+// (2026-12-23).
+const leftTabs = new Set();
+let seenBrowser = null;
+async function noteLeftTabs({ again = false } = {}) {
+  if (DESKTOP) return; // the person's own Mac
   const id = (await httpJson(`http://127.0.0.1:${CDP_PORT}/json/version`).catch(() => null))?.webSocketDebuggerUrl;
-  if (!id || id === seenBrowser) return;
-  seenBrowser = id;
-  let kept = [];
-  try { kept = JSON.parse(fs.readFileSync(BOT_TABS_FILE, "utf8")); } catch {}
-  if (!Array.isArray(kept)) return;
-  for (const t of pages) {
-    const at = kept.indexOf(t.url);
-    if (at >= 0) { kept.splice(at, 1); botTabs.add(t.id); }
+  if (!id || (id === seenBrowser && !again)) return;
+  if (id !== seenBrowser) {
+    seenBrowser = id;
+    leftTabs.clear();
+    browserUsed();
+    // Chrome answers before it has opened them all.
+    setTimeout(() => { noteLeftTabs({ again: true }).catch(() => {}); }, 15000).unref?.();
+  }
+  for (const t of ((await cdpTargets()) || []).filter((t) => t.type === "page" && t.webSocketDebuggerUrl && /^https?:/.test(t.url || "") && !botTabs.has(t.id))) {
+    const named = await cdpCall(t.webSocketDebuggerUrl, "Runtime.evaluate", { expression: "window.name", returnByValue: true }, 2000).catch(() => null);
+    if (!String(named?.result?.value || "").startsWith(TAB_MARKER)) leftTabs.add(t.id);
   }
 }
 // Every page open, and the bot's among them, its own tab first.
 async function tabsNow() {
   const pages = ((await cdpTargets()) || []).filter((t) => t.type === "page" && t.webSocketDebuggerUrl);
-  await claimRestored(pages);
   const mine = [];
   for (const t of pages) {
     const named = await cdpCall(t.webSocketDebuggerUrl, "Runtime.evaluate", { expression: "window.name", returnByValue: true }).catch(() => null);
     const name = String(named?.result?.value || "");
     if (name === TAB_MARKER) mine.unshift(t);
-    else if (name.startsWith(TAB_MARKER + ":") || botTabs.has(t.id)) mine.push(t);
+    else if (name.startsWith(TAB_MARKER + ":") || botTabs.has(t.id) || leftTabs.has(t.id)) mine.push(t);
   }
   const from = await openers();
   for (let i = 0; i < mine.length; i++) mine.push(...pages.filter((t) => !mine.includes(t) && from.get(t.id) === mine[i].id));
   return { pages, mine };
-}
-async function keepBotTabs() {
-  const { pages, mine } = await tabsNow();
-  if (!pages.length) return; // the browser is not there to ask
-  fs.writeFileSync(BOT_TABS_FILE, JSON.stringify(mine.map((t) => t.url)), { mode: 0o600 });
-}
-function keepBotTabsSoon() {
-  clearTimeout(keepTimer);
-  keepTimer = setTimeout(() => { keepBotTabs().catch(() => {}); }, 3000);
-  keepTimer.unref?.();
 }
 function browserUsed() { lastOnScreenAt = Date.now(); parked = false; }
 // A script drives this browser only over its debugging port or by the screen.
@@ -298,7 +292,7 @@ async function parkIdleTab() {
   if (parked || Date.now() - lastOnScreenAt < PARK_AFTER_MS) return;
   parked = true;
   const { mine } = await tabsNow();
-  botTabs.clear();
+  botTabs.clear(); leftTabs.clear();
   const [keep, ...extra] = mine;
   if (!keep) return;
   try {
@@ -309,7 +303,6 @@ async function parkIdleTab() {
     }
     await cdpCall(keep.webSocketDebuggerUrl, "Runtime.evaluate", { expression: `window.name = ${JSON.stringify(TAB_MARKER)}` });
     for (const t of extra) await fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${t.id}`);
-    keepBotTabsSoon();
     console.log(`[browser] tidied after ${PARK_AFTER_MS / 60000} quiet minutes: the bot's tab blank, ${extra.length} more closed`);
   } catch { for (const t of mine) botTabs.add(t.id); parked = false; /* a page mid-load or gone; the next round tries again */ }
 }
@@ -331,7 +324,7 @@ async function freeStuckTabs() {
       stuck = stuck.filter((_, n) => !says[n]);
     }
     for (const t of stuck) {
-      const theirs = port === CDP_PORT && !botTabs.has(t.id) && /^https?:/.test(t.url);
+      const theirs = port === CDP_PORT && !botTabs.has(t.id) && !leftTabs.has(t.id) && /^https?:/.test(t.url);
       // The new one first: closing the last tab closes the browser.
       if (theirs || pages.length === stuck.length) await fetch(`${at}/new?${encodeURIComponent(theirs ? t.url : "about:blank")}`, { method: "PUT" }).catch(() => {});
       await fetch(`${at}/close/${t.id}`).catch(() => {});
@@ -341,7 +334,7 @@ async function freeStuckTabs() {
   }
   return freed;
 }
-setInterval(() => { parkIdleTab().catch(() => {}); }, 60 * 1000).unref();
+setInterval(() => { noteLeftTabs().catch(() => {}).then(parkIdleTab).catch(() => {}); }, 60 * 1000).unref();
 // The screen's parts restarted when they stop answering (screen-watch.js).
 // The Mac's own browser (desktop mode) has no display of ours to watch.
 if (!DESKTOP) require("./screen-watch").startScreenWatch(CDP_PORT);
@@ -1028,7 +1021,9 @@ app.post("/browse", async (req, res) => {
   const hiddenWork = !onScreen && ["step", "batch", "read_pages"].includes(op);
   if (onScreen) { browserUsed(); hiddenDoneAt = 0; }
   if (hiddenWork) hiddenSteps++;
-  const before = onScreen ? new Set(await pageIds()) : null;
+  if (onScreen) await noteLeftTabs().catch(() => {});
+  const open = onScreen ? ((await cdpTargets()) || []).filter((t) => t.type === "page") : [];
+  const before = new Set(open.map((t) => t.id)), left = open.filter((t) => leftTabs.has(t.id)).map((t) => t.url);
   browseBusy++;
   try {
     // Someone watching on a phone asks for its shape every half minute (web
@@ -1040,7 +1035,7 @@ app.post("/browse", async (req, res) => {
     }
     if (engine === "headless") await ensureHeadless();
     const body = op === "batch" ? { op, steps, url, engine } : op === "read_pages" ? { op, urls, engine } : op === "where" ? { op, engine } : op === "settle" ? { op, site: String(site || ""), engine } : { op, step, engine };
-    const result = await browseRequest({ ...body, ...jobFields(req.body) }, timeout);
+    const result = await browseRequest({ ...body, ...jobFields(req.body), left }, timeout);
     res.json({ result });
   } catch (e) {
     res.json({ error: e.message });
@@ -1050,7 +1045,6 @@ app.post("/browse", async (req, res) => {
     if (onScreen) {
       browserUsed();
       if (before.size) for (const id of await pageIds()) if (!before.has(id)) botTabs.add(id);
-      keepBotTabsSoon();
     }
   }
 });

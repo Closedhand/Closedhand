@@ -75,6 +75,7 @@ _was = os.environ.get("CH_BROWSER_WAS")
 _done = []
 _at = None
 _behind = None
+_left = []
 # Browsers that could not be attached to, for the agent to look into
 # (server.js freeStuckTabs).
 _unreached = []
@@ -301,6 +302,10 @@ def _same_page(a, b):
     return a == b
 
 
+class NoPage(Exception):
+    """A step that names no page, in a job that has not opened one."""
+
+
 def _page(context, url=None):
     """Find the bot's tab, or claim one, and put it on `url` if asked.
 
@@ -347,6 +352,10 @@ def _page(context, url=None):
     free = [] if mine is not None else [p for p in context.pages if _OURS.match(p.url or "") and p not in taken
                                         and not str(names.get(p) or "").startswith(TAB_MARKER)]
     web = [p for p in free if re.match(r"^https?:", p.url or "")]
+    # Left from before the browser last started (server.js noteLeftTabs):
+    # gone on with only for the very page asked for.
+    left = [p for p in web if p.url in _left]
+    web = [p for p in web if p not in left or _same_page(p.url, url or _at or "")]
     # Its own page gone (closed, or blank after a quiet spell): opened again.
     if url is None and _at and (mine is None or mine.url == "about:blank"):
         on = [p for p in web if _site(p.url) == _site(_at)] if mine is None else []
@@ -362,6 +371,9 @@ def _page(context, url=None):
     # signing in on (2026-12-09).
     if mine is None and url is None:
         mine = web[-1] if web else None
+        if mine is None and left:
+            raise NoPage("No page is open for this job yet. Give the url of the page it is about. "
+                         "Only these are open, from some time ago: " + ", ".join(p.url[:200] for p in left[-5:]))
     # The chat's own tab, blank since a quiet spell, before one more is opened.
     if mine is None:
         mine = next((p for p, n in names.items() if n == TAB_MARKER and p.url == "about:blank"), None)
@@ -2093,7 +2105,7 @@ def serve():
     ({"id", "result"}). A request that fails drops the connection, so a Chrome
     that restarted is attached afresh on the next one.
     """
-    global _PERSIST, _job, _was, _done, _at, _behind
+    global _PERSIST, _job, _was, _done, _at, _behind, _left
     _PERSIST = True
     import signal
     import sys
@@ -2108,7 +2120,7 @@ def serve():
             continue
         engine = req.get("engine") or "visible"
         _job, _was, _done = req.get("job") or "", req.get("was"), req.get("done") or []
-        _at, _behind = req.get("at"), req.get("behind")
+        _at, _behind, _left = req.get("at"), req.get("behind"), req.get("left") or []
         _unreached.clear()
         try:
             if req.get("op") == "batch":
@@ -2125,7 +2137,7 @@ def serve():
             out = {"error": f"{type(e).__name__}: {e}"}
             # A page too slow to open says nothing about the connection, and
             # attaching again waits on that very page.
-            if type(e).__name__ != "TimeoutError":
+            if type(e).__name__ not in ("TimeoutError", "NoPage"):
                 _drop()
         sys.stdout.write(json.dumps({"id": req.get("id"), "result": out, "unreached": _unreached}, default=str) + "\n")
         sys.stdout.flush()

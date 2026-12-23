@@ -151,8 +151,8 @@ def ask(page, js, arg=None, timeout=0):
     return page.name
 h._ask = ask
 h._goto = lambda page, url, timeout=0: setattr(page, 'url', url)
-def on(job, url=None, was=None, at=None, behind=None, done=()):
-    h._job, h._was, h._at, h._behind, h._done = job, was, at, behind, list(done)
+def on(job, url=None, was=None, at=None, behind=None, done=(), left=()):
+    h._job, h._was, h._at, h._behind, h._done, h._left = job, was, at, behind, list(done), list(left)
     return h._page(ctx, url)
 theirs = Page('https://person.example/'); ctx.pages.append(theirs)
 shop = on('task', 'https://shop.example/basket')
@@ -175,6 +175,13 @@ new.close(); again = on('other', at='https://b.example/2'); assert again.url == 
 shop.url = 'about:blank'; assert on('next', at='https://a.example/1').url == 'https://a.example/1' and theirs.url == 'https://person.example/'
 shop.url, shop.name = 'about:blank', 'closedhand-bot'; h._last_tabs.clear(); n = len(ctx.pages)
 assert on('late', 'https://c.example/') is shop and len(ctx.pages) == n, 'a blank tab of Closedhand\'s is used before one more'
+ctx.pages[:] = [Page('https://travel.example/login')]; h._last_tabs.clear(); left = ['https://travel.example/login']
+try: on('order', left=left); assert False, 'took a tab left from before for its own page'
+except h.NoPage as e: assert 'Give the url' in str(e) and 'travel.example' in str(e)
+assert ctx.pages[0].name == '', 'and never marked it'
+basket = on('order', at='https://shop.example/basket', left=left); assert basket is not ctx.pages[0] and basket.url.endswith('/basket')
+assert on('trip', 'https://travel.example/search', left=left) is not ctx.pages[0], 'nor for its site'
+assert on('asked', 'https://travel.example/login', left=left) is ctx.pages[0], 'only for that very page'
 print('ok')
 `;
   const out = spawnSync("python3", ["-B", "-c", script], { cwd: ROOT, encoding: "utf8" });

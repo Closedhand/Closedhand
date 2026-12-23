@@ -304,3 +304,14 @@ print('ok')
   assert.equal(out.status, 0, out.stderr);
   assert.equal(out.stdout.trim(), "ok");
 });
+
+// An order read its basket, asked for "the page" and got another tab's sign-in (2026-12-23).
+test("a job that has read one page and opened none is on that page", () => {
+  engines._reset?.();
+  engines.readOne("reader", "https://shop.example/basket");
+  assert.equal(engines.carryOver("reader", "visible"), "https://shop.example/basket");
+  engines.ran("reader", "visible", "https://shop.example/checkout");
+  assert.equal(engines.carryOver("reader", "visible"), null, "once it has a page of its own, that one");
+  const handlers = require("node:fs").readFileSync(require("node:path").join(__dirname, "../lib/tools/handlers.js"), "utf8");
+  assert.match(handlers, /pages\.length === 1 && !walled\.length && !pages\[0\]\.error\) engines\.readOne/);
+});
