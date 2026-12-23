@@ -226,6 +226,50 @@ const PARK_AFTER_MS = 10 * 60 * 1000;
 let lastOnScreenAt = Date.now();
 let parked = false;
 const botTabs = new Set(); // tabs that opened during the bot's own steps
+// Which tabs are its own outlives the browser: started again after an update,
+// Chrome brings its old tabs back with new ids and no marks, and they were
+// taken for the person's and left open for good (2026-12-23). So their
+// addresses are kept beside the browser's own list of tabs, and the ones that
+// come back are claimed, each once, when a browser is first seen.
+const BOT_TABS_FILE = path.join(BROWSER_PROFILE, "closedhand-tabs.json");
+let seenBrowser = null, keepTimer = null;
+async function claimRestored(pages) {
+  const id = (await httpJson(`http://127.0.0.1:${CDP_PORT}/json/version`).catch(() => null))?.webSocketDebuggerUrl;
+  if (!id || id === seenBrowser) return;
+  seenBrowser = id;
+  let kept = [];
+  try { kept = JSON.parse(fs.readFileSync(BOT_TABS_FILE, "utf8")); } catch {}
+  if (!Array.isArray(kept)) return;
+  for (const t of pages) {
+    const at = kept.indexOf(t.url);
+    if (at >= 0) { kept.splice(at, 1); botTabs.add(t.id); }
+  }
+}
+// Every page open, and the bot's among them, its own tab first.
+async function tabsNow() {
+  const pages = ((await cdpTargets()) || []).filter((t) => t.type === "page" && t.webSocketDebuggerUrl);
+  await claimRestored(pages);
+  const mine = [];
+  for (const t of pages) {
+    const named = await cdpCall(t.webSocketDebuggerUrl, "Runtime.evaluate", { expression: "window.name", returnByValue: true }).catch(() => null);
+    const name = String(named?.result?.value || "");
+    if (name === TAB_MARKER) mine.unshift(t);
+    else if (name.startsWith(TAB_MARKER + ":") || botTabs.has(t.id)) mine.push(t);
+  }
+  const from = await openers();
+  for (let i = 0; i < mine.length; i++) mine.push(...pages.filter((t) => !mine.includes(t) && from.get(t.id) === mine[i].id));
+  return { pages, mine };
+}
+async function keepBotTabs() {
+  const { pages, mine } = await tabsNow();
+  if (!pages.length) return; // the browser is not there to ask
+  fs.writeFileSync(BOT_TABS_FILE, JSON.stringify(mine.map((t) => t.url)), { mode: 0o600 });
+}
+function keepBotTabsSoon() {
+  clearTimeout(keepTimer);
+  keepTimer = setTimeout(() => { keepBotTabs().catch(() => {}); }, 3000);
+  keepTimer.unref?.();
+}
 function browserUsed() { lastOnScreenAt = Date.now(); parked = false; }
 // A script drives this browser only over its debugging port or by the screen.
 const DRIVES_SCREEN = /CDP|9222|playwright|puppeteer|selenium|xdotool/i;
@@ -253,16 +297,7 @@ async function parkIdleTab() {
   if (await pointerMoved()) lastOnScreenAt = Date.now();
   if (parked || Date.now() - lastOnScreenAt < PARK_AFTER_MS) return;
   parked = true;
-  const pages = ((await cdpTargets()) || []).filter((t) => t.type === "page" && t.webSocketDebuggerUrl);
-  const mine = [];
-  for (const t of pages) {
-    const named = await cdpCall(t.webSocketDebuggerUrl, "Runtime.evaluate", { expression: "window.name", returnByValue: true }).catch(() => null);
-    const name = String(named?.result?.value || "");
-    if (name === TAB_MARKER) mine.unshift(t);
-    else if (name.startsWith(TAB_MARKER + ":") || botTabs.has(t.id)) mine.push(t);
-  }
-  const from = await openers();
-  for (let i = 0; i < mine.length; i++) mine.push(...pages.filter((t) => !mine.includes(t) && from.get(t.id) === mine[i].id));
+  const { mine } = await tabsNow();
   botTabs.clear();
   const [keep, ...extra] = mine;
   if (!keep) return;
@@ -274,6 +309,7 @@ async function parkIdleTab() {
     }
     await cdpCall(keep.webSocketDebuggerUrl, "Runtime.evaluate", { expression: `window.name = ${JSON.stringify(TAB_MARKER)}` });
     for (const t of extra) await fetch(`http://127.0.0.1:${CDP_PORT}/json/close/${t.id}`);
+    keepBotTabsSoon();
     console.log(`[browser] tidied after ${PARK_AFTER_MS / 60000} quiet minutes: the bot's tab blank, ${extra.length} more closed`);
   } catch { for (const t of mine) botTabs.add(t.id); parked = false; /* a page mid-load or gone; the next round tries again */ }
 }
@@ -1014,6 +1050,7 @@ app.post("/browse", async (req, res) => {
     if (onScreen) {
       browserUsed();
       if (before.size) for (const id of await pageIds()) if (!before.has(id)) botTabs.add(id);
+      keepBotTabsSoon();
     }
   }
 });

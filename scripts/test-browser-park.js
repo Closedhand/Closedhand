@@ -8,13 +8,15 @@ const vm = require("node:vm");
 const server = fs.readFileSync(path.join(__dirname, "../sandbox-image/agent/server.js"), "utf8");
 const helper = fs.readFileSync(path.join(__dirname, "../sandbox-image/agent/browser_helper.py"), "utf8");
 
-function parker(targets, names, { from = {}, pointer = ["x:5 y:5"] } = {}) {
+function parker(targets, names, { from = {}, pointer = ["x:5 y:5"], kept = {} } = {}) {
   const start = server.indexOf('const TAB_MARKER = "closedhand-bot";');
   const end = server.indexOf("setInterval(() => { parkIdleTab()", start);
   const calls = [], closed = [];
   let looks = 0;
   const box = {
-    console: { log() {} }, setTimeout: (f) => f(), Promise, JSON, Date, Map, Set, String, CDP_PORT: 9222,
+    console: { log() {} }, setTimeout: (f, ms) => (ms === 3000 ? {} : f()), clearTimeout() {}, Promise, JSON, Date, Map, Set, String, CDP_PORT: 9222,
+    path, BROWSER_PROFILE: "/profile",
+    fs: { readFileSync: () => { if (!kept.tabs) throw Error("none yet"); return kept.tabs; }, writeFileSync: (f, text) => { kept.tabs = text; } },
     cdpTargets: async () => targets,
     httpJson: async () => ({ webSocketDebuggerUrl: "browser" }),
     fetch: async (url) => { closed.push(url.split("/").pop()); },
@@ -26,7 +28,7 @@ function parker(targets, names, { from = {}, pointer = ["x:5 y:5"] } = {}) {
       return {};
     },
   };
-  vm.runInNewContext(server.slice(start, end) + "\nthis.park = parkIdleTab; this.idle = () => { lastOnScreenAt = 0; }; this.botTabs = botTabs; this.drives = DRIVES_SCREEN;", box);
+  vm.runInNewContext(server.slice(start, end) + "\nthis.park = parkIdleTab; this.idle = () => { lastOnScreenAt = 0; }; this.botTabs = botTabs; this.keep = keepBotTabs; this.drives = DRIVES_SCREEN;", box);
   return { box, calls, closed };
 }
 
@@ -71,6 +73,24 @@ test("a tab that lost its mark is still the bot's, and one is always kept", asyn
   await box.park();
   assert.deepEqual(closed, [], "closing the last tab would quit the browser");
   assert.ok(calls.some((c) => c.ws === "lost" && c.params.expression === 'window.name = "closedhand-bot"'));
+});
+
+// After an update Chrome brought eight old tabs back, unmarked, and none was
+// ever closed (2026-12-23).
+test("its own tabs are known again when the browser starts again; the person's, and a second page at the same address, are left", async () => {
+  const kept = {};
+  const first = parker([page("bot"), page("stray"), page("person")], { bot: "closedhand-bot" }, { kept });
+  first.box.botTabs.add("stray");
+  await first.box.keep();
+  assert.deepEqual(JSON.parse(kept.tabs), ["https://bot.example/", "https://stray.example/"], "only its own are written down");
+  const back = [page("a", "https://person.example/"), page("b", "https://bot.example/"), page("c", "https://stray.example/"), page("d", "https://stray.example/")];
+  const { box, calls, closed } = parker(back, {}, { kept });
+  box.idle(); await box.park();
+  assert.deepEqual(closed, ["c"]);
+  assert.deepEqual(calls.filter((c) => c.method === "Page.navigate").map((c) => c.ws), ["b"], "one of them stays, blank and marked");
+  const other = parker([page("e", "https://bot.example/")], {}, { kept: {} });
+  other.box.idle(); await other.box.park();
+  assert.equal(other.calls.filter((c) => c.method === "Page.navigate").length, 0, "nothing written down: nothing is taken for its own");
 });
 
 test("nothing is tidied while the person's pointer moves", async () => {

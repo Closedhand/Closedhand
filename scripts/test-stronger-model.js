@@ -44,7 +44,11 @@ test('the careful-thought check answers yes, no, or nothing', async () => {
 
 test('a task steps with the chat model and the stronger model writes its answer', () => {
   const agents = read('lib/agents.js');
-  assert.match(agents, /function thinkerFor\(userId, userStore, runtime\) \{\n\s+return runtime\?\.light \? null : getStrongerClient\(userId, userStore\);/, 'never for a routine');
+  const thinker = new Function('getStrongerClient', `${agents.match(/function thinkerFor[\s\S]*?\n\}/)[0]} return thinkerFor;`)(() => 'stronger');
+  assert.equal(thinker('u1', {}, { light: true }), null, 'never for a routine');
+  assert.equal(thinker('u1', {}, { request: { chat: {} } }), null, 'nor for a booking handed over from chat: "it is booked" goes out at once');
+  assert.equal(thinker('u1', {}, { request: { chat: {} }, thought: true }), 'stronger', 'a question that needs careful thought gets it');
+  assert.equal(thinker('u1', {}, {}), 'stronger', 'as does a task started elsewhere, where nothing judged it');
   // The steps: the chat model, quick for a question handed over for careful thought.
   assert.match(agents, /const quickSteps = currentTask\?\.runtime\?\.thought && thinkerFor\(userId, userStore, currentTask\?\.runtime\);\n\s+const \{ client: agentClient \} = getUserLLMClient\(userId, userStore\);/);
   assert.match(agents, /effort: quickSteps \? "fast" : currentTask\?\.runtime\?\.modelTier \|\| "default",/);
