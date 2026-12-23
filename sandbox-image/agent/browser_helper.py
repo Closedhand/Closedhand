@@ -1502,6 +1502,15 @@ def _do(page, context, step):
             try:
                 elements[index].click(timeout=timeout)
             except Exception as e:
+                # Pressed, with the page it leads to still opening when the
+                # time ran out: said as not pressed, "Add to basket" was
+                # pressed again and two were in the basket (2026-12-23).
+                if "click action done" in str(e):
+                    return dict({"clicked": True, "selector": selector, "index": index, "matches": len(elements),
+                                 "note": "Pressed. The page it leads to is still loading: wait for it or open it, and do not press again."}, **_where(page, context))
+                if "performing click action" in str(e):
+                    return dict({"clicked": None, "error": "It may have been pressed: the page stopped answering during the press. Look at what it would have changed before pressing again.",
+                                 "outline": _outline(page)}, **_where(page, context))
                 return dict({"clicked": False, "error": f"It could not be pressed, something may be over it: {str(e).split(chr(10))[0][:160]}",
                              "outline": _outline(page)}, **_where(page, context))
             page.wait_for_timeout(600)

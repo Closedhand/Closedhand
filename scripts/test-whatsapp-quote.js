@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { quoteOf, replyLine } = require('../lib/whatsapp-quote');
+const { unwrap, quoteOf, sentWith, replyLine } = require('../lib/whatsapp-quote');
 const rules = require('../lib/project-rules');
 
 const reply = (kind, quoted, extra = {}) => ({ [kind]: { text: 'Yes of course', caption: 'Yes of course', contextInfo: { quotedMessage: quoted, ...extra } } });
@@ -34,7 +34,8 @@ test('a picture or file with a caption carries its reply the same way', () => {
     assert.equal(quoteOf(reply(kind, { conversation: 'Which floor plan?' }))?.text, 'Which floor plan?', kind);
   }
   assert.equal(quoteOf({ conversation: 'no reply here' }), null);
-  assert.equal(quoteOf(reply('extendedTextMessage', { imageMessage: {} })), null, 'a quote with no words to show');
+  assert.equal(quoteOf(reply('extendedTextMessage', { senderKeyDistributionMessage: {} })), null, 'nothing a person sent');
+  assert.equal(quoteOf(reply('extendedTextMessage', { documentWithCaptionMessage: { message: { documentMessage: { caption: 'The lease' } } } })).text, 'The lease');
 });
 
 test("Closedhand's own message is named as its own, without the stamp", () => {
@@ -51,8 +52,45 @@ test('every chat stores its replies with the quote, named as that chat names peo
   assert.match(ingest, /const quote = quoteOf\(inner, _sentIds\)/);
   assert.match(ingest, /isSelfJid\(by\) \? "me"/, 'the person is "me", as their own messages are');
   assert.match(ingest, /const text = quote \? `\$\{replyLine\(quote, writer\)\}\\n\$\{said\}` : said;/);
-  assert.match(linked, /const quoted = media \? null : quoteOf\(unwrap\(msg\.message\), _sentIds\);/, 'the self-chat reads replies the same way');
+  assert.match(linked, /const bare = media \? null : quoteOf\(unwrap\(msg\.message\), _sentIds\);\n\s*const quoted = !bare\?\.noWords \? bare : await sentWith\(_ownerUserId, bare,/, 'the self-chat reads replies the same way');
+  assert.match(linked, /quoted\.own \? "your own message" : "an earlier message"/);
+  assert.match(ingest, /messageAssociation\?\.parentMessageKey\?\.id/, 'pictures sent together are stored as such');
   assert.ok(!/function extractQuoted/.test(linked), 'one reader of quotes');
+});
+
+// "Can you try doing this again", said to one of four pictures sent together,
+// reached Closedhand as those words alone: the picture replied to had no words
+// of its own, and the ones sent with it were on another (2026-12-23).
+test('a reply to something with no words is still a reply, and says what it is to', () => {
+  const said = (quoted) => quoteOf(reply('extendedTextMessage', quoted, { stanzaId: 'P2' }));
+  assert.deepEqual(said({ imageMessage: {} }), { text: '(a picture)', who: null, from: null, noWords: true, id: 'P2' });
+  for (const [quoted, text] of [[{ audioMessage: { ptt: true } }, '(a voice note)'], [{ documentMessage: { fileName: 'lease.pdf' } }, '(a file, lease.pdf)'],
+    [{ albumMessage: {} }, '(pictures sent together)'], [{ pollCreationMessageV3: { name: 'Which day?' } }, '(a poll, Which day?)'], [{ viewOnceMessage: { message: { videoMessage: {} } } }, '(a video)']]) assert.equal(said(quoted).text, text);
+  assert.equal(rules.splitReply(`${replyLine(said({ imageMessage: {} }), 'Ana')}\nlovely`).quoted, '(a picture)');
+});
+
+test('a reply to one of several pictures reads with the words sent with them', async () => {
+  const at = '2026-03-04T14:25:03.000Z';
+  const pic = (id, words = '', over = {}) => ({ external_id: `wa-${id}`, data: { id: `wa-${id}`, chat: 'self', sender: 'me', date: at, file: { kind: 'image' }, text: `[file: image.jpg]${words ? ' ' + words : ''}`, ...over } });
+  let rows = [];
+  const supabase = { from: () => { const tests = []; const q = { select: () => q,
+    eq: (k, v) => { tests.push((r) => (k === 'user_id' ? v === 'u1' : k === 'source' ? v === 'whatsapp' : k === 'external_id' ? r.external_id === v : r.data[k.slice(7)] === v)); return q; },
+    gte: (k, v) => { tests.push((r) => r.data.date >= v); return q; }, lte: (k, v) => { tests.push((r) => r.data.date <= v); return q; },
+    limit: async (n) => ({ data: rows.filter((r) => tests.every((t) => t(r))).slice(0, n) }) }; return q; } };
+  const to = (id, extra = {}) => sentWith('u1', { text: '(a picture)', who: null, from: null, noWords: true, id, ...extra }, { supabase, zone: async () => 'Europe/London' });
+  const asked = 'This lamp part did not fit. Can you find one that does? And buy it too';
+  rows = [pic('P1'), pic('P2'), pic('P3', asked), pic('P4'), pic('X1', 'a different day', { date: '2026-03-05T14:25:03.000Z' }), pic('X2', 'someone else', { chat: 'ana', sender: 'Ana' })];
+  const got = await to('P2');
+  assert.equal(got.text, asked);
+  assert.equal(got.own, true);
+  rows = [pic('P1', '', { album: 'A1' }), pic('P3', asked, { album: 'A1' }), pic('P9', 'another set', { album: 'A2' })];
+  assert.equal((await to('A1')).text, asked, 'or to the group itself');
+  rows = [pic('P1'), pic('P2')];
+  assert.equal((await to('P1')).text, '(2 pictures, sent 4 March at 14:25)', 'no words on any: how many and when');
+  assert.equal((await to('gone')).text, '(a picture)', 'not stored: what it is');
+  assert.equal((await to('P1', { who: 'Closedhand' })).text, '(a picture)');
+  rows = [pic('P1', '[replying to an earlier message: "which one?"]\nx', { text: '[replying to an earlier message: "which one?"]\n[file: image.jpg] this one' })];
+  assert.equal((await to('P1')).text, 'this one', 'its words, never the reply it was itself');
 });
 
 // An edit, or a delete for everyone, comes as an update naming the message,
@@ -70,8 +108,8 @@ test('a WhatsApp message edited or deleted for everyone after it was stored chan
     throw new Error(name);
   };
   const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: stored ? { data: stored } : null, error: null }) };
-  const box = { require: vmRequire, supabase: { from: () => query }, ingestMessages: async () => 1 };
-  vm.runInNewContext(take('function unwrap(') + take('function extractText(') + take('async function changeStored(') + '\nthis.changeStored = changeStored;', box);
+  const box = { require: vmRequire, supabase: { from: () => query }, ingestMessages: async () => 1, unwrap };
+  vm.runInNewContext(take('function extractText(') + take('async function changeStored(') + '\nthis.changeStored = changeStored;', box);
   const key = { remoteJid: 'friend@s.whatsapp.net', fromMe: true, id: 'ABC' };
   assert.equal(await box.changeStored('u1', key, { message: { editedMessage: { message: { conversation: 'is it the COE (certificate of eligibility)?' } } } }), true);
   const edited = saved.at(-1).items[0];
@@ -116,9 +154,9 @@ test('an edit sealed with its message\'s secret is opened and the stored copy fo
     require: (name) => name === '@whiskeysockets/baileys' ? { proto } : require(path.join(__dirname, '../lib/platforms', name)),
     _sentIds: new Set(['MINE1']), _sock: { user: { id: '447700900222:51@s.whatsapp.net', lid: '99887766:51@lid' } }, _ownerUserId: 'u1',
     changeStored: async (u, key, update) => { changes.push({ u, key, update }); return true; },
-    console: { log: () => {} }, Date, Buffer, Error, Number,
+    console: { log: () => {} }, Date, Buffer, Error, Number, unwrap,
   };
-  vm.runInNewContext(take('function unwrap(') + take('function bareJid(') + 'const _secrets = new Map();\nconst SECRET_KEEP_MS = 20 * 60 * 1000;\n'
+  vm.runInNewContext(take('function bareJid(') + 'const _secrets = new Map();\nconst SECRET_KEEP_MS = 20 * 60 * 1000;\n'
     + take('function keepSecret(') + take('async function followSecretEdit(') + '\nthis.keepSecret = keepSecret; this.followSecretEdit = followSecretEdit;', box);
   const edit = (target, sealed) => [{ key: { remoteJid: 'friend@lid', fromMe: true, id: 'EDIT1' }, messageTimestamp: 1795000000 },
     { targetMessageKey: target, secretEncType: proto.Message.SecretEncryptedMessage.SecretEncType.MESSAGE_EDIT, ...sealed }];

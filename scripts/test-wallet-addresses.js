@@ -101,7 +101,8 @@ test("fill_address types a saved address, says which are saved when the name is 
   assert.match(handlers, /wallet\.noteAddressFill\(userId, address\);/);
   const defs = read("lib/tools/definitions.js");
   assert.match(defs, /fill_address types one of the user's saved addresses into the delivery form on the page already open: their default \('home'\) unless the user asked for another saved one by its label/);
-  assert.match(defs, /A site that already has a card or delivery address chosen \(a signed-in account with one saved\) keeps its own: use fill_card or fill_address only where the page asks for one, or the user asked for a particular one from their Wallet\./, "the site's own card and address first");
+  assert.match(defs, /A delivery address the site has chosen stays: use fill_address only where the page asks for one or the user asked for another\./, "the site's own address first");
+  assert.match(defs, /The card is the user's own from their Wallet unless they named another: where the site has it saved \(the same last four digits\), choose it there, and use fill_card only where it does not\./, "and their own card, whoever's account it is");
   assert.match(defs, /address: \{\n\s*type: "string",\n\s*description: "For fill_address: which saved address, as 'home' or its label, e\.g\. 'work'\.",/);
 });
 

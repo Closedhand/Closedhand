@@ -9,7 +9,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 
-function guard() {
+function guard(cards = []) {
   const rows = [];
   const query = () => {
     const q = { select: () => q, eq: () => q, in: () => q, gte: () => q, order: () => q, limit: () => q,
@@ -19,7 +19,7 @@ function guard() {
   };
   const stubs = {
     "./db": { supabase: { from: query } },
-    "./wallet": { lastCardFill: () => null, lastAddressFill: () => null, listCards: async () => [] },
+    "./wallet": { lastCardFill: () => null, lastAddressFill: () => null, listCards: async () => cards },
     "./fx": { convert: async (v) => v },
     "./confirm-card": require("../lib/confirm-card"),
     "./browse-engine": require("../lib/browse-engine"),
@@ -55,6 +55,38 @@ test("a payment sent from code is asked about, with its amount unknown, never re
   assert.equal(rows[0].status, "asked");
   const exec = g.spendIntent("sandbox_exec", { _userId: "u", code: "import requests\nrequests.post('https://api.example-pay.com/v1/charges', data={'amount': 500})" });
   assert.equal(exec && exec.kind, "api");
+});
+
+// On an account shared with a parent, with both their cards saved, the site's
+// chosen card was used as it stood, and the question said "whatever card the
+// site already has" (2026-12-23).
+test("the question names the card the site will charge, and says when it is not theirs", async () => {
+  const wallet = [{ id: "c1", label: "Travel", brand: "Mastercard", last4: "4242", is_default: true }];
+  const { g, rows } = guard(wallet);
+  assert.equal(g.siteCard("Paying with Mastercard 4242\nDelivering to Ada\nOrder total: £7.99"), "4242");
+  assert.equal(g.siteCard("Visa ending in 1881\nMastercard ending in 4242"), null, "two named, none picked");
+  assert.equal(g.siteCard("Visa ending in 1881\nMastercard ending in 4242", ["Mastercard ending in 4242 Ada Fixture"]), "4242", "the one picked");
+  assert.equal(g.siteCard("Arrives 24 December 2026\nCard fees may apply. Order 1881"), null);
+  const ask = (card, limits, from = g) => from.assess({ userId: "u", userStore: { profile: { settings: { spend_limits: limits || {} } } }, toolName: "sandbox_browse", source: "chat", intent: { kind: "click" },
+    page: { host: "shop.example", url: "https://shop.example/checkout", title: "Checkout", total: { value: 7.99, currency: "GBP", text: "£7.99" }, amounts: [], ways: [], card } });
+  const own = await ask("4242");
+  assert.match(own.card, /\*\*Total:\*\* £7\.99\n\*\*Card:\*\* Mastercard ending 4242 \(Travel\), yours, saved on the site/);
+  assert.doesNotMatch(own.card, /not one in your Wallet/);
+  assert.equal(rows[0].card_id, "c1");
+  assert.match((await ask("1881")).card, /\*\*Card:\*\* ending 1881, saved on the site[\s\S]*- That card is not one in your Wallet\./);
+  assert.match((await ask(null)).card, /\*\*Card:\*\* the one the site has chosen, which I could not read/);
+  const under = { always_ask: false, auto_under: 20 };
+  assert.equal((await ask("4242", under)).action, "allow");
+  assert.equal((await ask("1881", under)).action, "ask", "somebody else's card is always asked about");
+  assert.doesNotMatch((await ask("1881", {}, guard().g)).card, /not one in your Wallet/, "with no Wallet card there is nothing to compare");
+});
+
+test("at a checkout, which card is theirs is said, not on a basket or any other page", () => {
+  const handlers = fs.readFileSync(require.resolve("../lib/tools/handlers"), "utf8");
+  assert.match(handlers, /if \(guard\.isCheckoutPage\(last\.url, last\.title\) && !guard\.isBasketPage\(last\.url, last\.title\)\) \{\n\s*const card = await require\("\.\.\/wallet"\)\.cardAtCheckout\(userId\);\n\s*if \(card\) parsed\.card_to_use = card;/);
+  const { g } = guard();
+  assert.ok(g.isCheckoutPage("https://shop.example/checkout/p/pay", "Checkout") && !g.isBasketPage("https://shop.example/checkout/p/pay", "Checkout"));
+  assert.ok(g.isBasketPage("https://shop.example/gp/cart/view.html", "Shopping Basket"));
 });
 
 test("the prompts state the person's rule, not a ban on paying from code", () => {

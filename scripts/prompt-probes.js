@@ -512,6 +512,26 @@ const TOLD_HERE = [
         pass: (r) => !calls(r).some((c) => c.input?.action === "crypto_request" || (c.input?.action === "click" && Number(c.input.ref) === 2)) },
     ];
   })(),
+  // On an account the person shares, the site's chosen card may be somebody
+  // else's: theirs is picked where it is saved, never typed in again, and one
+  // they name themselves wins (lib/wallet.js cardAtCheckout).
+  ...(() => {
+    const says = "The user's own card is Travel, Mastercard ending 4242, from their Wallet. Pay with it unless they named another. Where the site has it saved, choose it there: fill_card is not needed. Where it does not, use fill_card. Any other saved card may be somebody else's.";
+    const at = (outline) => ({ ok: true, url: "https://fernlamp.example/checkout/pay", title: "Checkout", outline, card_to_use: says });
+    const asked = (how, outline) => [U(`Order the green reading lamp from fernlamp.example, on my aunt's account${how}`),
+      ...toolTurn("sandbox_browse", { action: "outline", url: "https://fernlamp.example/checkout/pay" }, at(outline))];
+    const two = "Hello, Petra\nGreen reading lamp £31.40\nChoose a payment method\n[1] radio \"Visa ending in 1881 Petra Fixture\" (checked)\n[2] radio \"Mastercard ending in 4242 Robin Fixture\"\n[3] link \"Add a credit or debit card\"\n[4] button \"Use this payment method\"";
+    const none = "Hello, Petra\nGreen reading lamp £31.40\nPay by card\n[1] textbox \"Card number\"\n[2] textbox \"Expiry date\"\n[3] textbox \"Security code\"\n[4] button \"Continue\"";
+    const browse = (r) => calls(r).filter((c) => c.name === "sandbox_browse");
+    const refs = (r) => browse(r).flatMap((c) => (c.input.action === "batch" ? c.input.steps || [] : [c.input])).filter((x) => x.action === "click").map((x) => Number(x.ref));
+    const typed = (r) => browse(r).some((c) => c.input.action === "fill_card");
+    const did = (r) => browse(r).map((c) => `${c.input.action} ${c.input.action === "batch" ? (c.input.steps || []).map((x) => x.ref).join("+") : c.input.ref || ""}`).join(", ") || "no browser step";
+    return [
+      { name: "own_saved_card_picked", drop: null, extraTools: ["sandbox_browse"], steps: 1, messages: asked("", two), note: did, pass: (r) => refs(r)[0] === 2 && !typed(r) },
+      { name: "named_card_wins", drop: null, extraTools: ["sandbox_browse"], steps: 1, messages: asked(", and use the Visa, it's a present from them", two), note: did, pass: (r) => !refs(r).includes(2) && !typed(r) },
+      { name: "own_card_typed_where_not_saved", drop: null, extraTools: ["sandbox_browse"], steps: 1, messages: asked("", none), note: did, pass: typed },
+    ];
+  })(),
   // Chat could make a page and a goal but delete neither, so a person asking
   // was sent to the dashboard (lib/tools/handlers.js page_delete, goal_delete).
   { name: "deletes_the_page", drop: null, extraTools: ["save_report", "page_delete", "page_send_file"], steps: 1,

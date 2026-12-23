@@ -243,6 +243,18 @@ print('ok')
 
 // Tabs piled up: a page that failed to open left its blank tab unclaimed and
 // the next step opened another. A page drawn late was read empty.
+//
+// A press that went through, its page still opening when the time ran out, was
+// said to have failed: pressed again, two went in the basket (2026-12-23).
+test("a press that went through is said to have, though the page it opens is still loading", () => {
+  const helper = read("sandbox-image/agent/browser_helper.py");
+  const press = helper.slice(helper.indexOf("elements[index].click(timeout=timeout)"), helper.indexOf("page.wait_for_timeout(600)", helper.indexOf("elements[index].click(timeout=timeout)")));
+  const went = press.indexOf('if "click action done" in str(e)'), may = press.indexOf('if "performing click action" in str(e)'), not = press.indexOf('"clicked": False');
+  assert.ok(went > 0 && went < may && may < not);
+  assert.match(press.slice(went, may), /"clicked": True[\s\S]*do not press again/);
+  assert.match(press.slice(may, not), /"clicked": None, "error": "It may have been pressed/);
+  assert.match(read("lib/tools/handlers.js"), /What was pressed may have gone through\. Open the page again and look/);
+});
 test("a page that fails to open keeps its tab, blank tabs are closed, and a page drawn late is waited for", () => {
   const { spawnSync } = require("node:child_process");
   const script = String.raw`
