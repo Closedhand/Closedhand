@@ -851,7 +851,7 @@ test("a message carrying on what the main chat just said stays there, unless tha
     assert.equal((await quiet.projects.fileTurn("u1", "what's the latest on the house move?")).how, "topic");
     assert.equal(quiet.asked.length, before + 1);
   } finally { ctx.store = was; }
-  assert.match(read("lib/projects.js"), /Promise\.all\(\[said \? carriesOnMain\(userId, said, rest\) : false, aboutWhich\(userId, candidates, rest\)\]\)/, "both asked at once, so it adds no wait");
+  assert.match(read("lib/projects.js"), /Promise\.all\(\[said \? carriesOnMain\(userId, said, rest\) : false, aboutWhich\(userId, candidates, rest, said\)\]\)/, "both asked at once, so it adds no wait");
 });
 
 // Which project a message belongs to was asked one question after another:
@@ -1434,6 +1434,36 @@ test("a message names a project misspelt and still finds it, and no near word st
   assert.deepEqual(named("did the cpx come back?"), ["Moving abroad"], "a word in capitals is a name");
   assert.deepEqual(named("will you pay it"), [], "the first word of a line is not a name");
   assert.deepEqual(named("ines sent the cpx"), ["Moving abroad", "Dental treatment"], "the one sharing most comes first");
+});
+
+test("an ordinary word that starts a sentence or a quote is no name, so it files nothing", () => {
+  const { _aboutProjects: aboutProjects } = loadProjects([]).projects;
+  const rows = [{ status: "active", name: "Moving abroad", summary: "Form sent. They have it.", state: { people: [{ name: "Fixture Rail (for Sampleton)" }], facts: ["Its title reads, word for word: 'What the applicant earns'.", "Seen by Dr. Halden. Surely fine."], open: [] } }];
+  const names = (text) => aboutProjects(rows, [text]).map((p) => p.name);
+  assert.deepEqual(names("For 1, what exactly do they want? Surely I already sent them everything"), []);
+  assert.deepEqual(names("has halden seen it"), ["Moving abroad"], "a name after Dr. still is one");
+});
+
+test("a message pointing at something just listed is judged with the list, and a project put away by its date comes back", async () => {
+  const ctx = require("../lib/context"), was = ctx.store;
+  const order = (extra = {}) => ({ id: "cccc3333-order", name: "Harbourline wholesale order", emoji: "🎁", about: "Kettles for Harbourline.", state: { open: ["Get the freight paid"] }, context: [], status: "archived", expected_end: iso(Date.now() - 5 * DAY), archived_at: iso(Date.now() - 2 * DAY), last_touched: iso(Date.now() - 6 * DAY), created_at: iso(Date.now() - 30 * DAY), ...extra });
+  const list = "1. Mira, Harbourline: wants shipment data.\n2. Lou: when does the parcel land.";
+  ctx.store = { conversations: { u1: [{ role: "user", content: "What needs a reply?", ts: iso(Date.now() - 3 * 60000) }, { role: "assistant", content: list, ts: iso(Date.now() - 2 * 60000) }] } };
+  const text = "For 1, what exactly do they want? I sent them everything";
+  try {
+    const back = loadProjects([move(), order()], '{"carries_on":true,"project":1}');
+    await back.projects.warm("u1");
+    const filed = await back.projects.fileTurn("u1", text);
+    assert.equal(filed && filed.project.name, "Harbourline wholesale order");
+    assert.equal(back.rows.find((r) => r.emoji === "🎁").status, "active", "and it is open again");
+    const judged = back.asked.map((a) => JSON.parse(a)).find((a) => a.projects);
+    assert.deepEqual(judged.projects.map((p) => p.name), ["Harbourline wholesale order"], "only what the list names");
+    assert.equal(judged.recent_conversation.at(-1).text, list);
+    // Put away by the person, it stays away.
+    const theirs = loadProjects([move(), order({ expected_end: null })], '{"carries_on":true,"project":1}');
+    await theirs.projects.warm("u1");
+    assert.equal(await theirs.projects.fileTurn("u1", text), null);
+  } finally { ctx.store = was; }
 });
 
 test("a turn sees what its other conversations with them said in the last half hour", async () => {
