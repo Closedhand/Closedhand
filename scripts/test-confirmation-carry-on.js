@@ -67,6 +67,17 @@ test("a no carries on too, with the held call marked declined and not run", asyn
   assert.match(opts.resume.messages.at(-1).content[1].content, /"declined":true[\s\S]*The person said no/);
 });
 
+test("a plain no to paying ends the paying in what follows, one that says how else does not", async () => {
+  for (const [said, spend, ends] of [["No", { ledgerId: null }, true], ["no thanks", { ledgerId: null }, true], ["No, use my other card", { ledgerId: null }, false], ["No", null, false]]) {
+    const c = loadConfirmation({ ...held(), spend });
+    await c.handleConfirmation("u1", "self", said);
+    if (c.asked[0]) assert.equal(c.asked[0][5].resume.noSpend, ends, said);
+    else assert.equal(ends, false, said);
+  }
+  const engine = require("node:fs").readFileSync(require.resolve("../lib/engine"), "utf8");
+  assert.match(engine, /if \(intent && opts\.resume\?\.noSpend\) \{[\s\S]{0,200}spendGuard\.SAID_NO[\s\S]{0,60}continue;/);
+});
+
 // "No" once took 18 s, under "Thinking…", to say "Left them alone". Its line
 // now goes at once, and the chat carries on quietly, saying more only if the
 // message asked for more: deciding that elsewhere dropped half of "What time

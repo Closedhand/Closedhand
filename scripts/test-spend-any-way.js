@@ -76,13 +76,16 @@ test("the question names the card the site will charge, and says when it is not 
   assert.match(own.card, /\*\*Total:\*\* £7\.99\n\*\*Delivering to:\*\* Ada Fixture, 1 High Street\n\*\*Card:\*\* Mastercard ending 4242 \(Travel\), yours, saved on the site/);
   assert.doesNotMatch(own.card, /not one in your Wallet/);
   assert.equal(rows[0].card_id, "c1");
-  const pressing = async (button) => (await g.assess({ userId: "u", userStore: { profile: { settings: { spend_limits: {} } } }, toolName: "sandbox_browse", source: "chat", intent: { kind: "click", button }, page: { host: "shop.example", title: "Checkout" } })).card;
+  const pressing = async (button) => (await g.assess({ userId: "u", userStore: { profile: { settings: { spend_limits: {} } } }, toolName: "sandbox_browse", source: "chat", intent: { kind: "click", button }, page: { host: "shop.example", title: "Checkout", card: "4242" } })).card;
   assert.match(await pressing("Buy now"), /\n\*\*Button:\*\* "Buy now"\n/, "what is about to be pressed is shown");
   assert.doesNotMatch(await pressing(""), /Button:/);
   assert.match((await ask("1881")).card, /\*\*Card:\*\* ending 1881, saved on the site[\s\S]*- That card is not one in your Wallet\./);
   assert.equal(asked.length, 1, "their own card needs no telling");
   assert.match(asked[0], /set to a card ending 1881, which is not one of theirs\. Choose their own card on the page first \(Mastercard ending 4242\)/);
+  assert.match((await g.assess({ userId: "u", userStore: {}, toolName: "sandbox_browse", source: "chat", intent: { kind: "click", unseen: true }, page: { host: "shop.example" } })).message, /Go to the checkout on its own first/);
   assert.match((await ask(null)).card, /\*\*Card:\*\* the one the site has chosen, which I could not read/);
+  assert.equal(asked.length, 2);
+  assert.match(asked[1], /does not say which card it will charge\. .*theirs \(Mastercard ending 4242\)/, "looked for before they are asked");
   const under = { always_ask: false, auto_under: 20 };
   assert.equal((await ask("4242", under)).action, "allow");
   assert.equal((await ask("1881", under)).action, "ask", "somebody else's card is always asked about");

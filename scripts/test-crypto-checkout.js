@@ -244,10 +244,12 @@ test("an order with crypto picked goes ahead, one with a card beside it is asked
   const assess = (ways, host = "fernlamp.example") => guard.assess({ userId: "u9", userStore: {}, toolName: "sandbox_browse", source: "chat", intent: { kind: "click" }, page: { host, title: "Checkout", total: { value: 31.4, currency: "GBP", text: "£31.40" }, amounts: [], ways } });
   assert.equal((await assess(["Bitcoin (BTC)"])).action, "allow");
   assert.equal(rows.length, 0, "nothing is spent, so nothing is written down yet");
-  assert.equal((await assess(["Bitcoin", "Card ending 4242"])).action, "ask");
-  assert.equal((await assess(["Card"])).action, "ask");
-  assert.equal((await assess([])).action, "ask");
-  assert.equal((await assess(["Bitcoin"], "coinbase.com")).action, "ask");
+  // With a card in the Wallet and none named on the page, the task looks for it once first.
+  const asks = async (ways, host) => { const v = await assess(ways, host); return v.action === "refuse" && /does not say which card/.test(v.message) ? (await assess(ways, host)).action : v.action; };
+  assert.equal(await asks(["Bitcoin", "Card ending 4242"]), "ask");
+  assert.equal(await asks(["Card"]), "ask");
+  assert.equal(await asks([]), "ask");
+  assert.equal(await asks(["Bitcoin"], "coinbase.com"), "ask");
 });
 
 test("the wallet page opens a wallet and nothing else, and an old request can't be paid from it", () => {

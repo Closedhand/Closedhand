@@ -135,6 +135,20 @@ test('a click picked by a selector is judged by what the page says it is', async
   assert.ok(await judged(links, { action: 'batch', steps: [click('a[href*="/pay?"]'), click('button.pay')] }), 'what comes after it is judged by itself');
   g.notePage('u', SPC, 'Place Your Order');
   assert.ok(g.spendIntent('sandbox_browse', { ...click('a[href*="/pay?"]'), _userId: 'u' }), 'and what was read is forgotten once the page may have changed');
+  // The way from the basket to the checkout, picked by the page's own code for
+  // it, was put to the person as the payment (2026-12-23).
+  const CART = 'https://shop.example/gp/cart/view.html', out = click('#sc-buy-box-ptc-button input');
+  const inBasket = async (step, says = 'button "Proceed to Checkout"') => {
+    g.notePage('u', CART, 'Shopping Basket'); page = says;
+    await g.nameTargets('u', 'sandbox_browse', step);
+    return g.spendIntent('sandbox_browse', { ...step, _userId: 'u' });
+  };
+  assert.equal(await inBasket(out), null);
+  assert.equal(await inBasket({ action: 'batch', steps: [out, { action: 'wait_for', selector: 'body' }, { action: 'scrape_text' }] }), null);
+  assert.equal(await inBasket({ action: 'batch', url: CART + '?ref=x', steps: [out, { action: 'outline' }] }), null, 'nor with the basket opened again first');
+  assert.equal((await inBasket({ action: 'batch', steps: [out, click('#go')] })).unseen, true, 'and pressing on from there is not put to them unseen');
+  assert.ok(await inBasket({ action: 'batch', steps: [out] }, 'button "Buy now"'));
+  assert.ok(await inBasket({ action: 'batch', url: 'https://shop.example/checkout', steps: [out] }), 'another page opened first was not read');
   asked = 0; g.notePage('u', 'https://shop.example/dp/1', 'A lamp');
   await g.nameTargets('u', 'sandbox_browse', click('#x'));
   assert.equal(asked, 0, 'only on a checkout');
