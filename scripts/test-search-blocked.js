@@ -98,12 +98,12 @@ test("a check rests that engine and the next one answers", quiet(async () => {
   assert.deepEqual(w.asked, ["ddg", "brave"]);
 
   w.asked.length = 0;
-  await search("harbour line fares");
+  await search("harbour fares");
   assert.deepEqual(w.asked, ["brave"], "DuckDuckGo is resting, and Brave answered last so goes first");
 
   w.pass(16 * 60000);
   w.asked.length = 0;
-  const later = await search("harbour line fares");
+  const later = await search("harbour fares");
   assert.deepEqual(w.asked, ["brave", "lite", "bing", "ddg"]);
   assert.equal(later.source, "DuckDuckGo", "after its rest DuckDuckGo answers again, now Brave, the Lite page and Bing are checking");
 }));
@@ -127,14 +127,14 @@ test("requests to one engine are spaced out, and a repeated search is answered f
   const w = world({ ddg: [{ statusCode: 200, body: ddgPage }], brave: [{ statusCode: 200, body: bravePage }] });
   const waited = [];
   const search = createFreeSearch({ get: w.get, now: w.now, wait: async (ms) => { waited.push(ms); w.pass(ms); } });
-  await search("harbour line fares");
+  await search("harbour fares");
   await search("kestrel point");
   assert.deepEqual(waited, [2000], "the second request to DuckDuckGo waits out the gap");
   w.asked.length = 0;
-  await search("Harbour line fares ");
+  await search("Harbour fares ");
   assert.deepEqual(w.asked, [], "the same search within ten minutes is not asked again");
   w.pass(10 * 60000);
-  await search("harbour line fares");
+  await search("harbour fares");
   assert.deepEqual(w.asked, ["ddg"]);
 });
 
@@ -249,6 +249,25 @@ test("when DuckDuckGo, Brave and the Lite page all check, Bing answers", quiet(a
   assert.deepEqual(w.asked, ["ddg", "brave", "lite", "bing"]);
   assert.equal(got.source, "Bing");
   assert.equal(got.results[0].url, "https://quay.example.org/kestrel-timetable");
+}));
+
+// Bing searched one word of what it was asked: "best ramen in Soho" came back
+// as dictionary pages for "best", and went on as the answer (2026-12-24).
+test("results about one word of the search are not its answer: the next engine is asked, and none left says so", quiet(async () => {
+  const { aboutSearch } = require("../lib/web-search-fallback");
+  const page = (title, url, snippet) => ({ title, url, snippet });
+  const dictionary = [page("BEST | English meaning", "https://dictionary.example/best", "Of the highest quality."), page("Ferry - definition", "https://dictionary.example/ferry", "A boat.")];
+  assert.equal(aboutSearch("best ferry cafe in Kestrel Point", dictionary), false);
+  assert.equal(aboutSearch("best ferry cafe in Kestrel Point", [...dictionary, page("Cafés at Kestrel Point", "https://quay.example/eat", "")]), true, "one good result is enough");
+  assert.equal(aboutSearch("train strikes this week Kestrel", [page("Rail strike dates", "https://rail.example/kestrel-trains", "")]), true, "one or many, and words in the address");
+  assert.equal(aboutSearch("kestrel weather", dictionary), true, "too few words to judge by");
+  assert.equal(aboutSearch("東京 駅 ラーメン おすすめ", dictionary), true, "nor a script without spaces");
+
+  const w = world({ ddg: [{ statusCode: 200, body: ddgPage }], brave: [{ statusCode: 200, body: bravePage }] });
+  const got = await createFreeSearch({ get: w.get, now: w.now, wait: w.wait })("kestrel point ferries crossings");
+  assert.deepEqual([w.asked, got.source], [["ddg", "brave"], "Brave"]);
+  const none = world({ ddg: [{ statusCode: 202, body: ddgCheck }], brave: [{ statusCode: 429, body: braveCheck }], lite: [{ statusCode: 202, body: ddgCheck }], bing: [{ statusCode: 200, body: bingPage }] });
+  await assert.rejects(createFreeSearch({ get: none.get, now: none.now, wait: none.wait })("passport renewal fee online"), /web search is unavailable/);
 }));
 
 // Photos rather than pages come from Wikimedia Commons: still photos only,
