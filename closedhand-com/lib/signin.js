@@ -128,7 +128,7 @@ function register(app, { db, sessions, baseUrl, clients, request = fetch, pepper
       const owner = claiming ? await ownerFor(db, identity) : await findOwner(db, identity);
       // Said on the pages that can say it; from any other, on My Account.
       const says = /^\/(open|account|carry-on|subscribe|assistant-email\/confirm)(?=[?#]|$)/.test(back);
-      if (!owner) return res.redirect(navigation.noAccount(says ? back : '/account', key));
+      if (!owner) { sessions.keepNewcomer(res, identity); return res.redirect(navigation.noAccount(says ? back : '/account', key)); }
       visits?.record(req, 'signin', { path: back.split(/[?#]/)[0], detail: claiming ? key + ', to claim a personal URL' : key, owner });
       sessions.signIn(res, owner);
       res.redirect(back);

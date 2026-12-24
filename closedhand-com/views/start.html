@@ -53,16 +53,17 @@
          computer has claimed it. -->
     <section class="card" id="held" hidden>
       <p class="address" id="held-address"></p>
-      <p class="address-note">Your personal URL</p>
+      <p class="address-note" id="held-address-note">Your personal URL</p>
       <h2 id="held-title"></h2>
       <p id="held-how"></p>
       <div class="stack">
         <a class="btn btn-primary computer-only" id="get" href="/#ways">Get Closedhand</a>
         <a class="btn btn-primary" id="open" href="/open" hidden>Open Closedhand</a>
+        <button class="btn btn-primary" id="send-first" type="button" data-send-link hidden><span class="send-link-words">Send yourself the link</span></button>
         <button class="btn handheld-only" id="again" type="button">Send the email again</button>
       </div>
       <button class="have-it handheld-only" id="send" type="button" data-send-link><span class="send-link-words">Or send yourself the link</span></button>
-      <div class="who" style="margin:1rem 0 0"><span id="held-who"></span><a href="/start?choose=1">Use another account</a></div>
+      <div class="who" id="held-signed-in" style="margin:1rem 0 0"><span id="held-who"></span><a href="/start?choose=1">Use another account</a></div>
     </section>
 
     <p class="status" id="status" role="status" aria-live="polite">Checking…</p>

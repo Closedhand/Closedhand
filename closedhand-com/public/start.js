@@ -10,6 +10,8 @@
   const show = screen => { for (const id of ['outside', 'signup', 'held']) $(id).hidden = id !== screen; };
   const query = new URLSearchParams(location.search), choosing = query.get('choose') === '1';
   const handheld = document.documentElement.classList.contains('handheld');
+  // Opened from the email the sign-up sends (lib/signup-email.js).
+  const sent = query.get('sent') === '1';
   const providerName = p => (p === 'microsoft' ? 'Microsoft' : 'Google');
   const HERE = location.origin + '/start';
 
@@ -43,7 +45,7 @@
   async function post(body) {
     const r = await fetch('/api/phone-signup', { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
     const data = await r.json();
-    if (!r.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+    if (!r.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { status: r.status });
     return data;
   }
 
@@ -70,6 +72,21 @@
     say('');
     clearTimeout(timer); timer = setTimeout(waiting, 10000);
   }
+  // The email opened on the phone it was sent from: its download is for a
+  // computer, so this gives the ways to get there, whoever is signed in here.
+  function wrongDevice(data) {
+    show('held');
+    $('title').textContent = 'Open this on your computer';
+    $('lede').textContent = 'Closedhand runs on a Mac, Windows or Linux computer, and you talk to it from your phone.';
+    $('held-address').textContent = data.held || '';
+    $('held-address').hidden = $('held-address-note').hidden = !data.held;
+    $('held-title').textContent = 'Open the same email there';
+    $('held-how').textContent = 'Or send yourself the link and open that instead. During setup, sign in with the account the email names and your personal URL is there for you.';
+    $('again').hidden = $('held-signed-in').hidden = $('send').hidden = true;
+    $('send-first').hidden = false;
+    say('');
+    if (data.held) { clearTimeout(timer); timer = setTimeout(waiting, 10000); }
+  }
   // The URL works as soon as setup claims it, with steps still to do on the
   // computer, so this offers Closedhand and never opens it by itself.
   function ready() {
@@ -77,7 +94,7 @@
     $('lede').textContent = 'Closedhand is connected on your computer.';
     $('held-title').textContent = 'Finish setup on your computer first';
     $('held-how').textContent = 'Closedhand says hello there once setup is done. After that, open Closedhand here too.';
-    $('again').hidden = $('get').hidden = $('send').hidden = true;
+    $('again').hidden = $('get').hidden = $('send').hidden = $('send-first').hidden = true;
     $('open').hidden = false;
     say('');
   }
@@ -99,8 +116,10 @@
       const data = await post({ acceptedTerms: true });
       agreed.set(false);
       if (data.setUp) return location.replace('/open');
+      // Claiming signed them in: the page opens again as theirs, its header too.
+      if (who.newcomer) return location.replace('/start');
       held(data.address, data.emailed);
-    } catch (e) { form(); say(e.message, true); }
+    } catch (e) { if (e.status === 401) who = null; form(); say(e.message, true); }
     finally { if (button) button.disabled = false; }
   }
   $('claim').addEventListener('click', function () { if (ticked()) claim(this); });
@@ -124,15 +143,20 @@
   }
 
   (async () => {
+    if (sent && !handheld) return location.replace('/#ways');
     let data;
     try {
       const r = await fetch('/api/account', { cache: 'no-store' });
       if (!r.ok) throw new Error();
       data = await r.json();
     } catch (_) { return say('Couldn’t check just now. Please try again.', true); }
-    const signedIn = data.signedIn && data.provider !== 'anonymous' && !choosing;
+    // Signed in under Sign in a moment ago, with no account found: only the
+    // Terms are left, and the account is made by claiming.
+    const newcomer = !data.signedIn && !choosing && handheld ? data.newcomer : null;
+    const signedIn = !!newcomer || (data.signedIn && data.provider !== 'anonymous' && !choosing);
     if (data.signedIn && data.address && !choosing) return location.replace('/open');
-    if (signedIn) who = { provider: data.provider, email: data.email };
+    if (sent && !choosing) return wrongDevice(data);
+    if (signedIn) who = newcomer ? { ...newcomer, newcomer: true } : { provider: data.provider, email: data.email };
     if (signedIn && data.held) return held(data.held, data.heldEmailed);
     // A computer signs up in setup itself.
     if (!signedIn && !handheld) return location.replace('/#ways');

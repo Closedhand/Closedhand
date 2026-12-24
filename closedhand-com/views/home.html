@@ -1456,7 +1456,11 @@ body.chat-active .mon-area { display:none; }
   }); });
   // Sent here for the ways to get Closedhand (every "Get Closedhand", and
   // /install opened in a browser): the line for this computer is open.
-  if (location.hash === '#ways') document.getElementById('wayDocker').open = true;
+  // On a phone those ways don't show: the card that says to use a computer does.
+  if (location.hash === '#ways') {
+    document.getElementById('wayDocker').open = true;
+    if (document.documentElement.classList.contains('handheld')) document.getElementById('firstSteps').scrollIntoView({ block: 'center' });
+  }
   // Pressed: the smoke ring swells once, and "Downloading…" shows with a line
   // running along the button for as long as the file takes on an ordinary home
   // connection (50 Mbps, so about two minutes; never under 30 seconds or over

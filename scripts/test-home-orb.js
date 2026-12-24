@@ -239,7 +239,7 @@ test("signing in to find a Closedhand never makes an account: the other provider
   assert.equal(await ownerFor(db, { provider: 'microsoft', subject: 't:o', email: 'mira@example.com' }), 'o2', 'claiming still makes one');
   const signin = read('closedhand-com/lib/signin.js');
   assert.match(signin, /const claiming = \/\^\\\/\(phone-access\\\/pair\|start\)\(\?=\[\?#\]\|\$\)\/\.test\(back\);/, 'only claiming a personal URL makes an account, in setup or on a phone');
-  assert.match(signin, /if \(!owner\) return res\.redirect\(navigation\.noAccount\(says \? back : '\/account', key\)\);/);
+  assert.match(signin, /if \(!owner\) \{ sessions\.keepNewcomer\(res, identity\); return res\.redirect\(navigation\.noAccount\(says \? back : '\/account', key\)\); \}/);
   const nav = require('../closedhand-com/public/entry-navigation');
   assert.equal(nav.noAccount('/open?next=%2Fdashboard', 'microsoft'), '/open?next=%2Fdashboard&none=microsoft');
   assert.equal(nav.noAccount('/account', 'google'), '/account?none=google');
@@ -464,6 +464,11 @@ test('signing up on a phone says a computer is needed, asks for the Terms first,
   // The URL works once setup claims it, with steps still to do on the computer.
   assert.match(js, /if \(data\.url\) return ready\(\);/);
   assert.doesNotMatch(js.slice(js.indexOf('function ready()'), js.indexOf('async function claim(')), /location\.(replace|href|assign)/);
+  // The email opened on a phone says to open it on a computer; on a computer it goes on to the download.
+  assert.match(js, /if \(sent && !handheld\) return location\.replace\('\/#ways'\);/);
+  assert.match(js, /if \(sent && !choosing\) return wrongDevice\(data\);/);
+  assert.match(read('closedhand-com/lib/signup-email.js'), /baseUrl \+ '\/start\?sent=1'/);
+  assert.match(read('closedhand-com/views/privacy.html'), /with one reminder two days later if Closedhand isn't on your computer yet/);
   // Google refuses to sign anyone in inside another app's own browser.
   const inside = new Function('ua', js.match(/const inside = (.*);/)[1].replace(/^/, 'return ') + ';');
   const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) ';

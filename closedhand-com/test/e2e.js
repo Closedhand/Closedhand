@@ -153,7 +153,8 @@ test('the website pages answer and old dashboard links lead to the finder', asyn
 test('signing in only to find a Closedhand never makes an account, and a sign-in with none goes back saying so', async () => {
   const none = await signIn('microsoft', microsoft('11111111-2222-4333-8444-555555555555', '33333333-7777-4888-9999-000000000000', 'nobody@example.com'), '/open?next=%2Fdashboard');
   assert.equal(none.location, '/open?next=%2Fdashboard&none=microsoft');
-  assert.equal(none.cookie, '', 'nobody is signed in');
+  assert.match(none.cookie, /^ch_newcomer=[^;]+$/, 'nobody is signed in: only that this sign-in found no account is kept, in that browser');
+  assert.equal((await account(none.cookie)).signedIn, false);
   assert.equal((await db.query("SELECT count(*)::int n FROM owners WHERE lower(email) = 'nobody@example.com'")).rows[0].n, 0, 'and no empty account is left behind');
   assert.equal((await signIn('google', google('g-nobody', 'nobody@example.com'), '/account')).location, '/account?none=google');
   // Sign in in a page's header (account-nav.js sends it back to that page)
@@ -161,7 +162,7 @@ test('signing in only to find a Closedhand never makes an account, and a sign-in
   for (const page of ['/pricing', '/', '/ethos', '/architecture', '/pcl', '/benchmark', '/privacy', '/terms', '/insights']) {
     const from = await signIn('google', google('g-passer-by', 'passer-by@example.com'), page);
     assert.equal(from.location, '/account?none=google', page);
-    assert.equal(from.cookie, '', page);
+    assert.equal((await account(from.cookie)).signedIn, false, page);
   }
   assert.equal((await db.query("SELECT count(*)::int n FROM owners WHERE lower(email) = 'passer-by@example.com'")).rows[0].n, 0, 'no account from a header sign-in');
   await signIn('google', google('g-finder', 'finder@example.com'));
@@ -377,7 +378,7 @@ test('signing up on a phone holds a personal URL, emails the download, and setup
     assert.equal(mailed.length, before + 1);
     const mail = mailed.at(-1), text = mail.Content.Simple.Body.Text.Data;
     assert.deepEqual(mail.Destination.ToAddresses, ['nia@example.com']);
-    assert.ok(text.includes(done.address) && text.includes('https://closedhand.com/#ways') && text.includes('the same Google account (nia@example.com)'), text);
+    assert.ok(text.includes(done.address) && text.includes('https://closedhand.com/start?sent=1') && text.includes('the same Google account (nia@example.com)'), text);
     assert.doesNotMatch(text + mail.Content.Simple.Body.Html.Data, /\u2014/);
     const seen = await account(phone.cookie);
     assert.deepEqual([seen.held, seen.heldEmailed, seen.address, seen.url], [done.address, true, null, null], 'held, and not set up yet');
@@ -399,6 +400,47 @@ test('signing up on a phone holds a personal URL, emails the download, and setup
     assert.equal((await (await json('POST', '/api/phone-signup', { acceptedTerms: true }, { cookie: tom.cookie, ...site })).json()).emailed, false);
     assert.equal((await account(tom.cookie)).heldEmailed, false);
     mailDown = false;
+
+    // One reminder, two days after the first email, to whoever has no computer connected yet.
+    const wait = hostname => db.query("UPDATE held_names SET remind_at = remind_at - interval '3 days' WHERE hostname = $1", [hostname]);
+    const remindAt = async hostname => (await db.query('SELECT remind_at FROM held_names WHERE hostname = $1', [hostname])).rows[0].remind_at;
+    const due = (await remindAt(done.address)).getTime() - Date.now();
+    assert.ok(due > 47 * 3600e3 && due <= 48 * 3600e3, 'two days on, however often the first was sent again');
+    assert.equal(await remindAt((await account(tom.cookie)).held), null, 'nobody is reminded of an email that never went');
+    await sweep();
+    assert.equal(mailed.length, before + 4, 'not before its time (the fourth is the one refused above)');
+    await db.query("UPDATE signup_emails SET sent_at = now() - interval '2 days'");
+    await wait(done.address);
+    await sweep(); await sweep();
+    assert.equal(mailed.length, before + 5, 'once, and never again');
+    const nudge = mailed.at(-1).Content.Simple, words = nudge.Body.Text.Data;
+    assert.deepEqual(mailed.at(-1).Destination.ToAddresses, ['nia@example.com']);
+    assert.equal(nudge.Subject.Data, 'Your personal URL is waiting for you');
+    assert.ok(words.includes(done.address) && words.includes('the only reminder') && /held for you until \d{1,2} [A-Z][a-z]+ 20\d\d\./.test(words), words);
+    assert.doesNotMatch(words + nudge.Body.Html.Data, /\u2014/);
+    // Signed up before there was a reminder, and told of one email only: none, even when asking for it again.
+    await db.query('UPDATE held_names SET remind_at = NULL WHERE hostname = $1', [done.address]);
+    await db.query('DELETE FROM signup_emails');
+    assert.equal((await (await json('POST', '/api/phone-signup', { again: true }, cookie)).json()).emailed, true);
+    assert.equal(await remindAt(done.address), null);
+
+    // Sign in pressed first, with no account to find: signing up goes on with that same sign-in.
+    const mia = await signIn('google', google('g-phone-mia', 'mia@example.com'), '/open');
+    assert.equal(mia.location, '/open?none=google');
+    const people = async () => (await db.query("SELECT id FROM owners WHERE email = 'mia@example.com'")).rowCount;
+    assert.equal(await people(), 0, 'looking makes no account');
+    const seenMia = await account(mia.cookie);
+    assert.deepEqual([seenMia.signedIn, seenMia.newcomer], [false, { provider: 'google', email: 'mia@example.com' }]);
+    assert.equal((await json('POST', '/api/phone-signup', { acceptedTerms: true }, { cookie: mia.cookie, origin: 'https://evil.example' })).status, 403);
+    assert.equal((await json('POST', '/api/phone-signup', {}, { cookie: mia.cookie, ...site })).status, 400, 'the Terms first');
+    assert.equal(await people(), 0, 'nor does refusing');
+    assert.equal((await json('POST', '/api/phone-signup', { acceptedTerms: true }, { cookie: mia.cookie.replace(/(ch_newcomer=.{20})./, '$1#'), ...site })).status, 401, 'a changed cookie is nobody');
+    const joined = await json('POST', '/api/phone-signup', { acceptedTerms: true }, { cookie: mia.cookie, ...site });
+    const miaDone = await joined.json(), setCookies = joined.headers.getSetCookie();
+    assert.deepEqual([joined.status, miaDone.email, miaDone.emailed, await people()], [200, 'mia@example.com', true, 1]);
+    const session = setCookies.find(c => c.startsWith('ch_owner=')).split(';')[0];
+    assert.ok(setCookies.some(c => /^ch_newcomer=;.*Max-Age=0/.test(c)), 'and is forgotten once used');
+    assert.equal((await account(session)).held, miaDone.address, 'signed in, with nothing asked twice');
 
     // The hold outlives the hourly tidying up, then lets the account go with it.
     await db.query("UPDATE owners SET updated_at = now() - interval '2 days' WHERE email IN ('nia@example.com', 'tom@example.com')");

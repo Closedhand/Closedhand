@@ -477,7 +477,7 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
   const signupEmailsPerDay = Number.parseInt(env.SIGNUP_EMAILS_PER_DAY || '500', 10);
   // Whether it went. A Microsoft work account's address is whatever its
   // directory says, so an address is sent only a few a day whoever asks.
-  async function sendDownload(ownerId, person, hostname) {
+  async function sendDownload(ownerId, person, hostname, until = null) {
     const to = field(person.email, 254, /[^A-Za-z0-9.!#$%&'*+/=?^_`{|}~@-]/g);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to || '') || to !== person.email || Object.values(mail).some(v => !v) || !pepper) return false;
     const toHash = crypto.createHmac('sha256', pepper).update('signup-email:' + to.toLowerCase()).digest('hex');
@@ -491,16 +491,41 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
     });
     if (!free) return false;
     try {
-      await sendEmail(mail, { to, ...signupEmail({ hostname, email: to, provider: person.provider, baseUrl }) }, request);
-      await db.query('UPDATE held_names SET emailed_at = now() WHERE hostname = $1 AND owner_id = $2', [hostname, ownerId]);
+      await sendEmail(mail, { to, ...signupEmail({ hostname, email: to, provider: person.provider, baseUrl, until }) }, request);
+      // The first one sets when the reminder goes; one asked for again doesn't.
+      await db.query(`UPDATE held_names SET remind_at = CASE WHEN emailed_at IS NULL THEN now() + interval '2 days' ELSE remind_at END,
+          emailed_at = now() WHERE hostname = $1 AND owner_id = $2`, [hostname, ownerId]);
       return true;
     } catch (e) { console.error('[phone sign-up] email not sent:', e.message); return false; }
   }
+  // One reminder, two days after the first email, to whoever has not set
+  // Closedhand up since: a name a computer has claimed is no longer held. Its
+  // time is taken off before it is sent, so it can never go twice, even when
+  // the sending fails.
+  async function remind() {
+    const due = (await db.query(
+      `UPDATE held_names h SET remind_at = NULL FROM owners o WHERE o.id = h.owner_id AND h.remind_at <= now()
+       RETURNING h.hostname, h.owner_id, h.release_at, o.provider, o.email,
+         EXISTS (SELECT 1 FROM addresses a WHERE a.owner_id = h.owner_id) AS set_up`)).rows;
+    for (const d of due) if (!d.set_up) await sendDownload(d.owner_id, d, d.hostname, d.release_at);
+  }
   app.post('/api/phone-signup', wrap(async (req, res) => {
-    const owner = sessions.owner(req);
-    const person = owner && (await db.query('SELECT provider, email, terms_accepted_at FROM owners WHERE id = $1', [owner])).rows[0];
-    if (!person) return res.status(401).json({ error: 'Sign in to claim your personal URL.' });
+    let owner = sessions.owner(req);
+    const personOf = async id => id && (await db.query('SELECT provider, email, terms_accepted_at FROM owners WHERE id = $1', [id])).rows[0];
+    let person = await personOf(owner);
+    // Signed in a moment ago on a page that only finds accounts (Sign in),
+    // which found none: that sign-in makes the account here, once they agree
+    // to the Terms, as one started from /start does.
+    const newcomer = person ? null : sessions.newcomer(req);
+    if (!person && !newcomer) return res.status(401).json({ error: 'Sign in to claim your personal URL.' });
     if (req.headers.origin !== baseUrl) return res.status(403).json({ error: 'Open this page on closedhand.com.' });
+    if (newcomer) {
+      if (req.body?.acceptedTerms !== true) return res.status(400).json({ error: 'Tick to agree to the Terms first.' });
+      owner = await ownerFor(db, newcomer);
+      person = await personOf(owner);
+      sessions.signIn(res, owner);
+      sessions.forgetNewcomer(res);
+    }
     if (person.provider === 'anonymous') throw new Refusal('This account was made with an account number, so it already has its Closedhand.');
     if (!person.terms_accepted_at && req.body?.acceptedTerms !== true) return res.status(400).json({ error: 'Tick to agree to the Terms first.' });
     const { hostname, first, has } = await locked(db, async client => {
@@ -1026,7 +1051,9 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
       const details = person ? await detailsOf(owner, req.headers['cf-ipcountry']) : { signIns: [] };
       // The uncensored LLM Closedhand provides, by the name people know it by.
       const model = includedAi.current()?.name || null;
-      res.json({ signedIn: !!person, provider, email, emailVerified, url, address, ...(held ? { held, heldEmailed } : {}), available: enabled(), includedAi: offered, ...(offered ? { includedAiModel: includedAi.current().chat } : {}), ...(model ? { model } : {}), ...details });
+      // Just signed in on a page that found no account, for /start to go on with.
+      const newcomer = person ? null : sessions.newcomer(req);
+      res.json({ signedIn: !!person, provider, email, emailVerified, url, address, ...(held ? { held, heldEmailed } : {}), ...(newcomer ? { newcomer: { provider: newcomer.provider, email: newcomer.email } } : {}), available: enabled(), includedAi: offered, ...(offered ? { includedAiModel: includedAi.current().chat } : {}), ...(model ? { model } : {}), ...details });
     } catch (e) {
       console.error('[addresses] account:', e.message);
       res.status(503).json({ error: 'Could not look up your account. Please try again.' });
@@ -1047,6 +1074,7 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
     await db.query('DELETE FROM held_names WHERE release_at <= now()');
     await db.query('DELETE FROM retired_names WHERE release_at <= now()');
     await db.query("DELETE FROM signup_emails WHERE sent_at < now() - interval '1 day'");
+    await remind();
     if ((await db.query("SELECT 1 FROM relay_seen WHERE seen_at > now() - interval '3 hours'")).rowCount) await releaseIdle(db, idleDays);
     await db.query(
       `DELETE FROM owners o WHERE o.updated_at < now() - interval '1 day'

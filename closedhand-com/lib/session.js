@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 
 const SESSION = 'ch_owner';
 const SIGNIN = 'ch_signin';
+const NEWCOMER = 'ch_newcomer';
 const SESSION_MS = 30 * 24 * 3600 * 1000;
 const SIGNIN_MS = 10 * 60 * 1000;
 
@@ -53,12 +54,18 @@ function createSessions({ secret, secure }) {
       return data && /^[a-f0-9-]{36}$/.test(data.owner) ? data.owner : null;
     },
     signIn(res, ownerId) { set(res, SESSION, seal(secret, 'session', { owner: ownerId, exp: Date.now() + SESSION_MS }), SESSION_MS); },
-    signOut(res) { clear(res, SESSION); },
+    signOut(res) { clear(res, SESSION); clear(res, NEWCOMER); },
     // The provider, the state and PKCE verifier sent to it, and where to
     // return afterwards. Lives only for the ten minutes a sign-in may take.
     startSignIn(res, pending) { set(res, SIGNIN, seal(secret, 'signin', { ...pending, exp: Date.now() + SIGNIN_MS }), SIGNIN_MS); },
     pendingSignIn(req) { return open(secret, 'signin', readCookie(req, SIGNIN)); },
     finishSignIn(res) { clear(res, SIGNIN); },
+    // A sign-in that found no account, kept in that browser alone for ten
+    // minutes, so going on to sign up on a phone (/start) never asks them to
+    // sign in twice. No account is made until they agree to the Terms there.
+    keepNewcomer(res, identity) { set(res, NEWCOMER, seal(secret, 'newcomer', { identity, exp: Date.now() + SIGNIN_MS }), SIGNIN_MS); },
+    newcomer(req) { return open(secret, 'newcomer', readCookie(req, NEWCOMER))?.identity || null; },
+    forgetNewcomer(res) { clear(res, NEWCOMER); },
   };
 }
 

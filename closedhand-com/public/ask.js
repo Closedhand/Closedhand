@@ -153,12 +153,13 @@
   // box's foot beside the questions left: the way to the download just below.
   // Downloading is how to carry on past the questions here, and what it adds.
   // On a computer the conversation moves into Closedhand (carry.js), so it
-  // continues; a phone's line says keep chatting (its browser is not where
-  // Closedhand is), short enough for one line on narrow phones too.
+  // continues. A phone's conversation stays in the phone's browser and
+  // signing up there starts no chat, so its line names the computer, short
+  // enough for one line on narrow phones too.
   // A Windows PC has steps to follow there, not a download.
   var windows = document.documentElement.classList.contains('windows');
   var UNLOCKS = (windows ? 'Set up Closedhand' : 'Download') + ' to continue this conversation, plus image generation, agentic assistance and more';
-  var PHONE_UNLOCKS = 'Sign up to keep chatting, with images and actions';
+  var PHONE_UNLOCKS = 'Do more with Closedhand on your computer';
   function unlockLine() {
     if (unlock) { unlock.hidden = false; return; }
     unlock = document.createElement('button');
@@ -223,7 +224,8 @@
   // none left stays where it is.
   function over(asked) {
     box.classList.add('done');
-    say(null, (handheld ? 'Sign up' : windows ? 'Set up Closedhand' : 'Download Closedhand') + ' below to carry on' + (state.turns.length ? ': this conversation will be waiting in the web chat. ' : '. ') + NO_CARD);
+    say(null, (handheld ? 'Sign up below, then carry on with Closedhand on your computer. '
+      : (windows ? 'Set up Closedhand' : 'Download Closedhand') + ' below to carry on' + (state.turns.length ? ': this conversation will be waiting in the web chat. ' : '. ')) + NO_CARD);
     note.hidden = true;
     foldAway(asked);
     if (asked) call();
