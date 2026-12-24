@@ -355,7 +355,7 @@ test("the check reads what the message rests on, the lookups and the cited email
   const short = gate.evidenceFor("Nothing specific here.", ["one", "two"]);
   assert.equal(short, "one\n\ntwo", "what fits goes whole, with nothing added");
   const pulse = read("lib/pulse.js");
-  assert.match(pulse, /const evidence = gate\.evidenceFor\(text, \[citedItems\.join\("\\n"\), mailText, sinceLook, chatText, \.\.\.lookedUp, about, actedLines\.join\("\\n"\), recalled \|\| ""\]\);/);
+  assert.match(pulse, /const evidence = gate\.evidenceFor\(text, \[citedItems\.join\("\\n"\), mailText, sinceLook, chatText, \.\.\.lookedUp, about, projectText, actedLines\.join\("\\n"\), recalled \|\| ""\]\);/);
   // Only what the sources say. Given the noticed points as evidence, a guess
   // at what a mum's "You could ask Kate?" was about passed because the guess
   // itself was in the evidence; what Closedhand said lately goes to the check

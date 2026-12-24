@@ -85,7 +85,7 @@ function loadProjects(rows, answer = '{"touched":[]}', { threads = [], files = {
   };
   const load = Module._load;
   Module._load = function (request, parent, ...rest) {
-    if (parent && /lib[\\/]projects\.js$/.test(parent.filename) && fakes[request]) return fakes[request];
+    if (parent && /lib[\\/](projects|named-in-notes)\.js$/.test(parent.filename) && fakes[request]) return fakes[request];
     return load.call(this, request, parent, ...rest);
   };
   delete require.cache[require.resolve("../lib/projects")];
@@ -1187,12 +1187,15 @@ test("a project follows what comes in: whole conversations with someone its reco
   assert.match(inSummary.asked[0], /Is Dana Fixture still helping/, "what names someone in it counts");
   assert.doesNotMatch(inSummary.asked[0], /Where should we live/, "a name the summary mentions does not bring the whole chat");
   const listed = () => ({ ...move(), state: { ...move().state, people: [...move().state.people, { name: "Morgan Fixture", position: "lending the van" }] } });
-  const wife = { "family-wife-morgan": { value: "Sam's wife is Morgan.", category: "person", subject: "Morgan" }, "profile-home": { value: "Lives in Leeds.", category: "profile" }, "pattern-mail": { value: "Heavy marketing mail.", category: "topic" } };
+  const wife = { "family-wife-morgan": { value: "Sam's wife is Morgan.", category: "person", subject: "Morgan" }, "profile-home": { value: "Lives in Leeds.", category: "profile" }, "work-employer": { value: "Sam works at Fixture Press; it runs the payroll.", category: "business" }, "pattern-mail": { value: "Heavy marketing mail.", category: "topic" } };
   const picked = (ids) => JSON.stringify({ ...JSON.parse(answer), about: ids });
   const some = loadProjects([listed()], picked(["m2"]), { tables: familyTables(), people: nobody, facts: wife });
   await some.projects.followIncoming("u1", { now: Date.parse("2026-11-04T18:00:00Z") });
   assert.match(some.asked[0], /\[m1\] [^\n]*Is Dana Fixture[\s\S]*\[m2\] [^\n]*Where should we live/, "someone the record lists comes whole, family too");
   assert.match(some.asked[0], /WHO THE USER AND THE PEOPLE IN THEIR LIFE ARE:[\s\S]*Lives in Leeds\.[\s\S]*Sam's wife is Morgan\./, "told who they are, as the chat knows them");
+  // "Your company" from a wife, about tax on his pay, was noted as the small
+  // company he runs: nothing here said where he works (2026-12-24).
+  assert.match(some.asked[0], /Sam works at Fixture Press/, "and where they work and what they run");
   assert.doesNotMatch(some.asked[0], /marketing mail/, "and nothing else of their Pinned Facts");
   assert.equal(some.rows[0].summary, "Deposit paid and the permit is sorted.", "what it says is the project's changes the picture");
   const none = loadProjects([listed()], picked([]), { tables: familyTables(), people: nobody, facts: wife });
@@ -1205,6 +1208,46 @@ test("a project follows what comes in: whole conversations with someone its reco
   assert.ok(pulse.indexOf('await require("./projects").followIncoming(userId);') > 0 && pulse.indexOf('await require("./projects").followIncoming(userId);') < pulse.indexOf('require("./projects").live(userId)'));
   assert.match(read("index.js"), /require\("\.\/lib\/projects"\)\.startFollowing\(\);/);
   assert.match(read("lib/projects.js"), /- \$\{CHANGED_ONLY\} Never drop a person's earlier answer unless they changed it\.\n- \$\{PEOPLE_RULE\}\n- \$\{SETTLED\}/, "a chat turn closes what it settled too");
+});
+
+// "Your company may become involved", a wife wrote of the tax held back from
+// his pay. The project's note said his own small company, which it mentioned
+// often; his employer is who pays him, and Pulse told him the note as fact
+// (2026-12-24). A name put in place of the message's words gives way to them.
+test("a project's note keeps the words a message used, not a name put in their place", async () => {
+  const facts = { "work-employer": { value: "Sam works at Fixture Press; it runs the payroll.", category: "business" }, "business-kettles": { value: "Sam runs Sample Kettles Ltd, unpaid.", category: "business" } };
+  const line = "Message in Morgan from Morgan: if you declare your income there, your company may become involved (changes to what they withhold)";
+  const note = (open, more = {}) => JSON.stringify({ about: ["m1"], changed: true, summary: "Van booked for Saturday.", new_open: [open], ...more });
+  const run = async (answer, verdict) => { const x = loadProjects([move()], answer, { facts, verdict }); return { ...x, got: await x.projects._followOne("u1", x.rows[0], [line]) }; };
+  const wrong = "Weigh declaring your income: it may involve Sample Kettles Ltd.";
+  const right = "Weigh declaring your income: it may involve your company.";
+  const said = (words, as = words) => JSON.stringify({ notes: [{ n: 1, names: [{ name: "Sample Kettles Ltd", words, as }] }] });
+  const fixed = await run(note(wrong), said("your company"));
+  assert.ok(fixed.got.state.open.includes(right) && !JSON.stringify(fixed.got).includes("Sample Kettles"), "their words are back before it is kept");
+  assert.equal(fixed.judged.length, 1);
+  const asked = fixed.judged[0].messages[0].content;
+  assert.match(asked, /your company may become involved/); assert.match(asked, /not in the messages: sample, kettles, ltd/);
+  // Brought in from elsewhere, or words the message never had: it stays.
+  assert.ok((await run(note(wrong), said(null))).got.state.open.includes(wrong));
+  assert.ok((await run(note(wrong), said("your firm"))).got.state.open.includes(wrong));
+  // Nothing named that the message didn't name: nobody is asked.
+  const plain = await run(note("Weigh declaring your income: your company may become involved.", { people: [{ name: "Morgan", said: "Your company may become involved." }] }));
+  assert.equal(plain.judged.length, 0); assert.equal(plain.got.state.open.at(-1), "Weigh declaring your income: your company may become involved.");
+  // The check gave no answer: nothing is kept, and the next look asks again.
+  assert.equal((await run(note(wrong), "no idea")).got, null);
+  const { unnamed, putBack } = require("../lib/named-in-notes");
+  const back = (note, name, words, as, line) => putBack(note, { name, words, as }, { lines: [line], found: name.toLowerCase().split(" ") });
+  const yours = "Dana: we need your company's number";
+  assert.equal(back("Sample Kettles' number is due. Send the Sample Kettles number.", "Sample Kettles", "your company", "your company", yours), "Your company's number is due. Send your company number.");
+  assert.equal(back("Measure Elm House.", "Elm House", "my flat", "her flat", "Dana: can you measure my flat"), "Measure her flat.");
+  assert.equal(back("Three quotes for Elm Dental to pay.", "Elm Dental", "My company", "Her company", "Dana: My company pays"), "Three quotes for her company to pay.");
+  assert.equal(back("Dana's company (Elm Dental) pays.", "Elm Dental", "My company", "her company", "Dana: My company pays"), "Dana's company pays.");
+  assert.equal(back("Elm Dental pays.", "Elm Dental", "My company", "your company", "Dana: My company pays"), "Elm Dental pays.", "a sender's own is never the user's");
+  assert.equal(back("Theo has not signed.", "Theo", "he", "he", "Dana: has he signed?"), "Theo has not signed.", "a bare he says less than the name");
+  const seen = { lines: ["Message in Dana from Dana: the van is at Zoë's until friday"], project: "House move", known: new Set(["sample"]) };
+  assert.deepEqual(unnamed("Dana's van stays at Zoe's until Friday 26 December for the House move.", seen), [], "accents, days and the project's own name");
+  assert.deepEqual(unnamed("Sample Kettles may need the van.", seen), ["kettles", "sample"], "a known name opening the note");
+  assert.deepEqual(unnamed("Van free on Friday. Ask for the keys.", seen), [], "a word that only opens a sentence");
 });
 
 // A long thread's oldest part folds into Closedhand's note of what came
