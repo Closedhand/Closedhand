@@ -69,5 +69,5 @@ test("web_fetch and api_request make their requests through that lookup, redirec
   const calls = apiCase.split("makeRawRequest(").slice(1).map((c) => c.slice(0, c.indexOf(");")));
   assert.ok(calls.length >= 2);
   for (const c of calls) assert.match(c, /\{ lookup: publicOnlyLookup[ ,}]/, "every raw request in api_request");
-  assert.match(read("lib/http.js"), /return httpGet\(redirect, headers, maxRedirects - 1, opts\)/, "each hop of a redirect too");
+  assert.match(read("lib/http.js"), /return httpGet\(redirect, headers, maxRedirects - 1, \{ \.\.\.opts, _cookies: cookies \}\)/, "each hop of a redirect too");
 });

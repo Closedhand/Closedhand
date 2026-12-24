@@ -48,6 +48,40 @@ test("changing a routine keeps its days unless they are what changed, in chat an
   for (const n of ["automation_create", "automation_update"]) for (const k of ["starts_on", "ends_on"]) assert.ok(INTERNAL_TOOLS.find((t) => t.name === n).input_schema.properties[k], `${n} ${k}`);
 });
 
+test("a document shared from a drive is fetched as the file, with the cookies set on the way and no sign-in", async () => {
+  const { sharedFile, fetchFile } = require("../lib/file-from-link");
+  const id = "1kQz7RmXvB4tLpW9nYc2HsJ6dEaUfG8oViN3bTqKxZ5M";
+  for (const [link, file] of [
+    ["https://1drv.ms/w/c/b71f0c22aa94de10/IQC8Rk?e=Tz8KpM", "https://1drv.ms/w/c/b71f0c22aa94de10/IQC8Rk?e=Tz8KpM&download=1"],
+    ["https://hollis.sharepoint.com/:x:/s/Team/Eabc?e=1", "https://hollis.sharepoint.com/:x:/s/Team/Eabc?e=1&download=1"],
+    ["https://www.dropbox.com/scl/fi/q8w2/plans.pdf?rlkey=m4x9&dl=0", "https://www.dropbox.com/scl/fi/q8w2/plans.pdf?rlkey=m4x9&dl=1"],
+    [`https://docs.google.com/document/d/${id}/edit?usp=sharing`, `https://docs.google.com/document/d/${id}/export?format=docx`],
+    [`https://docs.google.com/spreadsheets/u/0/d/${id}/edit#gid=0`, `https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`],
+    [`https://drive.google.com/file/d/${id}/view`, `https://drive.google.com/uc?export=download&id=${id}`],
+    ["https://hollis.sharepoint.com/sites/Team", null], ["https://docs.google.com/forms/d/e/1FAIpQLSd/viewform", null],
+    ["https://1drv.ms.example.net/w/c/1", null], ["https://example.org/a.pdf", null], ["not a link", null]]) assert.equal(sharedFile(link), file, link);
+
+  const asked = [], reply = (status, headers, body, cookies = []) => ({ status, ok: status < 300, headers: { get: (k) => headers[k] ?? null, getSetCookie: () => cookies }, arrayBuffer: async () => Buffer.from(body || "") });
+  const got = await fetchFile("https://1drv.ms/w/c/1/IQ?e=2", { fetch: async (url, opts) => {
+    asked.push([new URL(url).hostname, opts.headers.Cookie || "", !!opts.headers["User-Agent"]]);
+    if (url.startsWith("https://1drv.ms/")) return reply(302, { location: "https://drive.example.net/in" }, "", ["short=1"]);
+    if (url.endsWith("/in")) return reply(302, { location: "https://files.example.net/lease.docx" }, "", ["pass=abc; Domain=.example.net; Secure", "own=1", "bad=1; Domain=net", "other=1; Domain=example.org"]);
+    return reply(200, { "content-type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }, "PK");
+  } });
+  assert.equal(got.name, "file.docx");
+  assert.deepEqual(asked, [["1drv.ms", "", true], ["drive.example.net", "", true], ["files.example.net", "pass=abc", true]], "each cookie only to the site that set it");
+  const jar = require("../lib/redirect-cookies").jar();
+  jar.take(["a=1", "b=2; Secure"], "https://example.net/");
+  assert.equal(jar.for("https://example.net/x"), "a=1; b=2");
+  assert.equal(jar.for("http://example.net/x"), "a=1");
+  assert.equal(jar.for("https://www.example.net/"), "", "a cookie with no domain is that one address's");
+
+  const h = read("lib/tools/handlers.js"), c = h.slice(h.indexOf('case "web_fetch": {'), h.indexOf('case "currency_convert": {'));
+  assert.ok(c.indexOf("if (sharedFile(toolInput.url))") < c.indexOf("await httpGet(toolInput.url"), "the file before the drive's page around it");
+  assert.match(c, /attachment_id: id/, "kept, for the next step to work on");
+  assert.match(read("lib/file-from-link.js"), /checkNames: get === globalThis\.fetch/, "every name on the way is still checked");
+});
+
 test("a link that is a file is told from a page, and a picture is seen", async () => {
   const { readLinked } = require("../lib/file-from-link");
   assert.equal(await readLinked(Buffer.from("<!doctype html><p>Opening hours</p>"), "https://example.org/hours"), null);
