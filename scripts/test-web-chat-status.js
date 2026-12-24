@@ -69,7 +69,7 @@ test("the timeline's line runs through every dot and the spinner, and repeated s
   const { whyFailed } = require("../lib/status-feed");
   assert.equal(whyFailed("Terminal is switched off in the Closedhand menu in the menu bar."), "Terminal is off on the Mac");
   assert.equal(whyFailed("Typing into apps needs Use apps, which is switched off in the Closedhand menu in the menu bar."), "Use apps is off on the Mac");
-  assert.equal(whyFailed('Sandbox exec failed: HTTP 503: {"error":"Free at least 4 GB of disk space to prepare the Workspace."}'), "Not enough disk space");
+  assert.equal(whyFailed('Sandbox exec failed: HTTP 503: {"error":"Free at least 5 GB of disk space to prepare the Workspace."}'), "Not enough disk space");
   assert.equal(whyFailed("Rate limit exceeded"), null);
   box.render([{ type: "tool_start", toolName: "t9", timestamp: 1, description: "Running a command" }, { type: "tool_end", toolName: "t9", timestamp: 2, description: "Running a command", success: false, why: "Terminal is off on the Mac", elapsed: 10 }, { type: "thinking", timestamp: 3 }]);
   assert.match(area.innerHTML, /Running a command<\/span><span class="tl-miss">Terminal is off on the Mac<\/span>/);

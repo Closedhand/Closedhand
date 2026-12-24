@@ -148,7 +148,7 @@ class Workspace {
     });
   }
   // Earlier versions' files, left behind by every update that brought a new
-  // sandbox computer (about 3 GB each), go once the new one is in place:
+  // sandbox computer (about 4 GB each), go once the new one is in place:
   // never the one a running machine was started from, or anything that is
   // not a version's folder. An unfinished download goes too, unless one is
   // being written now: Closedhand closed mid-download leaves its folder, and

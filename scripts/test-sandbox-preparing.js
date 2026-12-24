@@ -62,8 +62,8 @@ test("a step while the sandbox computer is prepared says so, and is not a failur
     assert.deepEqual(sandbox.preparingResult({ error: "Browser action failed: HTTP 500: boom" }), { error: "Browser action failed: HTTP 500: boom" });
     assert.deepEqual(sandbox.preparingResult({ results: [] }), { results: [] });
     // No room for it: said plainly, with the offer to find what can go.
-    const room = sandbox.preparingResult({ error: 'Sandbox exec failed: HTTP 503: {"status":"error","error":"Free at least 4 GB of disk space to prepare the Workspace."}' });
-    assert.match(room.error, /^The sandbox computer can't start: the computer running Closedhand needs at least 4 GB of free disk space for it\. Offer to look for what could go/);
+    const room = sandbox.preparingResult({ error: 'Sandbox exec failed: HTTP 503: {"status":"error","error":"Free at least 5 GB of disk space to prepare the Workspace."}' });
+    assert.match(room.error, /^The sandbox computer can't start: the computer running Closedhand needs at least 5 GB of free disk space for it\. Offer to look for what could go/);
     assert.match(room.error, /nothing is deleted without their yes\.$/);
   } finally { server.close(); }
 });

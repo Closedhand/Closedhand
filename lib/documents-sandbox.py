@@ -5,7 +5,8 @@
 # another, and read or make a QR code. The files are in the job's folder of the
 # workspace; what is made goes beside them for the bot to collect (the bot
 # deletes the folder straight after), with result.json saying what was done.
-import base64, html, io, json, os, re, shutil, subprocess, sys, tempfile, traceback, zipfile
+# lib/documents-convert.py goes in front of it, with the changing of kinds.
+import html, io, json, os, re, shutil, subprocess, sys, tempfile, traceback, zipfile
 
 ARGS = globals().get("ARGS") or {}  # set by lib/documents.js; tests import without it
 MAX_PAGES_DRAWN = 2
@@ -18,7 +19,7 @@ class Said(Exception):
 
 def need_libraries():
     try:
-        import pypdf, pypdfium2, docx, pptx, openpyxl, mammoth, qrcode, zxingcpp  # noqa: F401
+        import pypdf, pypdfium2, docx, pptx, openpyxl, qrcode, zxingcpp, pi_heif, markdown  # noqa: F401
         return
     except ImportError:
         pass
@@ -27,15 +28,13 @@ def need_libraries():
     sys.path.insert(0, lib)
     if not os.path.isdir(lib):
         subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "--only-binary", ":all:", "--target", lib,
-                        "pypdf[crypto]", "pypdfium2", "python-docx", "python-pptx", "openpyxl", "mammoth", "qrcode", "zxing-cpp", "pillow"],
+                        "pypdf[crypto]", "pypdfium2", "python-docx", "python-pptx", "openpyxl", "qrcode", "zxing-cpp", "pillow", "pi-heif", "markdown"],
                        check=True, timeout=90, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def kind_of(name):
-    ext = os.path.splitext(name)[1].lower().lstrip(".")
-    return {"jpeg": "picture", "jpg": "picture", "png": "picture", "webp": "picture", "gif": "picture", "bmp": "picture", "tif": "picture", "tiff": "picture",
-            "heic": "heic", "pdf": "pdf", "docx": "word", "pptx": "slides", "xlsx": "sheet", "xlsm": "sheet", "csv": "csv",
-            "htm": "html", "html": "html", "txt": "text", "md": "text", "doc": "old", "xls": "old", "ppt": "old"}.get(ext, ext or "unknown")
+    ext = ext_of(name)
+    return {"docx": "word", "pptx": "slides", "xlsx": "sheet", "xlsm": "sheet"}.get(ext, family(name))
 
 
 # ---- The browser as the printer: every script and font the screen shows ----
@@ -54,7 +53,7 @@ def browser():
 SEALED = """<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'">"""
 
 
-def print_html(markup, out):
+def print_html(markup, out, how=None):
     work = tempfile.mkdtemp(prefix="closedhand-print-")
     try:
         page = os.path.join(work, "page.html")
@@ -63,8 +62,8 @@ def print_html(markup, out):
         # A profile of its own: the one on the screen is in use.
         done = subprocess.run([browser(), "--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--no-first-run",
                                "--host-resolver-rules=MAP * ~NOTFOUND",
-                               "--no-pdf-header-footer", "--user-data-dir=" + os.path.join(work, "profile"), "--print-to-pdf=" + out, "file://" + page],
-                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=80)
+                               *(how or ["--no-pdf-header-footer", "--print-to-pdf=" + out]), "--user-data-dir=" + os.path.join(work, "profile"), "file://" + page],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=min(80, left()))
         if not os.path.exists(out) or not os.path.getsize(out):
             raise Said("The PDF could not be made: " + done.stdout.decode("utf-8", "replace")[-200:])
     finally:
@@ -79,76 +78,40 @@ img { max-width: 100%%; height: auto } tr { break-inside: avoid } h1, h2, h3 { b
 </style>"""
 
 
-def sheet_html(path):
-    import openpyxl
-    values = openpyxl.load_workbook(path, data_only=True)
-    formulas = openpyxl.load_workbook(path)
-    parts, unworked = [], 0
-    for ws in values.worksheets:
-        rows = []
-        for r in ws.iter_rows():
-            cells = []
-            for c in r:
-                v = c.value
-                if v is None and isinstance(formulas[ws.title][c.coordinate].value, str) and str(formulas[ws.title][c.coordinate].value).startswith("="):
-                    unworked += 1
-                cells.append("" if v is None else str(v.date()) if hasattr(v, "date") and hasattr(v, "hour") and not (v.hour or v.minute) else f"{v:g}" if isinstance(v, float) else str(v))
-            rows.append(cells)
-        while rows and not any(rows[-1]):
-            rows.pop()
-        if rows:
-            wide = max((max((i + 1 for i, v in enumerate(r) if v), default=0) for r in rows), default=0)
-            parts.append(f"<h2>{html.escape(ws.title)}</h2><table>" + "".join("<tr>" + "".join(f"<td>{html.escape(v)}</td>" for v in r[:wide]) + "</tr>" for r in rows) + "</table>")
-    return "".join(parts), unworked
-
-
 def to_pdf(path, out):
     """One file as a PDF, whatever it was. Returns what to know about it."""
-    kind = kind_of(path)
+    kind, notes = family(path), []
     if kind == "pdf":
         shutil.copyfile(path, out)
-        return None
-    if kind == "picture":
-        from PIL import Image, ImageOps
-        im = ImageOps.exif_transpose(Image.open(path)).convert("RGBA")
-        paper = Image.new("RGB", im.size, "white")
-        paper.paste(im, mask=im.split()[3])
+    elif kind in ("picture", "svg"):
+        paper = on_white(open_picture(path))
         # On A4, turned to suit the picture, never blown up past 150 dots an inch.
         w, h = paper.size
         a4 = (842, 595) if w > h else (595, 842)
         paper.save(out, "PDF", resolution=max(w / a4[0], h / a4[1], 150 / 72) * 72)
-        return None
-    if kind == "word":
-        import mammoth
-        with open(path, "rb") as f:
-            body = mammoth.convert_to_html(f).value
-        print_html(SHEET % "A4" + body, out)
-        return "Its words, headings, lists, tables and pictures are kept; page layout, headers and footers, and fonts are not, so look at it before it is used."
-    if kind in ("sheet", "csv"):
-        if kind == "csv":
-            import csv
-            with open(path, newline="", encoding="utf-8-sig", errors="replace") as f:
-                body, unworked = "<table>" + "".join("<tr>" + "".join(f"<td>{html.escape(v)}</td>" for v in r) + "</tr>" for r in csv.reader(f)) + "</table>", 0
-        else:
-            body, unworked = sheet_html(path)
-        print_html(SHEET % "A4 landscape" + body, out)
-        return f"{unworked} formula cells have no saved result, so they are blank: open the file in Excel once and save it." if unworked else None
-    if kind in ("html", "text"):
-        with open(path, encoding="utf-8", errors="replace") as f:
-            body = f.read()
-        print_html(body if kind == "html" else SHEET % "A4" + "<pre>" + html.escape(body) + "</pre>", out)
-        return None
-    raise Said(refused(path))
+    elif kind in ("writer", "calc", "impress", "draw"):
+        made, notes = office_pdf(path)
+        shutil.copyfile(made, out)
+    elif kind == "csv":
+        import csv
+        text = open(path, "rb").read()
+        try:
+            text = text.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = text.decode("cp1252", "replace")
+        by = chr(int(comma(path).split(":")[1].split(",")[0]))
+        print_html(SHEET % "A4 landscape" + "<table>" + "".join("<tr>" + "".join(f"<td>{html.escape(v)}</td>" for v in r) + "</tr>" for r in csv.reader(io.StringIO(text), delimiter=by)) + "</table>", out)
+    elif kind in ("html", "text", "markdown", "epub"):
+        print_html(("" if kind == "html" else SHEET % "A4") + page_of(path), out)
+    else:
+        raise Said(refused(path))
+    return notes
 
 
 def refused(path):
-    kind, name = kind_of(path), os.path.basename(path)
-    if kind == "slides":
-        return f"{name} is a PowerPoint file, which can't be made into a PDF here. Its words can be read and changed."
-    if kind == "old":
-        return f"{name} is in the older Office format, which can't be changed here. Saved again as .docx, .xlsx or .pptx it can be."
-    if kind == "heic":
-        return f"{name} is an iPhone HEIC picture. Sent again as a JPEG it can be used."
+    kind, name = family(path), os.path.basename(path)
+    if kind in ("sound", "video"):
+        return f"{name} is {'sound' if kind == 'sound' else 'a video'}: it can become another kind of {'sound' if kind == 'sound' else 'video, sound or a GIF'}, with to, and nothing else is done with it here."
     return f"{name} is not a kind of file this works on."
 
 
@@ -605,6 +568,13 @@ def make_code(text, out):
 
 def look(path, folder):
     kind = kind_of(path)
+    if kind in ("writer", "calc", "impress"):
+        said, pic = look(modern(path), folder)
+        return {**said, "kind": f"{said['kind']} (.{ext_of(path)})"}, pic
+    if kind in ("sound", "video"):
+        import av
+        with av.open(path) as f:
+            return {"kind": kind, "seconds": round((f.duration or 0) / 1000000)}, None
     if kind == "pdf":
         reader = open_pdf(path)
         first = reader.pages[0].mediabox
@@ -630,21 +600,76 @@ def look(path, folder):
         import pptx
         return {"kind": "PowerPoint", "slides": len(pptx.Presentation(path).slides)}, None
     if kind == "picture":
-        from PIL import Image
-        return {"kind": "picture", "size": list(Image.open(path).size)}, None
-    raise Said(refused(path))
+        return {"kind": "picture", "size": list(open_picture(path).size)}, None
+    if kind == "unknown":
+        raise Said(refused(path))
+    return {"kind": ext_of(path), "note": "view_attachment reads it; to turns it into another kind."}, None
+
+
+def changed_kind(files, to, folder, notes, turn=0):
+    """Each file as the kind asked for, checked against what it was: the words
+    that came through, the pages, and the two first pages side by side."""
+    made, pics, said = [], None, {}
+    for i, f in enumerate(files[:MAX_PICTURES]):
+        own = os.path.basename(f) + ": " if len(files) > 1 else ""
+        got, more, before = convert(f, to, folder)
+        for n, g in enumerate(got):
+            name = f"made{i}-{n}.{to}"
+            if to in PICTURES and turn:
+                from PIL import Image
+                save_picture(Image.open(g).convert("RGBA").rotate(-turn, expand=True), g)
+            shutil.copyfile(g, os.path.join(folder, name))
+            sheet = os.path.splitext(os.path.basename(g))[0].partition("-")[2] if to == "csv" else ""
+            made.append({"file": name, "of": i, **({"part": sheet or str(n + 1)} if len(got) > 1 else {})})
+        first = os.path.join(folder, made[-len(got)]["file"])
+        if to in ("txt", "md", "csv"):
+            said = said or {"note": "It starts: " + read_text(first)[:700]}
+        elif to in PICTURES and family(f) != "video":
+            if not pics:
+                im = on_white(open_picture(first))
+                im.thumbnail((1200, 1200))
+                im.save(os.path.join(folder, "shown.jpg"), quality=80)
+                pics = "shown.jpg"
+        elif to not in SOUNDS and to not in FILMS and to not in PICTURES and (i < 3 and left() > 25):
+            after = os.path.join(folder, f"after{i}.pdf")
+            to_pdf(first, after)
+            if before:
+                more = more + came_through(before, after, to in DOCUMENTS + SLIDES)
+            if not pics:
+                pics = beside(before, after, folder)
+                if before:
+                    more = more + ["Shown: the first page as it was on the left, and as it is now on the right."]
+        notes += [own + n for n in more]
+    if len(files) > MAX_PICTURES:
+        notes.append(f"The first {MAX_PICTURES} of {len(files)} files. Ask for the rest after.")
+    return {"made": made, "notes": notes, **said, **({"shown": pics} if pics else {})}
+
+
+def beside(before, after, folder):
+    from PIL import Image
+    pages = [p for f in (before, after) if f for p in draw_pages(f, [1])]
+    sheet = Image.new("RGB", (sum(p.width for p in pages) + 12 * (len(pages) - 1), max(p.height for p in pages)), "#888")
+    at = 0
+    for p in pages:
+        sheet.paste(p, (at, 0))
+        at += p.width + 12
+    sheet.save(os.path.join(folder, "shown.jpg"), quality=80)
+    return "shown.jpg"
 
 
 def work(args, folder):
     files = [os.path.join(folder, f) for f in args.get("files") or []]
     if args.get("make_qr"):
         make_code(args["make_qr"], os.path.join(folder, "made.png"))
-        return {"made": ["made.png"], "shown": "made.png"}
+        return {"made": [{"file": "made.png"}], "shown": "made.png"}
     if args.get("read_codes"):
         found = [{**c, **({"file": os.path.basename(f)} if len(files) > 1 else {})} for f in files for c in read_codes(f, folder)]
         return {"codes": found, **({} if found else {"note": "No QR code or barcode could be read in it. A sharper or closer picture may do."})}
     fill, items, pages, turn = args.get("fill") or {}, args.get("place") or [], args.get("pages"), int(args.get("rotate") or 0)
-    swaps, cells, to = args.get("replace") or [], args.get("cells") or [], args.get("to")
+    swaps, cells, to = args.get("replace") or [], args.get("cells") or [], str(args.get("to") or "").lower().strip(" .")
+    to = SPOKEN.get(to, to)
+    if to and to not in CAN_BE:
+        raise Said(f"A {to} file can't be made here. These can: {', '.join(CAN_BE)}.")
     notes, path, changed = [], files[0], []
     if len(files) == 1 and not (fill or items or pages or turn or swaps or cells or to):
         said, pic = look(path, folder)
@@ -655,35 +680,24 @@ def work(args, folder):
             raise Said("Words are changed in one file at a time.")
         if kind_of(path) == "pdf":
             raise Said("A PDF's own words can't be swapped. Put the new words over the old with place, near the old words and where \"over\", or change the document it was made from.")
-        out = os.path.join(folder, "changed" + os.path.splitext(path)[1].lower())
+        same, path = ext_of(path), modern(path)
+        out = os.path.join(folder, "changed." + ext_of(path))
         n, more = change_office(path, out, swaps, cells)
+        if same != ext_of(out):
+            out = shutil.copyfile(office(out, same)[0], os.path.join(folder, f"changed.{same}"))
         notes += more + [f"{n} change{'' if n == 1 else 's'} made; everything else in the file is as it was."]
         path, files = out, [out]
         if not (to or fill or items or pages or turn):
-            return {"made": [os.path.basename(out)], "notes": notes}
+            return {"made": [{"file": os.path.basename(out)}], "notes": notes}
 
-    if to == "word":
-        if kind_of(path) != "pdf":
-            raise Said("Only a PDF is turned into Word here.")
-        import docx, pypdfium2
-        doc, pdf, out = docx.Document(), pypdfium2.PdfDocument(path), os.path.join(folder, "made.docx")
-        for i, page in enumerate(pdf):
-            if i:
-                doc.add_page_break()
-            for block in re.split(r"\n\s*\n", page.get_textpage().get_text_bounded().replace("\r\n", "\n")):
-                if block.strip():
-                    doc.add_paragraph(re.sub(r"[ \t]+", " ", block.strip()))
-        if not any(p.text.strip() for p in doc.paragraphs):
-            raise Said("This PDF is a picture of a page, with no words in it to take out. view_attachment reads it.")
-        doc.save(out)
-        return {"made": ["made.docx"], "notes": notes + ["It holds the PDF's words, not its layout, tables or pictures."]}
+    alone = to in PICTURES and all(family(f) in ("picture", "svg", "sound", "video") for f in files)
+    if to and to not in ("pdf", "pictures") and (alone or to not in PICTURES) and not (fill or items or pages or (turn and not alone)):
+        return changed_kind(files, to, folder, notes, turn)
 
     parts = []
     for i, f in enumerate(files):
         out = os.path.join(folder, f"part{i}.pdf")
-        note = to_pdf(f, out)
-        if note:
-            notes.append((os.path.basename(f) + ": " if len(files) > 1 else "") + note)
+        notes += [(os.path.basename(f) + ": " if len(files) > 1 else "") + n for n in to_pdf(f, out)]
         parts.append(out)
     import pypdf
     writer = pypdf.PdfWriter(clone_from=open_pdf(parts[0]))
@@ -713,15 +727,17 @@ def work(args, folder):
     out = os.path.join(folder, "made.pdf")
     writer.write(out)
     count = len(writer.pages)
-    if to == "pictures":
-        made = []
+    if to not in ("", "pdf", "pictures", *PICTURES):  # its pages first, then the kind asked for
+        return changed_kind([out], to, folder, notes)
+    if to in ("pictures", *PICTURES):
+        made, kind = [], "png" if to == "pictures" else to
         for n, im in enumerate(draw_pages(out, list(range(1, min(count, MAX_PICTURES) + 1)), wide=1600), 1):
-            made.append(f"page{n}.png")
-            im.save(os.path.join(folder, made[-1]))
+            made.append({"file": f"page{n}.{kind}", **({"part": f"page {n}"} if count > 1 else {})})
+            save_picture(im, os.path.join(folder, made[-1]["file"]))
         if count > MAX_PICTURES:
             notes.append(f"The first {MAX_PICTURES} of {count} pages. Ask for the rest with pages.")
-        return {"made": made, "notes": notes, "shown": made[0]}
-    return {"made": ["made.pdf"], "pages": count, "notes": notes, "shown": shown(out, sorted(set(changed)) or [1], folder)}
+        return {"made": made, "notes": notes, "shown": shown(out, [1], folder)}
+    return {"made": [{"file": "made.pdf"}], "pages": count, "notes": notes, "shown": shown(out, sorted(set(changed)) or [1], folder)}
 
 
 def main(args):

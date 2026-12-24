@@ -93,7 +93,7 @@ async function installRuntime(manifest, directory, progress = () => {}) {
   let done = 0;
   try {
     const space = await fsp.statfs(directory);
-    if (space.bavail * space.bsize < manifest.root.bytes + 512 * 1024 * 1024) throw new Error('Free at least 4 GB of disk space to prepare the Workspace.');
+    if (space.bavail * space.bsize < manifest.root.bytes + 512 * 1024 * 1024) throw new Error('Free at least 5 GB of disk space to prepare the Workspace.');
     for (const file of manifest.files) {
       await downloadFile(file, manifest.root, temp, received => progress(Math.min(99, Math.floor((done + received) * 100 / total))));
       done += file.bytes;

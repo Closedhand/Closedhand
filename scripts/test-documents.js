@@ -10,7 +10,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
+const { execFile, execFileSync } = require("node:child_process");
 const documents = require("../lib/documents");
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 
@@ -25,7 +25,7 @@ process.on("exit", () => fs.rmSync(root, { recursive: true, force: true }));
 const sandbox = {
   ensureSandbox: async () => {},
   sandboxFileWrite: async (u, p, content) => { const f = path.join(root, p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.from(content, "base64")); return { success: true }; },
-  sandboxExec: async (u, lang, code) => { try { return { stdout: execFileSync(PY, ["-"], { input: code, cwd: root, encoding: "utf8", timeout: 100000 }) }; } catch (e) { return { stdout: "", stderr: String(e.stderr || e.message) }; } },
+  sandboxExec: (u, lang, code) => new Promise((done) => { const p = execFile(PY, ["-"], { cwd: root, encoding: "utf8", timeout: 110000, maxBuffer: 1e8 }, (e, stdout, stderr) => done({ stdout, stderr: e ? String(stderr || e.message) : "" })); p.stdin.end(code); }),
   sandboxFileDownload: async (u, p) => ({ content: fs.readFileSync(path.join(root, p)).toString("base64") }),
   sandboxFileDelete: async (u, p) => fs.rmSync(path.join(root, p), { recursive: true, force: true }),
 };
@@ -33,10 +33,12 @@ const python = (code, ...args) => execFileSync(PY, ["-c", code, ...args], { enco
 
 const kept = new Map();
 function keep(id, fileName, file) { kept.set(id, { fileName, buffer: fs.readFileSync(file) }); }
+let going = 0, made = 0;
 async function run(input) {
-  const r = await documents.run("u-test", input, { load: async (id) => kept.get(id) || null, sandbox });
-  for (const [i, f] of (r.files || []).entries()) { f.path = path.join(root, `out-${Date.now()}-${i}-${f.name}`); fs.writeFileSync(f.path, f.buffer); }
-  assert.deepEqual(fs.existsSync(path.join(root, ".closedhand-documents")) ? fs.readdirSync(path.join(root, ".closedhand-documents")) : [], [], "the job's folder is cleared");
+  going++;
+  const r = await documents.run("u-test", input, { load: async (id) => kept.get(id) || null, sandbox }).finally(() => { going--; });
+  for (const [i, f] of (r.files || []).entries()) { f.path = path.join(root, `out-${++made}-${i}-${f.name}`); fs.writeFileSync(f.path, f.buffer); }
+  if (!going) assert.deepEqual(fs.existsSync(path.join(root, ".closedhand-documents")) ? fs.readdirSync(path.join(root, ".closedhand-documents")) : [], [], "the job's folder is cleared");
   return r;
 }
 const words = (file) => python("import sys,pypdfium2 as p\nd=p.PdfDocument(sys.argv[1])\nprint('\\n--page--\\n'.join(x.get_textpage().get_text_bounded() for x in d))", file);
@@ -60,7 +62,7 @@ c.showPage(); c.drawString(60, 700, "Second page"); c.showPage(); c.drawString(6
 from PIL import Image, ImageDraw
 im = Image.new("RGB", (600, 200), (235, 232, 225)); d = ImageDraw.Draw(im); d.line([(60, 140), (180, 60), (260, 150), (420, 50), (540, 120)], fill=(20, 20, 90), width=9); im.save("sign.jpg")
 import docx
-w = docx.Document(); w.add_heading("Tenancy", 1); p = w.add_paragraph(); p.add_run("The rent is "); p.add_run("nine hun").bold = True; p.add_run("dred a month, says Mei Tan.")
+w = docx.Document(); w.add_heading("Tenancy", 1); p = w.add_paragraph(); p.add_run("The rent is "); p.add_run("nine hun").bold = True; p.add_run("dred a month, says Mei Tan."); p.runs[0].font.name = "Invented Sans"
 t = w.add_table(rows=1, cols=2); t.cell(0, 0).text = "Tenant"; t.cell(0, 1).text = "Robin Hale"; w.save("lease.docx")
 import openpyxl
 b = openpyxl.Workbook(); s = b.active; s.title = "Costs"; s["A1"] = "Item"; s["B1"] = "Price"; s["A2"] = "Paint"; s["B2"] = 40; s["B2"].number_format = "0.00"; s.column_dimensions["A"].width = 33; b.save("costs.xlsx")
@@ -134,7 +136,7 @@ test("files become one PDF in order, and pages are kept, reordered and turned", 
   assert.equal(joined.pages, 6);
   const said = words(joined.files[0].path);
   assert.ok(said.indexOf("Third page") < said.indexOf("Robin Hale") && said.indexOf("Robin Hale") < said.indexOf("Paint"));
-  assert.ok(joined.notes.some((n) => n.startsWith("lease.docx: ")), "said by its own name");
+  assert.ok(joined.notes.some((n) => /^lease\.docx: The font Invented Sans is not on this computer/.test(n)), "a font it hasn't is said, by the file's own name");
   const some = await run({ files: ["letter"], pages: "last,1", rotate: 90 });
   const parts = words(some.files[0].path).split("--page--");
   assert.equal(parts.length, 2);
@@ -156,11 +158,125 @@ test("words change in Word, PowerPoint and Excel, and nothing else in the file d
   assert.match((await run({ files: ["letter"], replace: [{ find: "Rent", with: "x" }] })).error, /PDF's own words can't be swapped/);
 });
 
-test("a PDF becomes a Word file of its words, and a PowerPoint says it can't be a PDF", real, async () => {
-  const r = await run({ files: ["letter"], to: "word" });
-  assert.equal(r.files[0].name, "letter.docx");
-  assert.match(python("import sys,docx\nprint(' '.join(p.text for p in docx.Document(sys.argv[1]).paragraphs))", r.files[0].path), /Signature of tenant[\s\S]*Second page/);
-  assert.match((await run({ files: ["talk"], to: "pdf" })).error, /PowerPoint file, which can't be made into a PDF here/);
+// The converter (lib/documents-convert.py), with the real LibreOffice.
+const office = (() => { try { execFileSync("soffice", ["--version"], { stdio: "ignore" }); return true; } catch { return false; } })();
+if (process.env.DOCUMENTS_MUST_RUN) assert.ok(office, "this job has the LibreOffice the sandbox image has");
+const converts = { skip: have && office ? false : "needs LibreOffice and the sandbox image's Python packages" };
+// How much of a page is anything but its background: words hidden behind a shape are still words, but not ink.
+const INK = "import sys,pypdfium2 as p\nh=p.PdfDocument(sys.argv[1])[0].render(scale=1).to_pil().convert('L').histogram();g=h.index(max(h))\nprint(sum(n for v,n in enumerate(h) if abs(v-g)>40)/sum(h))";
+
+test("office files become PDFs as they look, charts and headers included, and turn into one another", converts, async () => {
+  python(`
+import docx, openpyxl, pptx
+from openpyxl.chart import BarChart, Reference
+w = docx.Document(); w.sections[0].header.paragraphs[0].text = "Hollis Lettings"; w.add_heading("Lodger agreement", 0); w.add_paragraph("Signed by Mara Hollis. 連絡先"); t = w.add_table(rows=1, cols=2); t.style = "Light Grid Accent 1"; t.cell(0, 0).text = "Rent"; t.cell(0, 1).text = "550"; w.save("agreement.docx")
+b = openpyxl.Workbook(); a = b.active; a.title = "Budget"; a.append(["Month", "Rent"] + ["Column"] * 14)
+for i, m in enumerate(("Jan", "Feb"), 2): a.append([m, 550 + i] + [i] * 13 + [f"=B{i}*2"])
+c = BarChart(); c.add_data(Reference(a, min_col=2, min_row=1, max_row=3), titles_from_data=True); a.add_chart(c, "B8"); b.create_sheet("Notes")["A1"] = "Ask Sam"; b.save("budget.xlsx")
+from pptx.dml.color import RGBColor
+q = pptx.Presentation(); l = q.slides.add_slide(q.slide_layouts[0]); l.background.fill.solid(); l.background.fill.fore_color.rgb = RGBColor(20, 40, 90); r = l.shapes.title.text_frame.paragraphs[0].add_run(); r.text = "White on blue"; r.font.color.rgb = RGBColor(255, 255, 255); q.save("dark.pptx")
+`);
+  for (const f of ["agreement.docx", "budget.xlsx", "dark.pptx"]) keep(f, f, path.join(root, f));
+  const [pdf, sheet, word] = await Promise.all([run2("agreement.docx", "pdf"), run2("budget.xlsx", "pdf"), run2("dark.pptx", "docx")]);
+  assert.match(words(pdf.files[0].path), /Hollis Lettings[\s\S]*Lodger agreement[\s\S]*連絡先/, "the header too");
+  assert.equal(sheet.pages, 2, "a wide sheet is fitted to its page, not cut over several");
+  assert.match(words(sheet.files[0].path), /1104/, "a sum nobody has worked out yet is worked out");
+  assert.ok(Number(python(INK, sheet.files[0].path)) > 0.03, "the chart is there");
+  assert.equal(word.files[0].name, "dark.docx");
+  assert.ok(word.notes.some((n) => /boxes placed as they were/.test(n)));
+  assert.ok(!word.notes.some((n) => /looks emptier|did not come through/.test(n)), String(word.notes));
+  keep("dark.docx", "dark.docx", word.files[0].path);
+  assert.ok(Number(python(INK, (await run2("dark.docx", "pdf")).files[0].path)) > 0.005, "white words on a blue slide are in front of the blue");
+
+  const [doc, csv, back] = await Promise.all([run2("agreement.docx", "doc"), run2("budget.xlsx", "csv"), run2("agreement.docx", "md")]);
+  keep("old.doc", "Old agreement.doc", doc.files[0].path);
+  const changed = await run({ files: ["old.doc"], replace: [{ find: "Mara Hollis", with: "Asha Rao" }] });
+  assert.equal(changed.files[0].name, "Old agreement.doc", "an old file is changed and stays the kind it was");
+  keep("new.doc", "new.doc", changed.files[0].path);
+  assert.match(words((await run2("new.doc", "pdf")).files[0].path), /Signed by Asha Rao/);
+  assert.deepEqual(csv.files.map((f) => f.name), ["budget Budget.csv", "budget Notes.csv"], "one a sheet");
+  assert.match(back.files[0].buffer.toString(), /Lodger agreement[\s\S]*連絡先[\s\S]*\| \*\*Rent\*\* \| \*\*550\*\* \|/);
+});
+const run2 = (id, to) => run({ files: [id], to }).then((r) => { assert.equal(r.error, undefined, `${id} to ${to}`); return r; });
+
+test("a PDF's table becomes cells: each figure under its heading, numbers as numbers, words as they are", converts, async () => {
+  python(`
+from reportlab.pdfgen import canvas
+c = canvas.Canvas("bank.pdf"); c.drawString(50, 780, "Statement for November, for Mara Hollis of 12 Sea Road, Hove")
+for y, row in zip((700, 684, 668, 652), (("Date", "What", "Out", "In", "Balance"), ("1 Nov", "Brought forward", "", "", "1,204.50"), ("4 Nov", "=Salary", "", "2,150.00", "3,354.50"), ("9 Nov", "Rent 0042", "£550.00", "", "(12.50)"))):
+    c.drawString(50, y, row[0]); c.drawString(120, y, row[1])
+    for x, v in zip((370, 445, 530), row[2:]): c.drawRightString(x, y, v)
+c.showPage(); c.save()
+from PIL import Image
+Image.new("RGB", (300, 400), "white").save("scan.pdf", "PDF")
+`);
+  keep("bank", "bank.pdf", path.join(root, "bank.pdf")); keep("scan", "scan.pdf", path.join(root, "scan.pdf"));
+  const [x, md, none] = await Promise.all([run2("bank", "excel"), run2("bank", "md"), run({ files: ["scan"], to: "xlsx" })]);
+  assert.equal(x.files[0].name, "bank.xlsx");
+  assert.deepEqual(JSON.parse(python("import sys,json,openpyxl\nprint(json.dumps([[c.value for c in r] for r in openpyxl.load_workbook(sys.argv[1]).worksheets[0].iter_rows(min_row=2)]))", x.files[0].path)),
+    [["Date", "What", "Out", "In", "Balance"], ["1 Nov", "Brought forward", null, null, 1204.5], ["4 Nov", "=Salary", null, 2150, 3354.5], ["9 Nov", "Rent 0042", 550, null, -12.5]]);
+  assert.match(md.files[0].buffer.toString(), /\| 9 Nov \| Rent 0042 \| £550\.00 \|  \| \(12\.50\) \|/);
+  assert.match(none.error, /picture of a page/);
+});
+
+test("pictures, notes, ebooks, sound and video change kind, each file on its own", converts, async () => {
+  python(`
+from PIL import Image
+import zipfile, av
+Image.new("RGBA", (300, 200), (200, 30, 30, 120)).save("clear.png"); Image.new("RGB", (300, 200), (30, 30, 200)).save("blue.webp")
+open("trip.md", "w", encoding="utf-8").write("# Trip\\n\\nBring **warm** clothes.\\n")
+with zipfile.ZipFile("book.epub", "w") as z:
+    z.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="O/c.opf"/></rootfiles></container>')
+    z.writestr("O/c.opf", '<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="b" href="two.xhtml"/><item id="a" href="one.xhtml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>')
+    z.writestr("O/one.xhtml", "<html><body><p>First it rained.</p></body></html>"); z.writestr("O/two.xhtml", "<html><body><p>Then it stopped.</p></body></html>")
+o = av.open("clip.mp4", "w"); v = o.add_stream("libx264", rate=10); v.width, v.height, v.pix_fmt = 64, 48, "yuv420p"
+for i in range(12):
+    for p in v.encode(av.VideoFrame.from_image(Image.new("RGB", (64, 48), (i * 20, 0, 0)))): o.mux(p)
+for p in v.encode(None): o.mux(p)
+o.close()
+`);
+  for (const f of ["clear.png", "blue.webp", "trip.md", "book.epub", "clip.mp4"]) keep(f, f, path.join(root, f));
+  const two = await run({ files: ["clear.png", "blue.webp"], to: "jpeg" });
+  assert.deepEqual(two.files.map((f) => [f.name, f.type]), [["clear.jpg", "image/jpeg"], ["blue.jpg", "image/jpeg"]]);
+  assert.deepEqual((await run({ files: ["clear.png", "blue.webp"], to: "png", name: "Photo" })).files.map((f) => f.name), ["Photo 1.png", "Photo 2.png"]);
+  const [trip, book, gif, mp3, not] = await Promise.all([run2("trip.md", "docx"), run2("book.epub", "pdf"), run2("clip.mp4", "gif"), run({ files: ["clip.mp4"], to: "mp3" }), run({ files: ["trip.md"], to: "heic" })]);
+  assert.match(python("import sys,docx\nd=docx.Document(sys.argv[1])\nprint(d.paragraphs[0].style.name,[r.text for p in d.paragraphs for r in p.runs if r.bold or (r.style and r.style.name.startswith('Strong'))])", trip.files[0].path), /Heading 1.*'warm'/);
+  assert.match(words(book.files[0].path), /First it rained[\s\S]*Then it stopped/, "in the book's own order");
+  assert.equal(gif.files[0].type, "image/gif");
+  assert.match(mp3.error, /has no sound in it/);
+  assert.match(not.error, /can't be made here\. These can: pdf/);
+});
+
+test("a file someone sent fetches nothing and reads nothing on the computer while it is converted", converts, async () => {
+  const asked = [];
+  const server = require("node:http").createServer((q, r) => { asked.push(q.url); r.end("x"); });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const at = `http://127.0.0.1:${server.address().port}`, secret = path.join(root, "secret.txt");
+  fs.writeFileSync(secret, "Not for them");
+  const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"';
+  const letter = path.join(root, "letter.fodt"), page = path.join(root, "linked.html");
+  fs.writeFileSync(letter, `<?xml version="1.0"?><office:document ${ns} office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.text"><office:body><office:text><text:p>Kept as sent <draw:frame text:anchor-type="as-char" svg:width="3cm" svg:height="3cm"><draw:image xlink:href="${at}/picture.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame></text:p><text:section text:name="S"><text:section-source xlink:href="file://${secret}"/><text:p>old</text:p></text:section></office:text></office:body></office:document>`);
+  fs.writeFileSync(page, `<p>Kept as sent</p><img src="${at}/page.png"><img src="file://${secret}">`);
+  keep("letter.fodt", "letter.fodt", letter); keep("linked.html", "linked.html", page);
+  try {
+    const go = (args) => new Promise((ok) => execFile(args[0], args.slice(1), { timeout: 60000 }, () => ok()));
+    await go(["soffice", `-env:UserInstallation=file://${root}/bare`, "--headless", "--convert-to", "pdf", "--outdir", path.join(root, "bare-out"), letter]);
+    console.log(`  LibreOffice on its own asked for: ${asked.join(", ") || "nothing"}`);
+    asked.length = 0;
+    for (const [f, to] of [["letter.fodt", "pdf"], ["letter.fodt", "docx"], ["linked.html", "docx"]]) {
+      const dir = path.join(root, `trap-${to}-${f}`);
+      fs.mkdirSync(dir); fs.copyFileSync(path.join(root, f), path.join(dir, `in0.${f.split(".")[1]}`));
+      fs.writeFileSync(path.join(dir, "job.py"), documents.script({ folder: dir, files: [`in0.${f.split(".")[1]}`], to }));
+      await go([PY, path.join(dir, "job.py")]);
+      const said = JSON.parse(fs.readFileSync(path.join(dir, "result.json"), "utf8"));
+      assert.equal(said.ok, true, said.error);
+      const out = path.join(dir, said.made[0].file);
+      const text = to === "pdf" ? words(out) : python("import sys,zipfile\nz=zipfile.ZipFile(sys.argv[1]);print(b''.join(z.read(n) for n in z.namelist()).decode('utf-8','replace'))", out);
+      assert.match(text, /Kept as sent/);
+      assert.doesNotMatch(text, /Not for them/);
+    }
+    assert.deepEqual(asked, [], "nothing was asked of any website");
+  } finally { server.close(); }
 });
 
 test("a QR code is made and read back", real, async () => {
@@ -188,8 +304,9 @@ test("what is missing is said before the sandbox computer is asked anything", as
   const go = (input) => documents.run("u", input, { load: async () => null, sandbox: never });
   assert.match((await go({})).error, /Give files/);
   assert.match((await go({ files: ["att_9"] })).error, /There is no file att_9\. .*fetch_attachment/);
-  assert.equal(documents.nameFor("", "Lease 2027.docx", "made.pdf", 1, 0), "Lease 2027.pdf");
-  assert.equal(documents.nameFor("../a/b", "x.pdf", "made.pdf", 1, 0), "..ab.pdf");
+  assert.equal(documents.nameFor("", "Lease 2027.docx", "made.pdf"), "Lease 2027.pdf");
+  assert.equal(documents.nameFor("Report 2.0", "x.pdf", "made.docx"), "Report 2.0.docx");
+  assert.equal(documents.nameFor("../a/b", "x.pdf", "made.pdf"), "..ab.pdf");
 });
 
 test("the tools say what they do in one call, reach chat and tasks, and send only when asked", () => {
@@ -203,5 +320,6 @@ test("the tools say what they do in one call, reach chat and tasks, and send onl
   assert.match(c, /const send = toolName === "qr_code" \|\| toolInput\.send_to_user === true;/);
   assert.match(c, /direction: "working"/, "a file only for a draft is kept a day");
   assert.match(read("lib/agents.js"), /case "document_edit": return input\.send_to_user === true \? "doc:"/, "a task sends one file once");
-  for (const name of ["pypdf", "pypdfium2", "python-docx", "python-pptx", "openpyxl", "mammoth", "qrcode", "zxing-cpp"]) assert.match(read("sandbox-image/requirements.in"), new RegExp(`^${name}$`, "m"), name);
+  for (const name of ["pypdf", "pypdfium2", "python-docx", "python-pptx", "openpyxl", "qrcode", "zxing-cpp", "pi-heif", "markdown", "av", "beautifulsoup4", "lxml", "chardet"]) assert.match(read("sandbox-image/requirements.in"), new RegExp(`^${name}$`, "m"), name);
+  for (const p of ["libreoffice-writer-nogui", "libreoffice-calc-nogui", "libreoffice-impress-nogui", "libreoffice-draw-nogui", "fonts-crosextra-carlito"]) assert.ok(read("sandbox-image/Dockerfile").includes(p) && read(".github/workflows/checks.yml").includes(p), p);
 });

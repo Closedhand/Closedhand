@@ -21,6 +21,10 @@ if [ -n "$(git -C "$ROOT" status --porcelain -- sandbox-image)" ] || ! docker pu
   docker build --platform linux/arm64 -t "$BASE" "$ROOT/sandbox-image"
 fi
 docker build --platform linux/arm64 --build-arg WORKSPACE_IMAGE="$BASE" -f "$ROOT/desktop/workspace/guest/Dockerfile" -t "$IMAGE" "$ROOT"
+# Files are converted in it for real, by the script the bot sends, before it is
+# released: a page to Word, and that as a PDF back to Word.
+cat "$ROOT/desktop/workspace/try-before.py" "$ROOT/lib/documents-convert.py" "$ROOT/lib/documents-sandbox.py" "$ROOT/desktop/workspace/try-after.py" \
+  | docker run --rm -i --platform linux/arm64 --entrypoint python3 "$IMAGE" -
 SOURCE=$(docker create "$IMAGE")
 # Stream the export, avoiding a second multi-gigabyte tar file on the Mac.
 docker export "$SOURCE" | docker run --rm -i --platform linux/arm64 --entrypoint /bin/bash \
@@ -35,7 +39,7 @@ ln -s /run/resolv.conf /rootfs/etc/resolv.conf
 printf "127.0.0.1 localhost\n::1 localhost\n" > /rootfs/etc/hosts
 rm -rf /rootfs/boot/* /rootfs/var/cache/apt/* /rootfs/var/log/*
 mkdir -p /rootfs/var/log
-truncate -s 3G /out/root.ext4
+truncate -s 4G /out/root.ext4
 mkfs.ext4 -q -m 0 -d /rootfs /out/root.ext4
 cp /boot/vmlinuz-* /out/kernel
 cp /boot/initrd.img-* /out/initrd
