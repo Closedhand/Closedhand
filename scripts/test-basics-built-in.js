@@ -76,6 +76,22 @@ test("a document shared from a drive is fetched as the file, with the cookies se
   assert.equal(jar.for("http://example.net/x"), "a=1");
   assert.equal(jar.for("https://www.example.net/"), "", "a cookie with no domain is that one address's");
 
+  // Its page asking for a sign-in: the file from the link all the same, or null for the person to be asked.
+  const { sharedInstead } = require("../lib/file-from-link"), tried = [];
+  const open = async (url) => { tried.push(url); return reply(200, { "content-type": "application/pdf" }, "%PDF"); };
+  const had = await sharedInstead([null, "https://onedrive.live.com/:w:/g/personal/1/IQ?e=2", "https://login.example.net/"], { fetch: open });
+  assert.equal(had.mimeType, "application/pdf");
+  assert.deepEqual(tried, ["https://onedrive.live.com/:w:/g/personal/1/IQ?e=2&download=1"]);
+  assert.equal(await sharedInstead(["https://1drv.ms/w/1"], { fetch: async () => reply(200, { "content-type": "text/html" }, "Sign in") }), null, "one not shared with everyone");
+  let busy = 0;
+  const later = await fetchFile("https://1drv.ms/w/1", { waits: [1, 1], fetch: async () => (busy++ < 2 ? reply(503, {}, "") : reply(200, { "content-type": "application/pdf" }, "%PDF")) });
+  assert.equal(later.mimeType, "application/pdf", "busy for a moment is asked again");
+  await assert.rejects(fetchFile("https://1drv.ms/w/1", { waits: [1, 1], fetch: async () => reply(503, {}, "") }), /HTTP 503/);
+  assert.equal(await sharedInstead(["https://example.org/a", null], { fetch: async () => assert.fail("asked") }), null);
+  const b = read("lib/tools/handlers.js"), browse = b.slice(b.indexOf('case "sandbox_browse": {'), b.indexOf('case "agent_start": {'));
+  assert.ok(browse.indexOf("sharedInstead([browseUrl, cameFrom, page.url])") < browse.indexOf("wall.openForPerson(userId, page.url)"), "before anyone is asked to sign in");
+  assert.ok(browse.indexOf("cameFrom = engines.pageOf") < browse.indexOf("let answer = await sandboxBrowse"), "the page it was on, not the sign-in it landed on");
+
   const h = read("lib/tools/handlers.js"), c = h.slice(h.indexOf('case "web_fetch": {'), h.indexOf('case "currency_convert": {'));
   assert.ok(c.indexOf("if (sharedFile(toolInput.url))") < c.indexOf("await httpGet(toolInput.url"), "the file before the drive's page around it");
   assert.match(c, /attachment_id: id/, "kept, for the next step to work on");
