@@ -440,6 +440,54 @@ test("a task that stops before doing anything goes on, rather than answer from n
   assert.equal(plain.db.tables.agent_tasks[0].result, "Stay as you are, for these reasons.");
 });
 
+// Asked to draft a reply, a task typed the email in its answer: no address, no
+// files, no page, nothing for "send" to send (2026-12-24).
+test("an email typed out in a task's answer is saved as a draft, and its card follows", async () => {
+  const usage = { input_tokens: 10, output_tokens: 5 }, say = (text) => ({ stop_reason: "end_turn", content: [{ type: "text", text }], usage });
+  const use = (name, input) => ({ stop_reason: "tool_use", content: [{ type: "tool_use", id: `u-${name}`, name, input }], usage });
+  const email = "Hi Robin,\n\nThe parcel list you asked for is attached, with the weights and the values.\n\nBest,\nSam";
+  const typed = `The invoice does include freight.\n\n${email.split("\n").map((l) => `> ${l}`).join("\n")}\n\nNothing has been sent.`;
+  const run = async ({ verdict = "DRAFT", after, tools = ["gmail_create_draft"], tool }) => {
+    let checks = 0;
+    const h = harness({ tools, tool, stronger: () => say(typed), model: (p) => {
+      if (/^An assistant's answer to a person has some wording/.test(String(p.system))) { checks++; return say(verdict); }
+      const all = JSON.stringify(p.messages);
+      if (!all.includes("u-search_cache")) return use("search_cache", { query: "Robin" });
+      return all.includes("typed out in it, saved nowhere") ? after(all) : say("Here is a reply.");
+    } });
+    await h.load("agents").startAgent("user", "web", "self", "Draft the reply to Robin", null, null, { thought: true });
+    await until(() => ["completed", "partial"].includes(h.db.tables.agent_tasks[0].status));
+    return { h, checks, row: h.db.tables.agent_tasks[0], drafts: h.sends.filter((x) => x.name === "gmail_create_draft") };
+  };
+  const saved = (name, input) => (name === "gmail_create_draft" ? { success: true, draft_id: "d1", account: "shop@fixture.test", holds: { to: "robin@fixture.test", from: "shop@fixture.test", wording: input.body, files: ["parcels.xlsx"] } } : { results: [] });
+  const good = await run({ tool: saved, after: (all) => (all.includes("u-gmail_create_draft") ? say("The invoice does include freight.") : use("gmail_create_draft", { message_id: "m1", body: email })) });
+  assert.equal(good.drafts.length, 1); assert.equal(good.drafts[0].input.body, email);
+  assert.equal(good.row.result, "The invoice does include freight.");
+  assert.equal(good.row.runtime.shownDraft.draftId, "d1", "its card follows the answer");
+  assert.equal(good.h.strongCalls.length, 1, "no second long turn"); assert.equal(good.checks, 1);
+  // Not saved after all: the answer as it was first written, and only one try.
+  const none = await run({ tool: saved, after: () => say("I could not find Robin.") });
+  assert.equal(none.row.result, typed); assert.equal(none.drafts.length, 0);
+  // What it says when there is nothing to save never reaches the person.
+  const twice = await run({ tool: (name) => (name === "gmail_create_draft" ? { error: "Not saved." } : { results: [] }), after: (all) => (all.includes("u-gmail_create_draft") ? say("NOTHING TO SAVE") : use("gmail_create_draft", { message_id: "m1", body: email })) });
+  assert.equal(twice.row.result, typed);
+  // Somebody else's email quoted, or no mailbox to save it in: as written.
+  for (const verdict of ["RECEIVED", "SENT", "CHOICE", "ELSEWHERE", ""]) assert.equal((await run({ verdict, tool: saved, after: () => say("x") })).row.result, typed, verdict);
+  const noMail = await run({ tools: [], after: () => say("x") });
+  assert.equal(noMail.row.result, typed); assert.equal(noMail.checks, 0);
+});
+
+test("only an answer with wording set out like a letter is looked at", () => {
+  const { setOut, worthChecking } = require("../lib/typed-email");
+  const words = "the parcel list you asked for is attached with the weights and values";
+  for (const t of [`Here it is.\n\n> Hello Robin\n> ${words}`, `Hi Robin,\n\n${words}`, `*Hola Robin:*\n${words}`, `Here is a reply:\n\n> Hi Robin, ${words}. Sam`, `田中様、\n\nWe have sent it. ${words}`]) assert.equal(setOut(t), true, t);
+  for (const t of ["The freight is still unpaid, so chase it in the same reply.", `The invoice includes freight. ${words}.\n\nWant me to draft it?`, "> Best wishes", `For box 14:\n\n> ${words}`, `Their policy says:\n\n> ${words}, with proof`, ""]) assert.equal(setOut(t), false, t);
+  const has = (name) => name === "create_mail_draft", answer = `Hi Robin,\n\n${words}`;
+  assert.equal(worthChecking({ answer, has, toolsUsed: new Set(["search_cache"]) }), true);
+  for (const used of ["create_mail_draft", "gmail_draft_update", "gmail_reply"]) assert.equal(worthChecking({ answer, has, toolsUsed: new Set([used]) }), false, used);
+  assert.equal(worthChecking({ answer, has: () => false }), false);
+});
+
 // Doubts about a message went on the card for the person to sort out, and
 // never to what wrote it (2026-12-21).
 test("a message a task would send goes back once to be put right before the person is asked", async () => {

@@ -54,7 +54,7 @@ test('a task steps with the chat model and the stronger model writes its answer'
   assert.match(agents, /effort: quickSteps \? "fast" : currentTask\?\.runtime\?\.modelTier \|\| "default",/);
   assert.doesNotMatch(agents, /FIRST_TURN|runtime\?\.planned/, 'no planning turn: it took minutes and made a team of a question');
   // The answer: the stronger model's, thinking in full, with no tools.
-  assert.match(agents, /const writer = finalText\.trim\(\) && !pageWritten \? thinkerFor\(userId, userStore, currentTask\?\.runtime\) : null;/);
+  assert.match(agents, /const writer = finalText\.trim\(\) && !pageWritten && typedAnswer === null \? thinkerFor\(userId, userStore, currentTask\?\.runtime\) : null;/);
   assert.match(agents, /lastStatus = "Thinking it through to write your answer";\n\s*showLive\(lastStatus\);/, 'said on the line: it can think for two minutes with no step to show');
   assert.match(agents, /createAgentResponse\(writer\.client, \{ model: writer\.model, effort: "strong", max_tokens: 8000, system: systemPrompt, \.\.\.\(change \? pages\.onlyCalls\(request\(asked\), \[change\]\) : \{ \.\.\.request\(asked\), tool_choice: \{ type: "none" \} \}\) \}, provider, \{ timeoutMs: THINK_MS \}\);/);
   assert.match(agents, /if \(endsTask\(e\)\) throw e;\n\s+console\.log\(`Agent \$\{taskId\} answer not from the stronger model/, "a failure leaves the steps' own answer; a stop ends the task");
