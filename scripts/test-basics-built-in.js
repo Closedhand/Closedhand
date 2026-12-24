@@ -153,3 +153,11 @@ test("the skill writer is told what is built in, so a tool is never written down
   assert.match(prompt, /- anything a tool in the list below does itself/);
   assert.ok(list.length < 26000, `the list is ${list.length} characters`);
 });
+
+test("a script that goes to a shared file's link is told which tool opens it; other scripts are not", () => {
+  const { scriptOnShared } = require("../lib/file-from-link");
+  assert.match(scriptOnShared('curl -sIL "https://1drv.ms/w/c/abc/IQx?e=1&download=1"'), /web_fetch that link as it was sent.*Never fill in a sign-in page/);
+  assert.match(scriptOnShared("import requests\nrequests.get('https://www.dropbox.com/scl/fi/abc/a.docx?dl=0')"), /web_fetch/);
+  for (const code of ['curl https://example.org/data.csv', 'print("https://1drv.ms/w/1")', "", null]) assert.equal(scriptOnShared(code), null, String(code));
+  assert.match(require("fs").readFileSync(require("path").join(__dirname, "../lib/tools/handlers.js"), "utf8"), /const shared = require\("\.\.\/file-from-link"\)\.scriptOnShared\(toolInput\.code\);\n\s*return shared \? \{ \.\.\.result, note: shared \} : result;/);
+});
