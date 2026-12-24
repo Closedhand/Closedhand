@@ -3226,7 +3226,7 @@ async function apiCheckRow(userId, row) {
   const { error } = await supabase.from("user_mcps").update(mcpClient.sealRow({ status, caps: news.caps })).eq("id", row.id).eq("user_id", userId);
   if (error) console.error("[api-key] status update failed:", error.message);
   await mcpOnlyHereAll(userId, row.id, news.caps);
-  if (tested.ok === false) return { status: 200, body: { success: false, error: `${row.name} no longer takes this key. Paste a new one in the box under Add a connection.` } };
+  if (tested.ok === false) return { status: 200, body: { success: false, error: `${row.name} no longer takes this key. Paste a new one in the box under Add connection.` } };
   return { status: 200, body: { success: true, fixed: true, api: true, caps: news.caps, voice: news.caps.voice || null, voice_new: news.voice_new, jobs_new: news.jobs_new, message: tested.ok ? `${row.name} takes the key.` : `Couldn't check the key with ${row.name} just now. Closedhand will find out the next time it uses it.` } };
 }
 

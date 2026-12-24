@@ -249,11 +249,11 @@ test('My Closedhand: signed in without a personal URL means Setup is not finishe
   const html = fs.readFileSync(path.join(__dirname, '..', 'closedhand-com', 'views', 'open.html'), 'utf8');
   assert.match(html, /id="not-set-up"[\s\S]*Finish setup on the computer running Closedhand</);
   assert.doesNotMatch(html, /id="not-here"/, 'the old branch is gone');
-  assert.match(html, /class="aside computer-only" id="local-link"[^>]*><a id="local-open" href="http:\/\/localhost:3000\/">Open Closedhand on this computer<\/a>/);
+  assert.match(html, /class="aside computer-only" id="local-link"[^>]*><a id="local-open" href="http:\/\/localhost:3000\/">Open on this computer<\/a>/);
   const js = fs.readFileSync(path.join(__dirname, '..', 'closedhand-com', 'public', 'open.js'), 'utf8');
   assert.match(js, /\$\('local-link'\)\.hidden = !\['find', 'not-set-up', 'connecting'\]\.includes\(screen\)/);
   assert.doesNotMatch(html, /Looks like you don|class="route"|get-sheet/, 'no guess, no diagram, no send sheet');
-  assert.match(html, /<p class="aside" id="newcomer" hidden>New to Closedhand\? <a class="computer-only" href="\/">Download it<\/a><a class="handheld-only" href="\/start">Sign up on this phone<\/a><\/p>/);
+  assert.match(html, /<p class="aside" id="newcomer" hidden>New to Closedhand\? <a class="computer-only" href="\/">Download<\/a><a class="handheld-only" href="\/start">Sign up<\/a><\/p>/);
   assert.equal(navigation.LOCAL, 'http://localhost:3000');
   // Where the browser can't look on this computer (Safari), the address that
   // Closedhand left here (carry.js) opens it, once its personal URL answers,
@@ -321,7 +321,7 @@ test('every page people browse carries the one message button, and no one-time s
 test("the home page's two lines about Closedhand link to the ethos, with a line saying so that shows without a pointer", () => {
   const home = fs.readFileSync(path.join(__dirname, '..', 'closedhand-com/views/home.html'), 'utf8');
   const link = home.slice(home.indexOf('<a class="ethos-link hero-ethos" href="/ethos">'), home.indexOf('</a>', home.indexOf('hero-ethos" href')));
-  assert.match(link, /<span class="hero-ethos-door">Read our ethos<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"\/><\/svg><\/span>$/m, "says where it goes, with the arrow \"Read the technical note\" has, the last of the one link");
+  assert.match(link, /<span class="hero-ethos-door">Read our ethos<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"\/><\/svg><\/span>$/m, "says where it goes, with the arrow \"Read technical note\" has, the last of the one link");
   assert.match(home, /\.hero-ethos > \.hero-ethos-door \{[^}]*text-decoration: underline;/, "underlined as the site's text links are, on a phone too");
 });
 

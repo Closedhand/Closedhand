@@ -1692,7 +1692,7 @@
       <details class="dashboard-help" id="dashboard-help" hidden>
         <summary aria-label="Dashboard help" title="Dashboard help"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .7-1.5 1-1.5 2"/><path d="M12 16h.01"/></svg></summary>
         <div class="dashboard-help-menu">
-          <button id="dashboard-welcome-replay" type="button">Take a quick tour</button>
+          <button id="dashboard-welcome-replay" type="button">Take a tour</button>
           <a href="/setup" target="_top">Back to setup</a>
         </div>
       </details>
@@ -1813,10 +1813,10 @@
           .wallet-card-row select { padding:0.1875rem 0.5rem; background:var(--bg); border:1px solid rgba(var(--fg-rgb),0.16); border-radius:0.375rem; color:var(--fg); font:inherit; font-size:0.75rem; }
           #wallet-cards .int-wrap, #wallet-addresses .int-wrap { margin-top:2px; }
         </style>
-        <!-- Add a connection: the apps Closedhand has built in (only those not
+        <!-- Add connection: the apps Closedhand has built in (only those not
              yet connected), the skills, then anything at all, pasted in. -->
         <div class="section" id="mcp-section">
-          <h2>Add a connection</h2>
+          <h2>Add connection</h2>
           <!-- The Mac card sits here until set up, then moves to Connected -->
           <div id="apple-local-section" style="display:none;">
             <div id="bridge-standalone-card"></div>
@@ -2244,7 +2244,7 @@
         <div style="padding-top:0.75rem;">
           <div class="memory-toolbar">
             <input type="text" id="memory-search" placeholder="Search Memory…" oninput="searchUnifiedMemory(this.value)" style="flex:1;min-width:11.25rem;padding:0.5rem 0.75rem;background:var(--raised);border:1px solid rgba(var(--fg-rgb),0.16);border-radius:0.5rem;color:var(--fg);font-size:0.8125rem;outline:none;font-family:inherit;">
-            <button type="button" class="goals-new" onclick="openAddPinnedNote()">+ Pin a fact</button>
+            <button type="button" class="goals-new" onclick="openAddPinnedNote()">+ Pin fact</button>
           </div>
           <div id="memory-filters">
             <button class="memory-filter active" data-filter="all" onclick="setMemoryFilter('all')">All</button>
@@ -2264,7 +2264,7 @@
               <label class="fact-field"><span>The fact</span><textarea id="fact-text" rows="3" maxlength="1000" placeholder="e.g. Mei's birthday is 4 March."></textarea></label>
               <p class="fact-hint" id="fact-hint">Closedhand files it with what it already knows about the same person or thing, as it does in chat.</p>
               <p class="fact-error" id="fact-error" role="alert" hidden></p>
-              <div class="fact-ways"><button type="submit" class="cta" id="fact-save">Pin it</button><button type="button" class="quiet-link" onclick="closeMemoryPanel(true)">Cancel</button></div>
+              <div class="fact-ways"><button type="submit" class="cta" id="fact-save">Pin</button><button type="button" class="quiet-link" onclick="closeMemoryPanel(true)">Cancel</button></div>
             </form>
             <div id="memory-panel-ways" style="margin-top:0.75rem;display:flex;gap:0.5rem;">
               <button id="memory-panel-edit" style="padding:0.375rem 1rem;background:transparent;border:1px solid rgba(var(--fg-rgb),0.16);color:var(--fg);border-radius:0.375rem;cursor:pointer;font-size:0.75rem;font-family:inherit;">Edit</button>
@@ -2440,7 +2440,7 @@
                 </div>
                 <div class="anon-panel-actions">
                   <button class="account-action-btn" id="url-anon-go" type="button">Pay and continue anonymously</button>
-                  <a class="account-action-btn" id="url-anon-pay" target="_blank" rel="noopener" hidden>Open the payment page</a>
+                  <a class="account-action-btn" id="url-anon-pay" target="_blank" rel="noopener" hidden>Open payment page</a>
                   <button class="quiet-link" id="url-anon-back" type="button">Back</button>
                 </div>
               </div>
@@ -2523,7 +2523,7 @@
                     </div>
                   <p class="always-on-status" id="move-status-home" role="status" hidden></p>
                 </div>
-                <button type="button" class="account-action-btn" id="move-home-go" onclick="offerMoveCode()">Get a move code</button>
+                <button type="button" class="account-action-btn" id="move-home-go" onclick="offerMoveCode()">Get move code</button>
               </div>
               <div class="account-action" id="always-on-move" hidden>
                 <div class="account-action-info">
@@ -3313,7 +3313,7 @@
     }
 
     // "Connected" shows only when something is: a service, a pasted server
-    // or the Mac. An empty section said nothing; "Add a connection" further
+    // or the Mac. An empty section said nothing; "Add connection" further
     // down says where connections come from. Like Skills, it ends with the
     // dashed tile that takes the person there.
     function updateConnectedSection() {
@@ -3325,7 +3325,7 @@
       if (!any) return;
       var servers = document.getElementById('mcp-list');
       var last = servers && servers.querySelector(':scope > .int-wrap') ? servers : document.getElementById('connected-grid');
-      last.insertAdjacentHTML('beforeend', addCard('Add a connection', 'goToAddConnection()'));
+      last.insertAdjacentHTML('beforeend', addCard('Add connection', 'goToAddConnection()'));
     }
     function goToAddConnection() {
       var add = document.getElementById('mcp-section');
@@ -3783,7 +3783,7 @@
       label.textContent = 'Which service is this key for?';
       input.type = 'text'; input.autocomplete = 'off'; input.placeholder = 'For example, ElevenLabs';
       label.append(input);
-      var button = document.createElement('button'); button.className = 'conn-btn conn-btn-manage'; button.textContent = 'Find it';
+      var button = document.createElement('button'); button.className = 'conn-btn conn-btn-manage'; button.textContent = 'Find';
       button.onclick = function() { if (input.value.trim()) findApiFor(input.value.trim()); else needsField(input, 'Say which service the key is for.'); };
       input.onkeydown = function(e) { if (e.key === 'Enter') { e.preventDefault(); button.onclick(); } };
       section.append(label, button);
@@ -4051,7 +4051,7 @@
         if (q) connSection.style.display = document.querySelector('#connected-grid > .int-wrap:not(.add-wrap):not([style*="display: none"]), #mcp-list > .int-wrap:not(.add-wrap):not([style*="display: none"])') ? '' : 'none';
         else updateConnectedSection();
       }
-      // The same search narrows the apps under "Add a connection"; the paste
+      // The same search narrows the apps under "Add connection"; the paste
       // box below them stays, for anything not in the list.
       if (window.filterConnectionCatalogue) window.filterConnectionCatalogue(query);
     }
@@ -4309,7 +4309,7 @@
         said.textContent = 'Running on ' + llmName() + ' from now on.' + until + ' ';
         var chip = document.createElement('a');
         chip.className = 'text-link'; chip.href = '#llm-own'; chip.textContent = own.name || 'Your own LLM provider';
-        chip.title = 'Show it above'; chip.onclick = function (e) { e.preventDefault(); pointAt('llm-own'); };
+        chip.title = 'Show above'; chip.onclick = function (e) { e.preventDefault(); pointAt('llm-own'); };
         said.append(chip, (own.many ? ' stay' : ' stays') + ' saved above, so you can switch back in one click.');
       }
     }
@@ -4872,7 +4872,7 @@
         if (!r.ok || !d.url) throw new Error(d.error);
         const go = document.createElement("a");
         go.href = d.url; go.target = "_blank"; go.rel = "noopener"; go.className = button.className;
-        go.textContent = kind === "extend" ? "Open the payment page to carry on" : "Open the payment page for " + months + " months";
+        go.textContent = kind === "extend" ? "Open payment page to carry on" : "Open payment page for " + months + " months";
         button.replaceWith(go);
         go.focus();
       } catch (e) {
@@ -5847,7 +5847,7 @@
       // The code box is the next thing to use: have it ready to paste into.
       if (awaiting && codeBox.hidden) setTimeout(function () { document.getElementById('phone-code-input').focus(); }, 0);
       codeBox.hidden = !awaiting;
-      document.getElementById('phone-start').textContent = p.pairingUrl ? 'Start the claim again' : 'Claim your personal URL';
+      document.getElementById('phone-start').textContent = p.pairingUrl ? 'Start again' : 'Claim your personal URL';
       // A lasting personal URL can be renamed.
       document.getElementById('phone-change-line').hidden = !(base && permanent);
       if (!(base && permanent)) document.getElementById('phone-rename').hidden = true;
@@ -6636,7 +6636,7 @@
       var mail = sm && (IOS && sm.mailbox === 'gmail' && sm.copy_url ? sm.copy_url : sm.open_url);
       if (!docs.length && !mail) return '';
       var box = sm.mailbox && MAILBOX[sm.mailbox];
-      var email = mail ? '<a class="source-doc source-mail" href="' + escHtml(webUrl(mail)) + '" target="_blank" rel="noopener" title="Open the email' + (box ? ' in ' + box.name : '') + '">' +
+      var email = mail ? '<a class="source-doc source-mail" href="' + escHtml(webUrl(mail)) + '" target="_blank" rel="noopener" title="Open email' + (box ? ' in ' + box.name : '') + '">' +
         (box ? '<img src="' + box.icon + '" alt="" width="13" height="13" style="width:0.8125rem;height:0.8125rem;">' : ENVELOPE_ICON) + '<span>Email</span></a>' : '';
       return '<div class="source-docs">' + email + docs.map(function(d, i) {
         return '<a class="source-doc' + (i >= 2 ? ' more' : '') + '"' + (i >= 2 ? ' hidden' : '') + ' href="' + escHtml(webUrl(d.url)) + '" target="_blank" rel="noopener" title="' + escHtml(d.name) + '">' + FILE_ICON + '<span>' + escHtml(d.name) + '</span></a>';
@@ -7368,7 +7368,7 @@
             '<ul style="margin:0;padding-left:1rem;color:var(--warn);font-size: 0.8125rem;list-style:disc;">' +
             data.scan.findings.map(function(f) { return '<li>' + escHtml(f.description) + '</li>'; }).join('') +
             '</ul>' +
-            '<button onclick="installSkill(true)" style="margin-top:0.5rem;padding:0.375rem 0.875rem;background:rgba(var(--warn-rgb),0.1);border:1px solid rgba(var(--warn-rgb),0.3);border-radius:0.5rem;color:var(--warn);font-size: 0.8125rem;cursor:pointer;font-family:inherit;">Add it anyway</button>' +
+            '<button onclick="installSkill(true)" style="margin-top:0.5rem;padding:0.375rem 0.875rem;background:rgba(var(--warn-rgb),0.1);border:1px solid rgba(var(--warn-rgb),0.3);border-radius:0.5rem;color:var(--warn);font-size: 0.8125rem;cursor:pointer;font-family:inherit;">Add anyway</button>' +
             '</div>';
           warnEl.style.display = 'block';
           return;
@@ -7921,17 +7921,17 @@
 
       var binHtml = running
         ? '<button class="agent-del" title="Add to what it is doing, taken at its next step" onclick="event.stopPropagation();openTell(this, \'' + jsq(a.id) + '\')">Tell it something</button>' +
-          '<button class="agent-del" title="Stop this task" style="color:var(--accent-strong);border-color:rgba(var(--fg-rgb),0.1);" onclick="event.stopPropagation();stopAgentRun(\'' + jsq(a.id) + '\', this)">Stop</button>'
+          '<button class="agent-del" title="Stop task" style="color:var(--accent-strong);border-color:rgba(var(--fg-rgb),0.1);" onclick="event.stopPropagation();stopAgentRun(\'' + jsq(a.id) + '\', this)">Stop</button>'
         // Waiting for an answer is still working: it stops, never deletes.
         : a.status === 'awaiting_confirmation'
-        ? '<button class="agent-del" title="Stop this task" style="color:var(--accent-strong);border-color:rgba(var(--fg-rgb),0.1);" onclick="event.stopPropagation();stopAgentRun(\'' + jsq(a.id) + '\', this, true)">Stop</button>'
+        ? '<button class="agent-del" title="Stop task" style="color:var(--accent-strong);border-color:rgba(var(--fg-rgb),0.1);" onclick="event.stopPropagation();stopAgentRun(\'' + jsq(a.id) + '\', this, true)">Stop</button>'
         : (a.status === 'blocked' && a.runtime && a.runtime.allowance
           ? (a.runtime.allowance.back && a.runtime.allowance.change
             ? '<button class="agent-del" onclick="event.stopPropagation();carryOn(this, \'' + jsq(a.id) + '\', true)">Yes, do that</button>' +
               '<button class="agent-del" onclick="event.stopPropagation();carryOn(this, \'' + jsq(a.id) + '\')">Finish as it was</button>'
-            : '<button class="agent-del" title="Finish it now, with your LLM\'s allowance back" onclick="event.stopPropagation();carryOn(this, \'' + jsq(a.id) + '\')">Finish it</button>')
+            : '<button class="agent-del" title="Finish it now, with your LLM\'s allowance back" onclick="event.stopPropagation();carryOn(this, \'' + jsq(a.id) + '\')">Finish</button>')
           : '') +
-          '<button class="agent-del quiet" title="Delete this run" aria-label="Delete this run" onclick="event.stopPropagation();confirmAgentDelete(this, \'' + jsq(a.id) + '\', ' + !!a.report_id + ')">' + TRASH_ICON + '</button>';
+          '<button class="agent-del quiet" title="Delete run" aria-label="Delete run" onclick="event.stopPropagation();confirmAgentDelete(this, \'' + jsq(a.id) + '\', ' + !!a.report_id + ')">' + TRASH_ICON + '</button>';
 
       // The finished work, as a file. Same content as the expanded card,
       // typeset server-side, so what leaves the dashboard looks as considered
@@ -7941,7 +7941,7 @@
       // chat answer) offers one; an ordinary answer stays in the card above.
       var pdfHtml = (!running && a.report_id)
         ? '<button class="agent-del" title="Open the page, with PDF, Word and Excel downloads" onclick="event.stopPropagation();window.open(\'/page/' + a.report_id + '\', \'_blank\')">Open page</button>' +
-          '<button class="agent-del" title="Download the page as a PDF" onclick="event.stopPropagation();location.href=\'/api/pages/' + a.report_id + '/pdf\'">PDF</button>'
+          '<button class="agent-del" title="Download as PDF" onclick="event.stopPropagation();location.href=\'/api/pages/' + a.report_id + '/pdf\'">PDF</button>'
         : '';
 
       var team = Array.isArray(a.team) && a.team.length ? a.team : null;
@@ -8013,7 +8013,7 @@
       var said = lr ? cut(lr.output_summary, 90) : '';
       var lastLine = !lr ? '' : lr.status === 'failed'
         ? '<div class="routine-last failed">Last run couldn\u2019t finish, ' + esc(lrAt) + '.</div>'
-        : '<div class="routine-last">Last ran ' + esc(lrAt) + (said ? ': ' + esc(said.replace(/\.$/, '')) : '') + ' \u00b7 <button type="button" class="quiet-link" onclick="viewAutoRun(\'' + jsq(lr.id) + '\')">Open the answer</button></div>';
+        : '<div class="routine-last">Last ran ' + esc(lrAt) + (said ? ': ' + esc(said.replace(/\.$/, '')) : '') + ' \u00b7 <button type="button" class="quiet-link" onclick="viewAutoRun(\'' + jsq(lr.id) + '\')">Open answer</button></div>';
       var last = !run && !lr && a.last_run ? (a.last_run.status === 'failed' ? 'last run could not finish, ' : 'last ran ') + dayAndTime(a.last_run.at) : '';
       var who = whoIsOn('Routine', team) + (team ? ': ' + team.map(function (m) { return m.name; }).join(', ') : '');
       var about = String(a.description || '').trim();
@@ -8067,7 +8067,7 @@
           '<div class="auto-card-meta">' + esc(whoIsOn('Task') + ' \u00b7 starts ' + (r.next_at ? dayAndTime(r.next_at) : (r.next_run || 'on its date')) + ' \u00b7 set in chat') + '</div>' +
         '</div>' +
         '<div class="auto-card-actions">' +
-          '<button type="button" title="Cancel this" aria-label="Cancel this" data-name="' + esc(r.name) + '" onclick="cancelWaitingJob(this)">' + TRASH_ICON + '</button>' +
+          '<button type="button" title="Cancel" aria-label="Cancel" data-name="' + esc(r.name) + '" onclick="cancelWaitingJob(this)">' + TRASH_ICON + '</button>' +
         '</div>' +
       '</div>';
     }
@@ -9348,10 +9348,10 @@
       inPlace.open('memory', function () { closeMemoryPanel(true); });
       showPanelMode('form');
       // A fact being changed is named by what it is about; a new one is filed by Closedhand.
-      document.getElementById('memory-panel-title').textContent = note ? factLabel(note) : 'Pin a fact';
+      document.getElementById('memory-panel-title').textContent = note ? factLabel(note) : 'Pin fact';
       document.getElementById('fact-hint').hidden = !!note;
       document.getElementById('fact-text').value = note ? note.value || '' : '';
-      document.getElementById('fact-save').textContent = note ? 'Save' : 'Pin it';
+      document.getElementById('fact-save').textContent = note ? 'Save' : 'Pin';
       window._factKey = note ? note.key : null;
       document.getElementById('fact-text').focus();
     }
@@ -9526,7 +9526,7 @@
       }
 
       if (!html) {
-        if (_memoryFilter === 'pinned') html = '<div style="text-align:center;padding:1.5rem;color:rgba(var(--fg-rgb), calc(0.6 + 0.24 * var(--ink-lift, 0)));font-size:0.8125rem;">No Pinned Facts yet. Chat with Closedhand or click "+ Pin a fact" to add one.</div>';
+        if (_memoryFilter === 'pinned') html = '<div style="text-align:center;padding:1.5rem;color:rgba(var(--fg-rgb), calc(0.6 + 0.24 * var(--ink-lift, 0)));font-size:0.8125rem;">No Pinned Facts yet. Chat with Closedhand or click "+ Pin fact" to add one.</div>';
         else if (_memoryFilter === 'knowledge') html = '<div style="text-align:center;padding:1.5rem;color:rgba(var(--fg-rgb), calc(0.6 + 0.24 * var(--ink-lift, 0)));font-size:0.8125rem;">Nothing here yet, which means nothing has been condensed: Closedhand still holds your conversations in full. When older conversation is condensed into Context Notes, they land here for you to review and delete, because from then on the Context Note is what it remembers.</div>';
       }
 
@@ -9829,7 +9829,7 @@
           </div>
           <p class="plan-joins" id="plan-joins" hidden></p>
         </div>
-        <button type="button" class="quiet-link plan-again" id="auto-replan" hidden onclick="planIt()">Read it again</button>
+        <button type="button" class="quiet-link plan-again" id="auto-replan" hidden onclick="planIt()">Read again</button>
         <div class="agents-row" id="auto-agents-row" hidden>
           <div class="agents-row-head"><h4>Agents</h4><button type="button" class="quiet-link" id="auto-suggest-agents" onclick="suggestAgents()">Suggest agents</button></div>
           <p class="agents-row-note">Closedhand coordinates these agents and sends you one answer.</p>
@@ -9851,7 +9851,7 @@
       <div class="modal-error" id="auto-create-error"></div>
       <div class="composer-actions">
         <button type="button" class="quiet-link" id="auto-back-btn" onclick="composerBack()">Cancel</button>
-        <button type="button" class="btn-quiet" id="auto-to-team" hidden onclick="openPick()">Add to a team</button>
+        <button type="button" class="btn-quiet" id="auto-to-team" hidden onclick="openPick()">Add to team</button>
         <button type="button" class="cta" id="auto-save-btn" onclick="composerGo()">Next</button>
       </div>
     </div>

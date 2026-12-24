@@ -23,7 +23,7 @@
   function outside() {
     const iphone = !/Android/.test(ua);
     if (iphone) {
-      $('outside-title').textContent = 'Open this page in Safari';
+      $('outside-title').textContent = 'Open in Safari';
       $('outside-open').textContent = 'Open in Safari';
       $('outside-open').href = 'x-safari-' + HERE;
     } else $('outside-open').href = 'intent://' + location.host + '/start#Intent;scheme=https;end';
@@ -62,7 +62,7 @@
     } else if (!emailed || !email) {
       $('held-title').textContent = 'Go to closedhand.com on your computer';
       $('held-how').textContent = 'Download Closedhand there. During setup, sign in with ' + account + ' and your personal URL is there for you.';
-      $('again').textContent = 'Email the download';
+      $('again').textContent = 'Email download link';
       $('again').hidden = !email;
     } else {
       $('held-title').textContent = 'Open our email on your computer';
@@ -76,7 +76,7 @@
   // computer, so this gives the ways to get there, whoever is signed in here.
   function wrongDevice(data) {
     show('held');
-    $('title').textContent = 'Open this on your computer';
+    $('title').textContent = 'Open on your computer';
     $('lede').textContent = 'Closedhand runs on a Mac, Windows or Linux computer, and you talk to it from your phone.';
     $('held-address').textContent = data.held || '';
     $('held-address').hidden = $('held-address-note').hidden = !data.held;
@@ -128,7 +128,7 @@
     try {
       const data = await post({ again: true });
       if (data.setUp) return location.replace('/open');
-      if (data.emailed) { held(data.address, true); $('again').textContent = 'Send the email again'; }
+      if (data.emailed) { held(data.address, true); $('again').textContent = 'Resend email'; }
       say(data.emailed ? 'Sent to ' + data.email + '.' : 'That email couldn’t be sent just now. If one arrived earlier, check your spam folder, or send yourself the link.', !data.emailed);
     } catch (e) { say(e.message, true); }
     this.disabled = false;

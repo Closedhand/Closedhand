@@ -190,6 +190,8 @@
     }
     .whisper { font-size: 0.8125rem; color: var(--text-tertiary); margin-top: 2px; }
     .step.is-done .whisper { display: none; }
+    /* Done, there is nothing left to skip. */
+    .step.is-done .step-foot { display: none; }
     .done-note { display: none; font-size: 0.8125rem; color: var(--text-tertiary); margin-top: 2px; }
     .step.is-done .done-note { display: block; }
 
@@ -459,7 +461,7 @@
       <svg class="bring-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
     </button>
     <div class="card-body">
-      <p class="note">Everything Closedhand has moves here, and the other computer stops running Closedhand. On it, open My Account, choose Get a move code under Where Closedhand runs, and type what it shows.</p>
+      <p class="note">Everything Closedhand has moves here, and the other computer stops running Closedhand. On it, open My Account, choose Get move code under Where Closedhand runs, and type what it shows.</p>
       <form id="bring-form">
         <div class="field">
           <label for="bring-url">Personal URL</label>
@@ -632,17 +634,17 @@
                 <div><span class="gf-label">Location</span><p class="gf-how">Leave it as <strong>No organization</strong>.</p></div>
                 <div><span class="gf-label">Finish</span><p class="gf-how">Click <strong>Create</strong>.</p></div>
               </div>
-              <a class="deep" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Open the New Project screen</a>
+              <a class="deep" href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Open New Project screen</a>
               <div class="field"><input type="text" id="g-project" placeholder="project id, e.g. closedhand-4a7f" autocomplete="off" spellcheck="false"></div>
               <p class="note hint">Missed the Project ID? Google Cloud's project menu lists it.</p>
             </div>
 
             <div class="g-step" data-g="2">
-              <h3>Enable the services</h3>
+              <h3>Enable services</h3>
               <p class="g-do">Click the button below, then on the screen that appears click
                  <strong>Next</strong>, then <strong>Enable</strong>. This switches on Gmail, Calendar
                  and Drive together.</p>
-              <a class="deep" data-deep href="https://console.cloud.google.com/flows/enableapi?apiid=gmail.googleapis.com,calendar-json.googleapis.com,drive.googleapis.com" target="_blank" rel="noopener">Enable the three services</a>
+              <a class="deep" data-deep href="https://console.cloud.google.com/flows/enableapi?apiid=gmail.googleapis.com,calendar-json.googleapis.com,drive.googleapis.com" target="_blank" rel="noopener">Enable all three</a>
             </div>
 
             <div class="g-step" data-g="3">
@@ -656,7 +658,7 @@
                 <div><span class="gf-label">Contact information</span><p class="gf-how">Type your email address.</p></div>
                 <div><span class="gf-label">Finish</span><p class="gf-how">Tick to agree, then click <strong>Create</strong>.</p></div>
               </div>
-              <a class="deep" data-deep href="https://console.cloud.google.com/auth/overview/create" target="_blank" rel="noopener">Open the form</a>
+              <a class="deep" data-deep href="https://console.cloud.google.com/auth/overview/create" target="_blank" rel="noopener">Open form</a>
             </div>
 
             <div class="g-step" data-g="4">
@@ -674,7 +676,7 @@
               </div>
               <p class="note hint"><strong>Important:</strong> Google shows that file only once. If you
                  miss it, create another client.</p>
-              <a class="deep" data-deep href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Open the Clients page</a>
+              <a class="deep" data-deep href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Open Clients page</a>
               <p class="g-do">Then give Closedhand the file you downloaded: pick it, drop it on the box or paste its contents.</p>
               <div class="g-file">
                 <label class="deep" for="g-file">Choose the downloaded file</label>
@@ -697,11 +699,11 @@
                   <div class="gf-box"><span class="gf-val">closedhand.com</span><button class="copy" type="button">Copy</button></div></div>
                 <div><span class="gf-label">Finish</span><p class="gf-how">Click <strong>Save</strong> at the bottom.</p></div>
               </div>
-              <a class="deep" data-deep href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener">Open the Branding page</a>
+              <a class="deep" data-deep href="https://console.cloud.google.com/auth/branding" target="_blank" rel="noopener">Open Branding page</a>
               <p class="g-do">Then open the Audience page below, click <strong>Publish app</strong> and
                  <strong>Confirm</strong>.</p>
               <p class="note">The “Push to production?” box is Google’s standard wording. Nobody else can reach your data through this app.</p>
-              <a class="deep" data-deep href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Open the Audience page</a>
+              <a class="deep" data-deep href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Open Audience page</a>
             </div>
 
             <div class="g-step g-final" data-g="6">
@@ -737,7 +739,7 @@
                 <li class="mac-calendar-next" hidden>Your Mac will then ask if Closedhand can see this Mac's calendar. Click <strong>Allow</strong>.</li>
               </ol>
               <div class="code"><button class="copy" type="button">Copy</button><pre id="m-code"></pre></div>
-              <a class="cta" id="m-open" href="https://microsoft.com/devicelogin" target="_blank" rel="noopener">Copy the code and open Microsoft</a>
+              <a class="cta" id="m-open" href="https://microsoft.com/devicelogin" target="_blank" rel="noopener">Copy code and open Microsoft</a>
               <p class="note is-busy" id="m-status" role="status">Waiting for you to finish on Microsoft's page.</p>
               <button class="skip" type="button" id="m-cancel">Cancel</button>
             </div>
@@ -823,7 +825,7 @@
                     </div>
                     <div class="anon-panel-actions">
                       <button class="save-btn" id="url-anon-go" type="button">Pay and continue anonymously</button>
-                      <a class="save-btn" id="url-anon-pay" target="_blank" rel="noopener" hidden>Open the payment page</a>
+                      <a class="save-btn" id="url-anon-pay" target="_blank" rel="noopener" hidden>Open payment page</a>
                       <button class="quiet-link" id="url-anon-back" type="button">Back</button>
                     </div>
                   </div>
@@ -885,7 +887,7 @@
         </button>
         <div class="card-body">
           <div class="fb-block chooser" id="wa-linked-block">
-            <h3 class="choose" data-choose="wa"><span>WhatsApp on your own number <span class="fb-done" id="wa-done" style="display:none;">Connected</span></span></h3>
+            <h3 class="choose" data-choose="wa"><span>WhatsApp <span class="fb-done" id="wa-done" style="display:none;">Connected</span></span></h3>
             <div class="choice-body">
             <p class="note">Closedhand lives in your “Message Yourself” chat and doesn’t message anyone else unless you ask it to.</p>
             <button class="cta" type="button" id="wa-enable">Connect WhatsApp</button>
@@ -901,7 +903,7 @@
           <div class="fb-block chooser" id="tg-block">
             <h3 class="choose" data-choose="tg"><span>Telegram <span class="fb-done" id="tg-done" style="display:none;">Connected</span></span></h3>
             <div class="choice-body">
-            <p class="note">Closedhand gets a bot of its own instead of your number. About a minute.</p>
+            <p class="note">Closedhand gets a bot of its own. About a minute.</p>
 
           <div id="tg-setup">
             <div class="qr-row">
@@ -935,7 +937,7 @@
           </div>
           </div>
           </div>
-          <div class="step-foot"><button class="skip" type="button">Skip this step for now</button></div>
+          <div class="step-foot"><button class="skip" type="button">Skip step</button></div>
         </div>
       </article>
     </li>
@@ -1720,9 +1722,7 @@
     qrWrap.style.display = pairing && _waState.hasQr ? "block" : "none";
     if (pairing && _waState.hasQr) qrImg.src = "/api/setup/wa-qr?t=" + Date.now();
     if (status) {
-      status.textContent = _waState.linked ? "Connected. Talk to Closedhand in your Message Yourself chat."
-        : pairing ? (_waState.hasQr ? "Waiting for the scan…" : "Getting a QR code ready…")
-        : "";
+      status.textContent = pairing ? (_waState.hasQr ? "Waiting for the scan…" : "Getting a QR code ready…") : "";
       status.classList.toggle("is-busy", pairing);
     }
     // Before the phone has scanned there is nothing to disconnect, only a pairing to stop.

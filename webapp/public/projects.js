@@ -99,9 +99,9 @@
     const emoji = el("input", "project-emoji"); emoji.type = "text"; emoji.maxLength = 16; emoji.setAttribute("aria-label", "Emoji"); emoji.value = p ? p.emoji : "";
     const taken = new Map(state.projects.filter((x) => x.status === "active" && (!p || x.id !== p.id)).map((x) => [markKey(x.emoji), x.name]));
     let pick = null;
-    const choose = btn("goal-small", "Choose an emoji", () => {
-      if (pick) { pick.remove(); pick = null; choose.textContent = "Choose an emoji"; return; }
-      pick = picker(emoji.value, taken, (e) => { emoji.value = e; emoji.dispatchEvent(new Event("input", { bubbles: true })); pick.remove(); pick = null; choose.textContent = "Choose an emoji"; });
+    const choose = btn("goal-small", "Choose emoji", () => {
+      if (pick) { pick.remove(); pick = null; choose.textContent = "Choose emoji"; return; }
+      pick = picker(emoji.value, taken, (e) => { emoji.value = e; emoji.dispatchEvent(new Event("input", { bubbles: true })); pick.remove(); pick = null; choose.textContent = "Choose emoji"; });
       emojiWrap.append(pick); choose.textContent = "Close";
       pick.querySelector("input").focus();
     });

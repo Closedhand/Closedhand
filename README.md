@@ -67,7 +67,7 @@ Working on Closedhand itself? Build from source with `docker compose -f docker-c
 2. **A password** for your dashboard.
 3. **Email and calendar.** Google, Microsoft or both. Google takes one sign-in through Closedhand's own Google app, or about five minutes through a free Google Cloud project of your own, which setup walks you through.
 4. **Your personal URL**, so you can open Closedhand from your phone or any browser.
-5. **Chat apps.** WhatsApp on your own number, linked the way WhatsApp on a laptop is, with Closedhand in your "Message Yourself" chat. Or Telegram, with a bot of its own.
+5. **Chat apps.** WhatsApp, linked the way WhatsApp on a laptop is, with Closedhand in your "Message Yourself" chat. Or Telegram, with a bot of its own.
 
 By the time you say hello, Closedhand has already read your inbox and calendar.
 

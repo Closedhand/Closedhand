@@ -27,7 +27,7 @@
     if (handheld) {
       var b = el('a', 'btn none-way');
       b.href = '/start';
-      b.append(icon(ARROW), document.createTextNode('Sign up on this phone'));
+      b.append(icon(ARROW), document.createTextNode('Sign up'));
       return b;
     }
     var mac = /Macintosh|Mac OS X/.test(navigator.userAgent);

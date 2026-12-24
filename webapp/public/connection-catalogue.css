@@ -119,7 +119,7 @@
 .mcp-setup-choice button {margin-top:1rem;min-height:2.75rem;}
 
 #mcp-auth-status > a, .mcp-setup-choice > a {color:var(--accent-link);text-underline-offset:0.1875rem;}
-/* The Mac card, while it waits under Add a connection, sits as far from Apps
+/* The Mac card, while it waits under Add connection, sits as far from Apps
    as Apps sits from Connect anything. */
 #mcp-section > #apple-local-section {margin-bottom:2rem;}
 

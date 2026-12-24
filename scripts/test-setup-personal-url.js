@@ -430,7 +430,7 @@ test('using Closedhand anonymously: a small button opens a panel in place, paid 
   assert.equal(f.popups.length, 0, 'no blank window: the payment page opens from its own link');
   assert.equal(f.node('url-anon-pay').hidden, false);
   assert.equal(f.node('url-anon-pay').href, PAGE);
-  assert.equal(f.node('url-anon-pay').textContent, 'Open the payment page for 6 months');
+  assert.equal(f.node('url-anon-pay').textContent, 'Open payment page for 6 months');
   assert.equal(f.node('url-anon-go').hidden, true);
   assert.equal(f.node('url-anon-back').hidden, true, 'no way back while a payment is on its way');
   assert.equal(f.node('url-anon-wait').textContent, 'Waiting for your payment to be confirmed, usually within the hour. You can leave this page open.');
@@ -472,7 +472,7 @@ test('using Closedhand anonymously: a small button opens a panel in place, paid 
   const resumed = fixture(o => o.url === '/api/phone/claim-anonymous' ? { state: 'expired' } : { state: 'off', serviceAvailable: true, termsAccepted: true, anonymousWaiting: { url: PAGE, months: 3 } });
   await resumed.update(); for (let i = 0; i < 5; i++) await tick();
   assert.equal(resumed.node('url-anon-panel').hidden, false);
-  assert.equal(resumed.node('url-anon-pay').textContent, 'Open the payment page for 3 months');
+  assert.equal(resumed.node('url-anon-pay').textContent, 'Open payment page for 3 months');
   await resumed.later();
   assert.equal(resumed.node('url-anon-wait').textContent, 'That payment page expired before a payment arrived. Choose again to start over.');
   assert.equal(resumed.node('url-anon-progress').hidden, true, 'gone once the page expires');

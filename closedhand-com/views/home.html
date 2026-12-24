@@ -220,7 +220,7 @@ body.chat-active .page { height: 100dvh; min-height: 0; overflow: hidden; }
    only on hover, the link was never seen on a phone. */
 .hero-ethos { display: flex; flex-direction: column; align-items: center; gap: .25rem; }
 .hero-ethos > .hero-ethos-door { margin-top: .25rem; color: var(--muted); text-decoration: underline; text-decoration-color: rgba(var(--fg-rgb),0.3); text-underline-offset: .3125rem; }
-/* The same arrow as "Read the technical note" (.feat-more svg). */
+/* The same arrow as "Read technical note" (.feat-more svg). */
 .hero-ethos-door svg { width: .875rem; height: .875rem; margin-left: .375rem; vertical-align: -.125rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* The Gaia2 result, a quiet note in the bottom left corner, level with the
    message button in the right one: a podium, first place in the accent, and
@@ -1042,7 +1042,7 @@ body.chat-active .mon-area { display:none; }
         <li><span class="first-step-n" aria-hidden="true">2</span><span><strong>On your computer</strong>Open the email we send you to download and set up Closedhand.</span></li>
         <li><span class="first-step-n" aria-hidden="true">3</span><span><strong>Back on this phone</strong>Once setup is complete, talk to Closedhand in the chat apps you already use.</span></li>
       </ol>
-      <a class="send-link" id="startHere" href="/start">Sign up on this phone</a>
+      <a class="send-link" id="startHere" href="/start">Sign up</a>
       <button type="button" class="send-link-quiet" data-send-link><span class="send-link-words">Or send yourself the link</span></button>
     </div>
 
@@ -1064,7 +1064,7 @@ body.chat-active .mon-area { display:none; }
             <li><span class="first-step-n" aria-hidden="true">3</span><span><strong>Paste this line and press Enter</strong>Setup opens in your browser when it finishes.<span class="install"><code>irm https://closedhand.com/install.ps1 | iex</code><button type="button" data-copy-install>Copy</button></span></span></li>
           </ol>
         </div>
-        <p class="ways-note"><a href="https://github.com/Closedhand/Closedhand/blob/main/install.ps1" rel="noopener">Read the install script first</a><a href="/download/mac">Download for a Mac instead</a></p>
+        <p class="ways-note"><a href="https://github.com/Closedhand/Closedhand/blob/main/install.ps1" rel="noopener">Read install script</a><a href="/download/mac">Download for Mac</a></p>
       </div>
       <details class="way way-docker" id="wayDocker">
         <summary>Not on a Mac? Run it with Docker</summary>
@@ -1072,7 +1072,7 @@ body.chat-active .mon-area { display:none; }
           <code id="installLine">curl -fsSL https://closedhand.com/install | sh</code>
           <button type="button" id="copyInstall" data-copy-install>Copy</button>
         </div>
-        <p class="ways-note"><a href="https://github.com/Closedhand/Closedhand#readme" rel="noopener">Read the install script first</a></p>
+        <p class="ways-note"><a href="https://github.com/Closedhand/Closedhand#readme" rel="noopener">Read install script</a></p>
       </details>
     </div>
 
@@ -1099,7 +1099,7 @@ body.chat-active .mon-area { display:none; }
   <section class="recall-story" aria-labelledby="recall-heading">
     <p class="feat-kicker"><a class="ethos-link" href="/pcl" tabindex="-1" aria-hidden="true">Preemptive Context Layer</a></p>
     <h2 class="feat-heading" id="recall-heading"><a class="ethos-link" href="/pcl">While other assistants go looking reactively, Closedhand already knows your world.</a></h2>
-    <p class="feat-more"><a href="https://zenodo.org/records/23040634/latest" rel="noopener">Read the technical note<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></a></p>
+    <p class="feat-more"><a href="https://zenodo.org/records/23040634/latest" rel="noopener">Read technical note<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></a></p>
     <figure class="recall-demo" id="recallDemo">
       <div class="recall-comparison">
       <section class="recall-lane recall-lane-other" aria-labelledby="recall-other-title">

@@ -161,7 +161,7 @@ test("a routine says what it does, when it runs, how it last ran and whether it 
   assert.match(failed, /<div class="done-line failed">Couldn’t finish\.<\/div>/);
   // A routine's card says how its last run this week went, and opens its answer.
   const ran = ctx.card({ id: "r5", name: "Morning briefing", status: "active", trigger_type: "scheduled", trigger_human_schedule: "Every morning at 08:00", lastRunShown: { id: "u9", status: "success", completed_at: at(0, 8) } });
-  assert.match(ran, /<div class="routine-last">Last ran today at 08:00 · <button type="button" class="quiet-link" onclick="viewAutoRun\('u9'\)">Open the answer<\/button><\/div>/);
+  assert.match(ran, /<div class="routine-last">Last ran today at 08:00 · <button type="button" class="quiet-link" onclick="viewAutoRun\('u9'\)">Open answer<\/button><\/div>/);
   assert.match(ctx.card({ id: "r7", name: "Morning briefing", status: "active", trigger_type: "manual", lastRunShown: { id: "u6", status: "success", completed_at: at(0, 8), output_summary: "Two meetings and rain after 3pm." } }), /Last ran today at 08:00: Two meetings and rain after 3pm · <button/, "with its answer's opening line");
   assert.doesNotMatch(ran, /last ran today/, "said once");
   assert.match(ctx.card({ id: "r6", name: "Weekly review", status: "active", trigger_type: "scheduled", trigger_human_schedule: "Every Friday at 17:00", lastRunShown: { id: "u8", status: "failed", started_at: at(0, 17) } }), /<div class="routine-last failed">Last run couldn’t finish, today at 17:00\.<\/div>/);
@@ -348,7 +348,7 @@ test("New agent: one description, then the plan as labelled rows; a team led by 
   assert.match(form, /<div class="agents-row" id="auto-agents-row" hidden>\n\s*<div class="agents-row-head"><h4>Agents<\/h4><button type="button" class="quiet-link" id="auto-suggest-agents" onclick="suggestAgents\(\)">Suggest agents<\/button><\/div>\n\s*<p class="agents-row-note">Closedhand coordinates these agents and sends you one answer\.<\/p>\n\s*<div class="team-strip">\n\s*<div id="auto-team"><\/div>\n\s*<div id="auto-team-add"><\/div>/);
   assert.doesNotMatch(form, /team-agent lead|on its own/);
   assert.match(dashboard, /document\.getElementById\('auto-agents-row'\)\.hidden = !team;/, "agents only in a team's window");
-  assert.match(form, /<button type="button" class="quiet-link" id="auto-back-btn" onclick="composerBack\(\)">Cancel<\/button>\n\s*<button type="button" class="btn-quiet" id="auto-to-team" hidden onclick="openPick\(\)">Add to a team<\/button>\n\s*<button type="button" class="cta" id="auto-save-btn" onclick="composerGo\(\)">Next<\/button>/, "one main action, the team a secondary one");
+  assert.match(form, /<button type="button" class="quiet-link" id="auto-back-btn" onclick="composerBack\(\)">Cancel<\/button>\n\s*<button type="button" class="btn-quiet" id="auto-to-team" hidden onclick="openPick\(\)">Add to team<\/button>\n\s*<button type="button" class="cta" id="auto-save-btn" onclick="composerGo\(\)">Next<\/button>/, "one main action, the team a secondary one");
   assert.match(dashboard, /document\.getElementById\('auto-to-team'\)\.hidden = !\(_mode === 'agent' && _planned && !editing\);/);
   assert.match(dashboard, /team: \['What should the team do\?', /);
   assert.match(dashboard, /joins\.innerHTML = 'Joins ' \+ \(_teamForm && _teamForm\.name \? '<b>' \+ escHtml\(_teamForm\.name\) \+ '<\/b>' : 'the team'\) \+ ' and runs when the team runs\.';/, "an agent for a team runs when the team runs");
@@ -435,7 +435,7 @@ test("a working task can be told something", () => {
 // could not delete it (only finished runs delete) where every other working
 // card has Stop.
 test("a task waiting for an answer stops like any working task, never deletes", () => {
-  assert.match(dashboard, /: a\.status === 'awaiting_confirmation'\n\s+\? '<button class="agent-del" title="Stop this task"[^\n]*stopAgentRun\(\\'' \+ jsq\(a\.id\) \+ '\\', this, true\)">Stop<\/button>'/);
+  assert.match(dashboard, /: a\.status === 'awaiting_confirmation'\n\s+\? '<button class="agent-del" title="Stop task"[^\n]*stopAgentRun\(\\'' \+ jsq\(a\.id\) \+ '\\', this, true\)">Stop<\/button>'/);
   assert.match(dashboard, /showToast\(waiting \? 'Stopped\. Its question in the chat no longer needs an answer\.' :/);
   const server = read("webapp/server.js");
   const stop = server.slice(server.indexOf('app.post("/api/agents/:id/stop"'), server.indexOf('app.delete("/api/agents/:id"'));

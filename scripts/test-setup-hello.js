@@ -160,7 +160,8 @@ test('setup runs on rails: what Closedhand is finishing never holds the way, the
   assert.equal((setup.match(/animation: nextnode/g) || []).length, 1);
   // Skip sits below the whole step on its own line, says it is the step's,
   // and only skips; the folded step comes back when pressed.
-  assert.equal(setup.match(/<div class="step-foot"><button class="skip" type="button">Skip this step for now<\/button><\/div>/g).length, 1, 'chat apps');
+  assert.equal(setup.match(/<div class="step-foot"><button class="skip" type="button">Skip step<\/button><\/div>/g).length, 1, 'chat apps');
+  assert.match(setup, /\.step\.is-done \.step-foot \{ display: none; \}/, 'a step that is done offers no skip');
   assert.doesNotMatch(setup, /Changed my mind/);
   assert.match(setup, /skips\[key\] = true;\n\s+saveSkips\(\);\n\s+li\.classList\.remove\("is-open"\);/);
   assert.match(setup, /if \(li\.classList\.contains\("is-skipped"\)\) return unskip\(li\);/);

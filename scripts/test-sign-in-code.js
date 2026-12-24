@@ -400,7 +400,7 @@ test("a code that never came is sent again from the code screen, without the pas
   const tick = () => new Promise((r) => setTimeout(r, 0));
   el("login-form").listeners.submit({ preventDefault() {} });
   await tick(); await tick();
-  assert.equal(el("again").textContent, "Send a new code");
+  assert.equal(el("again").textContent, "Send new code");
   el("again").listeners.click();
   await tick(); await tick();
   assert.deepEqual(posted, ["/api/login", "/api/login/code/new"]);

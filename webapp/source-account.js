@@ -2,7 +2,7 @@
 // email. A Google Drive source read one of three connected Google accounts
 // and its tile said only "Google Drive", so which Drive it was could not be
 // told. A source keeps the connection it reads (rag_sources.account, null
-// for the first account); the tile names it the way Add a source does.
+// for the first account); the tile names it the way Add source does.
 
 const FIRST = { gdrive: "google", onedrive: "microsoft" };
 

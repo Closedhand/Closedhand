@@ -404,7 +404,7 @@ test('the page: the box and its script are on the home page, and what it says is
   // A phone's way on is the card's sign-up (/start), or its one "Send yourself the link" (send-link.js), sharing
   // closedhand.com to open on a computer; the box points to it as a computer's points to Download.
   const sendLink = fs.readFileSync(path.join(__dirname, '..', 'public', 'send-link.js'), 'utf8');
-  assert.match(home, /<div class="first-steps handheld-only" id="firstSteps">[\s\S]*?<a class="send-link" id="startHere" href="\/start">Sign up on this phone<\/a>\n\s*<button type="button" class="send-link-quiet" data-send-link><span class="send-link-words">Or send yourself the link<\/span><\/button>\n    <\/div>/);
+  assert.match(home, /<div class="first-steps handheld-only" id="firstSteps">[\s\S]*?<a class="send-link" id="startHere" href="\/start">Sign up<\/a>\n\s*<button type="button" class="send-link-quiet" data-send-link><span class="send-link-words">Or send yourself the link<\/span><\/button>\n    <\/div>/);
   assert.equal((home.match(/send yourself the link</g) || []).length, 1, 'one such button on the page');
   assert.match(sendLink, /if \(navigator\.share\) return navigator\.share\(\{ title: 'Closedhand', url: HERE \}\)/);
   assert.match(sendLink, /document\.dispatchEvent\(new CustomEvent\('ch-send-link'\)\);/);

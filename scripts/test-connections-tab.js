@@ -1,5 +1,5 @@
 // The Connections tab: what is live sits under Connected (built-in apps,
-// pasted servers and the Mac alike), and Add a connection holds the built-in
+// pasted servers and the Mac alike), and Add connection holds the built-in
 // apps not yet connected as tiles, then "Connect anything" for any MCP server.
 // The app list runs here against a small stand-in for the page.
 const { test } = require("node:test");
@@ -103,13 +103,13 @@ test("a setup is a step in the dashboard: Back returns to the very place, and cl
   assert.equal(p.window.inPlace.isOpen("connection"), false);
 });
 
-test("the tab is laid out as Connected, then Add a connection", () => {
+test("the tab is laid out as Connected, then Add connection", () => {
   const dashboard = read("webapp/views/dashboard.html");
   const connected = dashboard.slice(dashboard.indexOf('id="connected-section"'), dashboard.indexOf('id="mcp-section"'));
   assert.match(connected, /<h2>Connected<\/h2>/);
   assert.match(connected, /id="mcp-list"/, "pasted servers sit with everything else that is live");
   const add = dashboard.slice(dashboard.indexOf('id="mcp-section"'), dashboard.indexOf("<!-- Workers Tab Content -->"));
-  for (const want of ["<h2>Add a connection</h2>", 'id="apple-local-section"', '<h3 class="add-sub" id="catalogue-apps-heading">Apps</h3>',
+  for (const want of ["<h2>Add connection</h2>", 'id="apple-local-section"', '<h3 class="add-sub" id="catalogue-apps-heading">Apps</h3>',
     '<h3 class="connect-anything-title">Connect anything</h3>', "Servers and skills are scanned for security risks</p>"]) {
     assert.ok(add.includes(want), want);
   }
@@ -129,8 +129,8 @@ test("the tab is laid out as Connected, then Add a connection", () => {
   assert.match(dashboard, /\(item\.builtin \? '' : '<div class="conn-drawer-actions"><button onclick="event\.stopPropagation\(\);deleteSkill\(/, "only an added skill can be removed");
   assert.match(dashboard, /async function installSkill\(acceptWarnings, url\) \{[\s\S]*?var btn = document\.getElementById\('mcp-connect-btn'\);/, "a skill's scan shows under the box it was pasted into");
   const at = (needle) => dashboard.indexOf(needle);
-  assert.ok(at('<h2>Add a connection</h2>') < at('id="connection-catalogue-list"') && at('id="connection-catalogue-list"') < at('id="skills-section"') && at('id="skills-section"') < at('<h3 class="connect-anything-title">Connect anything</h3>'),
-    "Skills sit in Add a connection, under the apps and above the Connect anything box");
+  assert.ok(at('<h2>Add connection</h2>') < at('id="connection-catalogue-list"') && at('id="connection-catalogue-list"') < at('id="skills-section"') && at('id="skills-section"') < at('<h3 class="connect-anything-title">Connect anything</h3>'),
+    "Skills sit in Add connection, under the apps and above the Connect anything box");
   assert.ok(at('id="skills-section"') < at('<div id="catalogue-setup" hidden>'), "and hide with the apps while one is being set up");
   assert.match(dashboard, /<h2>Chat apps<\/h2>\n\s*<p class="section-desc">Where you talk to Closedhand, besides the web chat\.<\/p>/, "Chat apps say what they are for");
   assert.doesNotMatch(dashboard, /routines-blurb|<p style="color:rgba\(var\(--fg-rgb\),0\.6\);font-size:0\.875rem;margin:0 0 0\.75rem;line-height:1\.5;">/, "a section's muted line has one look, section-desc");
@@ -175,7 +175,7 @@ test("everything you have is one card size: chat apps, connected and skills", ()
   assert.match(dashboard, /'<span class="int-name">' \+ escHtml\(m\.name\) \+ '<\/span>' \+\n\s*statusBadge/, "a pasted server is one row too");
 });
 
-test("a label inside Add a connection never reads as level with its heading", () => {
+test("a label inside Add connection never reads as level with its heading", () => {
   const css = read("webapp/public/connection-catalogue.css");
   assert.match(css, /\.add-sub \{font-size:0\.875rem;font-weight:600;color:rgba\(var\(--fg-rgb\), calc\(0\.85 \+ 0\.1275 \* var\(--ink-lift, 0\)\)\);margin:0 0 0\.75rem;\}/, "a group label in sentence case, like every other (AGENTS.md, Visual system)");
   assert.match(css, /#mcp-section > #apple-local-section \{margin-bottom:2rem;\}/, "the Mac card sits as far from Apps as Apps from Connect anything");

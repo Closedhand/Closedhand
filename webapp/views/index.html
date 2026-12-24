@@ -2628,11 +2628,11 @@
   <div class="activity-scrim" id="activityScrim" onclick="toggleMobileActivity()"></div>
 
   <!-- CHAT STATE: messages + docked input at bottom -->
-  <button class="scroll-latest" id="scrollLatest" type="button" aria-label="Go to the latest message"><span class="scroll-latest-text">New message</span><svg width="0.875rem" height="0.875rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button>
+  <button class="scroll-latest" id="scrollLatest" type="button" aria-label="Go to latest message"><span class="scroll-latest-text">New message</span><svg width="0.875rem" height="0.875rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button>
   <div class="chat-messages" id="chatMessages">
     <div class="typing-indicator" id="typingIndicator">
       <div id="statusArea" style="display:flex;flex-direction:column;gap:2px;width:100%;"></div>
-      <div class="turn-actions"><button type="button" class="deep btn-small agent-live-watch turn-watch" id="turnWatch" hidden onclick="watchToggle()" aria-pressed="false" title="Open the sandbox computer beside the chat"><svg class="watch-screen" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1.5"/><path d="M6 14.25h4"/><path class="watch-glint" d="M6.75 7h2.5" stroke-width="1.75"/></svg><span class="watch-label">Watch</span></button>
+      <div class="turn-actions"><button type="button" class="deep btn-small agent-live-watch turn-watch" id="turnWatch" hidden onclick="watchToggle()" aria-pressed="false" title="Open sandbox computer"><svg class="watch-screen" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1.5"/><path d="M6 14.25h4"/><path class="watch-glint" d="M6.75 7h2.5" stroke-width="1.75"/></svg><span class="watch-label">Watch</span></button>
 </div>
       </div>
     </div>
@@ -2647,8 +2647,8 @@
     <div class="page-panel-header">
       <span class="page-panel-title" id="pagePanelTitle">Page</span>
       <div style="display:flex;align-items:center;gap:0.625rem;">
-        <a id="pagePanelOpen" href="#" target="_blank" style="color:var(--accent);font-size:0.75rem;text-decoration:none;">Open in a new tab</a>
-        <button onclick="closePage()" aria-label="Close the page" style="background:none;border:none;color:rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0)));font-size:1.25rem;cursor:pointer;">&times;</button>
+        <a id="pagePanelOpen" href="#" target="_blank" style="color:var(--accent);font-size:0.75rem;text-decoration:none;">Open in new tab</a>
+        <button onclick="closePage()" aria-label="Close page" style="background:none;border:none;color:rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0)));font-size:1.25rem;cursor:pointer;">&times;</button>
       </div>
     </div>
     <div class="page-panel-body" id="pagePanelBody"></div>
@@ -2696,7 +2696,7 @@
                 <button class="mon-view-btn active" id="monFilesTabBtn" title="Files" style="gap:0.3125rem;padding:0.25rem 0.625rem;font-size:0.6875rem;"><svg width="0.75rem" height="0.75rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg> Files</button>
               </div>
               <button class="mon-max-btn" id="monCloudMax" onclick="monMaximize()" title="Maximize"><svg width="0.875rem" height="0.875rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
-              <button type="button" class="sandbox-close" onclick="closeSandbox()" aria-label="Close the sandbox computer" title="Close">&times;</button>
+              <button type="button" class="sandbox-close" onclick="closeSandbox()" aria-label="Close sandbox computer" title="Close">&times;</button>
             </div>
           </div>
           <div class="mon-crumb-row" id="monFileControlsRow"><div class="mon-crumb" id="monCrumb"></div><div id="monFileControls" style="display:inline-flex;align-items:center;gap:0.25rem;margin-left:auto;"><div class="mon-view-toggle"><button class="mon-view-btn active" id="monGridBtn" title="Grid"><svg width="0.75rem" height="0.75rem" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg></button><button class="mon-view-btn" id="monListBtn" title="List"><svg width="0.75rem" height="0.75rem" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="2" width="14" height="2" rx="1"/><rect x="1" y="7" width="14" height="2" rx="1"/><rect x="1" y="12" width="14" height="2" rx="1"/></svg></button></div><button class="mon-btn" onclick="monNewFolder()" title="New folder" style="display:inline-flex;align-items:center;gap:0.25rem;padding:0.25rem 0.625rem;"><svg width="0.75rem" height="0.75rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg></button><button class="mon-btn" onclick="monUpload()" title="Upload" style="display:inline-flex;align-items:center;gap:0.25rem;padding:0.25rem 0.625rem;"><svg width="0.75rem" height="0.75rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button></div><div class="mon-search-wrap"><input class="mon-search" id="monCloudSearch" placeholder="Search files…" oninput="monFilterFiles('cloud',this.value)" onfocus="monShowScope('cloud')" onblur="monHideScopeSoon('cloud')"><div class="mon-search-scope" id="monCloudScope"><button type="button" class="active" data-scope="current" onmousedown="event.preventDefault()" onclick="monSetScope('cloud','current')">This folder</button><button type="button" data-scope="all" onmousedown="event.preventDefault()" onclick="monSetScope('cloud','all')">All of the sandbox computer</button></div></div></div>
@@ -2717,7 +2717,7 @@
           <div id="monDesktop" style="display:none;flex:1;position:relative;background:var(--bg);">
             <iframe id="monVncFrame" style="width:100%;height:100%;border:none;" allow="clipboard-read; clipboard-write"></iframe>
             <!-- What the hidden browser has open while Closedhand works there (monHiddenLook). -->
-            <button type="button" class="mon-hidden" id="monHidden" aria-expanded="false" aria-label="Closedhand is browsing behind the scenes. Show it larger" title="Show it larger" onclick="monHiddenSize()" hidden><span class="mon-hidden-view" id="monHiddenView"><span class="mon-hidden-fist" aria-hidden="true"></span></span><span class="mon-hidden-words"><b>Closedhand is browsing behind the scenes</b><span class="mon-hidden-site"><span id="monHiddenSite"></span><i class="writing-mark" aria-hidden="true"></i></span></span></button>
+            <button type="button" class="mon-hidden" id="monHidden" aria-expanded="false" aria-label="Closedhand is browsing behind the scenes. Show larger" title="Show it larger" onclick="monHiddenSize()" hidden><span class="mon-hidden-view" id="monHiddenView"><span class="mon-hidden-fist" aria-hidden="true"></span></span><span class="mon-hidden-words"><b>Closedhand is browsing behind the scenes</b><span class="mon-hidden-site"><span id="monHiddenSite"></span><i class="writing-mark" aria-hidden="true"></i></span></span></button>
             <!-- Full screen on a computer: the way back, beside Esc. -->
             <button type="button" class="mon-exit-full" id="monExitFull" onclick="monLeaveFull()" title="Exit full screen (Esc)" aria-label="Exit full screen"><svg width="1rem" height="1rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
             <button type="button" class="mon-open-full" id="monOpenFull" onclick="monFullOpen()">Tap to open full screen</button>
@@ -2803,7 +2803,7 @@
         </ul>
         <p class="rag-empty-note">It recalls by meaning, not just keywords, and your files stay where they are.</p>
         <div class="rag-empty-actions">
-          <button class="rag-upload-btn" onclick="ragAddSource()">+ Add a source</button>
+          <button class="rag-upload-btn" onclick="ragAddSource()">+ Add source</button>
         </div>
       </div>
     </div>
@@ -3307,8 +3307,8 @@ var weatherGlyph = (function() {
     sendBtn.classList.toggle('stop-mode', stop);
     sendBtn.classList.toggle('active', hasText);
     sendBtn.disabled = stop ? stopping : !hasText;
-    sendBtn.title = stop ? 'Stop this reply' : '';
-    if (stop) sendBtn.setAttribute('aria-label', stopping ? 'Stopping' : 'Stop this reply');
+    sendBtn.title = stop ? 'Stop reply' : '';
+    if (stop) sendBtn.setAttribute('aria-label', stopping ? 'Stopping' : 'Stop reply');
     else sendBtn.removeAttribute('aria-label');
   }
   window.sendSlot = sendSlot;
@@ -4370,7 +4370,7 @@ var weatherGlyph = (function() {
         if (own[1] && own[1] !== location.origin && typeof learnOwnAddresses === 'function') learnOwnAddresses();
         return '<a href="' + href + '" data-place="' + (own[3] || '') + '"' + (own[1] ? ' target="_blank" rel="noopener"' : '') + ' style="' + linkStyle + '">' + label + '</a>';
       }
-      // A page opens beside the chat; "Open in a new tab" is on the panel.
+      // A page opens beside the chat; "Open in new tab" is on the panel.
       var page = href.match(/^(?:https?:\/\/[^\/\s]+)?(\/page\/[0-9a-f-]{36})$/);
       if (page) return '<a href="' + page[1] + '" data-page onclick="event.preventDefault();openPage(\'' + page[1] + '\')" style="' + linkStyle + '">' + label + '</a>';
       // Leaving for another site, the whole address shows on hover.
@@ -5470,9 +5470,9 @@ var weatherGlyph = (function() {
       line.setAttribute('role', 'status');
       line.dataset.task = msg.taskId || '';
       line.innerHTML = '<button type="button" class="agent-live-open" onclick="openDashSlide(\'#agents\')" title="Open Agents"><span class="agent-live-mark" aria-hidden="true">' + sparkHtml(true) + '</span><span class="agent-live-words"><span class="agent-live-title" hidden></span><span class="agent-live-now"><span class="agent-live-text"></span><span class="agent-live-time"></span></span></span></button>'
-        + '<button type="button" class="deep btn-small agent-live-watch" hidden onclick="watchToggle()" aria-pressed="false" title="Open the sandbox computer beside the chat">'
+        + '<button type="button" class="deep btn-small agent-live-watch" hidden onclick="watchToggle()" aria-pressed="false" title="Open sandbox computer">'
         + '<svg class="watch-screen" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="9" rx="1.5"/><path d="M6 14.25h4"/><path class="watch-glint" d="M6.75 7h2.5" stroke-width="1.75"/></svg><span class="watch-label">Watch</span></button>'
-        + '<button type="button" class="agent-live-stop" onclick="stopLive(this)" title="Stop this task" aria-label="Stop this task"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="stop-square" x="3.5" y="3.5" width="9" height="9" rx="2"/></svg></button>';
+        + '<button type="button" class="agent-live-stop" onclick="stopLive(this)" title="Stop task" aria-label="Stop task"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="stop-square" x="3.5" y="3.5" width="9" height="9" rx="2"/></svg></button>';
       agentLines.appendChild(line);
       input.setAttribute('placeholder', composerPlaceholder());
     }
@@ -5892,7 +5892,7 @@ var weatherGlyph = (function() {
     if (b) b.setAttribute('aria-pressed', open ? 'true' : 'false');
     document.querySelectorAll('.agent-live-watch').forEach(function (w) {
       w.setAttribute('aria-pressed', open ? 'true' : 'false');
-      w.title = open ? 'Close the sandbox computer' : 'Open the sandbox computer beside the chat';
+      w.title = open ? 'Close sandbox computer' : 'Open sandbox computer';
       var label = w.querySelector('.watch-label');
       if (label && label.textContent !== (open ? 'Watching' : 'Watch')) label.textContent = open ? 'Watching' : 'Watch';
     });
@@ -7232,7 +7232,7 @@ async function ragLoadSources() {
           s.origin === 'bridge' ? 'Your Mac' + (s.path === '~' ? '' : ' ' + s.path.replace(/^~/, '')) :
           s.origin === 'cloud' ? 'Sandbox computer' + (s.path === '/workspace' ? '' : ' ' + s.path.replace(/^\/workspace/, '')) :
           s.path)
-          // Which account's drive, as Add a source names it.
+          // Which account's drive, as Add source names it.
           + (s.account_email ? ' · ' + s.account_email : '')) + '</div>'
         + '<div class="rag-source-meta">' + stats + '</div>'
         // Why a source stopped.
@@ -7254,12 +7254,12 @@ async function ragLoadSources() {
         + (reading ? '' : '<span class="rag-status ' + escapeHtml(statusClass) + '">' + escapeHtml(statusWord) + '</span>')
         // Reads what is new or changed since, not the whole source again.
         + '<button class="rag-source-btn" onclick="ragReindex(\'' + jsq(s.id) + '\')" title="Read what is new or changed">Update</button>'
-        + '<button class="rag-source-btn danger" onclick="ragDeleteSource(\'' + jsq(s.id) + '\', this)" aria-label="Remove this source">&times;</button>'
+        + '<button class="rag-source-btn danger" onclick="ragDeleteSource(\'' + jsq(s.id) + '\', this)" aria-label="Remove source">&times;</button>'
         + '</div></div>';
     }
     html += '<button type="button" class="rag-source rag-source-add" onclick="ragAddSource()">'
       + '<span class="rag-source-icon"><svg width="0.875rem" height="0.875rem" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>'
-      + 'Add a source</button>';
+      + 'Add source</button>';
     listEl.innerHTML = html;
     if (hasIndexing) ragStartPolling(); else ragStopPolling();
   } catch (e) { console.error('RAG load error:', e); }
@@ -9215,7 +9215,7 @@ function jsq(s) {
     large = large === undefined ? !card.classList.contains('large') : large;
     card.classList.toggle('large', large);
     card.setAttribute('aria-expanded', String(large));
-    card.title = large ? 'Back to the corner' : 'Show it larger';
+    card.title = large ? 'Show smaller' : 'Show larger';
     card.setAttribute('aria-label', 'Closedhand is browsing behind the scenes. ' + card.title);
   }
   function monHiddenShow(d) {

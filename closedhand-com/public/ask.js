@@ -247,7 +247,7 @@
     hide.forEach(function (li) { li.classList.add('folded'); li.setAttribute('aria-hidden', 'true'); });
     if (!asked) { void thread.offsetHeight; thread.classList.remove('instant'); }
     function label(open) {
-      foldButton.textContent = (open ? 'Hide the ' : 'Show the ') + noun;
+      foldButton.textContent = (open ? 'Hide ' : 'Show ') + noun;
       foldButton.setAttribute('aria-expanded', String(open));
     }
     label(false);

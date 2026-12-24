@@ -141,7 +141,7 @@ test("sources end with a dashed tile in their own shape, never a button inside t
   const toggle = page.slice(page.indexOf('<button class="rag-sources-toggle"'), page.indexOf('<div id="ragSourceList"'));
   assert.doesNotMatch(toggle, /<button[^>]*rag-upload-btn/, "a button inside a button is pushed out of it, onto the first source");
   assert.match(page, /html \+= '<button type="button" class="rag-source rag-source-add" onclick="ragAddSource\(\)">'/);
-  assert.match(page, /\+ 'Add a source<\/button>';\n\s*listEl\.innerHTML = html;/, "after the last source, where the new one appears");
+  assert.match(page, /\+ 'Add source<\/button>';\n\s*listEl\.innerHTML = html;/, "after the last source, where the new one appears");
   assert.doesNotMatch(page, /chunks so far|' - indexed '/, "plain words, not the index's machinery");
   assert.match(page, /var statusWord = s\.status === 'ready' \? 'Ready' : s\.status === 'error' \? 'Stopped'/);
   assert.match(page, /\+ \(reading \? '' : '<span class="rag-status ' \+ escapeHtml\(statusClass\) \+ '">' \+ escapeHtml\(statusWord\) \+ '<\/span>'\)/, "said once while reading");

@@ -86,7 +86,7 @@ test("reading above the end is never jolted down; the arrow says what is new bel
   assert.match(page, /_atEnd = messagesEl\.scrollHeight - messagesEl\.scrollTop - messagesEl\.clientHeight < 64;/);
   assert.match(page, /scrollToBottom\(role === 'user' && ts === undefined\);/, "their own message, just sent");
   assert.match(page, /setTimeout\(function \(\) \{ scrollToBottom\(true\); \}, ms\);/, "opening a conversation");
-  assert.match(page, /id="scrollLatest" type="button" aria-label="Go to the latest message"><span class="scroll-latest-text">New message<\/span>/);
+  assert.match(page, /id="scrollLatest" type="button" aria-label="Go to latest message"><span class="scroll-latest-text">New message<\/span>/);
   assert.match(page, /btn\.addEventListener\('click', function \(\) \{ scrollToBottom\(true, true\); \}\);/, "the arrow goes to the end");
   assert.match(page, /n\.classList\.contains\('message'\) && n\.classList\.contains\('bot'\) && !n\.classList\.contains\('writing'\)[^\n]*btn\.classList\.add\('fresh'\)/, "a reply landing while away");
   assert.match(page, /btn\.classList\.toggle\('working', away && !!messagesEl\.querySelector\('#typingIndicator\.visible, \.message\.bot\.writing, #statusArea \.timeline'\)\);/);
@@ -356,7 +356,7 @@ test("the sandbox computer opens beside the conversation, from a link or Watch",
   }
   assert.match(page, /<button type="button" class="device-toggle sandbox-toggle" id="sandboxToggle"[^>]*onclick="toggleSandbox\(\)"/, "always reachable from the header");
   assert.match(page, /body\.chat-active\.sandbox-beside \.computers-view \{ display: flex !important;[^}]*position: fixed;/, "shown over the rule that hides the tab in a conversation");
-  assert.match(page, /<button type="button" class="sandbox-close" onclick="closeSandbox\(\)" aria-label="Close the sandbox computer"/);
+  assert.match(page, /<button type="button" class="sandbox-close" onclick="closeSandbox\(\)" aria-label="Close sandbox computer"/);
   assert.match(page, /body\.appendChild\(frame\);\n\s*closeSandbox\(\);\n\s*clearTimeout\(panel\._leave\);\n\s*panel\.classList\.remove\('leaving'\);\n\s*panel\.classList\.add\('active'\);/, "a page opened gives the place beside the chat to the page");
   assert.match(page, /return sandboxOpen\(\) \? document\.getElementById\('viewComputers'\) : null;/, "the chat narrows for it as for a page");
   // The box, fixed to the window, ran under whatever was open beside the
@@ -380,7 +380,7 @@ test("the sandbox computer opens beside the conversation, from a link or Watch",
   assert.match(page, /document\.body\.style\.setProperty\('--beside-w', panelW \+ 'px'\);/);
   assert.match(page, /body\.sandbox-beside \.computers-view \.mon-area \{ display: flex;/, "shown over the rule that hides the sandbox's screen in a conversation");
   // Watch shows while the task works on the sandbox computer, live or after a reload.
-  assert.match(page, /<button type="button" class="deep btn-small agent-live-watch" hidden onclick="watchToggle\(\)" aria-pressed="false"[^>]*>'\n[^\n]*<\/svg><span class="watch-label">Watch<\/span><\/button>'\n\s*\+ '<button type="button" class="agent-live-stop" onclick="stopLive\(this\)" title="Stop this task" aria-label="Stop this task"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="stop-square" x="3\.5" y="3\.5" width="9" height="9" rx="2"\/><\/svg><\/button>';/, "a button that goes somewhere, not a text link, and Stop beside it, a square");
+  assert.match(page, /<button type="button" class="deep btn-small agent-live-watch" hidden onclick="watchToggle\(\)" aria-pressed="false"[^>]*>'\n[^\n]*<\/svg><span class="watch-label">Watch<\/span><\/button>'\n\s*\+ '<button type="button" class="agent-live-stop" onclick="stopLive\(this\)" title="Stop task" aria-label="Stop task"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="stop-square" x="3\.5" y="3\.5" width="9" height="9" rx="2"\/><\/svg><\/button>';/, "a button that goes somewhere, not a text link, and Stop beside it, a square");
   // Watch says Watching while the sandbox computer is beside the chat, and closes it.
   assert.match(page, /function watchToggle\(\) \{ if \(sandboxOpen\(\)\) closeSandbox\(\); else openSandbox\('task'\); \}/);
   assert.match(page, /label\.textContent = open \? 'Watching' : 'Watch';/);
@@ -594,7 +594,7 @@ test('Stop on a reply working through steps ends it at its next step, as on a ta
   slot.slot();
   assert.deepEqual([classes.has("stop-mode"), sendBtn.disabled], [false, true], "no reply working, nothing typed: Send, resting");
   slot.working(true); slot.slot();
-  assert.deepEqual([classes.has("stop-mode"), sendBtn.disabled, labels["aria-label"]], [true, false, "Stop this reply"], "a reply working: Stop");
+  assert.deepEqual([classes.has("stop-mode"), sendBtn.disabled, labels["aria-label"]], [true, false, "Stop reply"], "a reply working: Stop");
   field.value = "and Kyoto"; slot.slot();
   assert.deepEqual([classes.has("stop-mode"), classes.has("active"), sendBtn.disabled], [false, true, false], "typed: Send, to join the reply");
   field.value = ""; classes.add("stopping"); slot.slot();
@@ -603,11 +603,11 @@ test('Stop on a reply working through steps ends it at its next step, as on a ta
   const start = page.indexOf("  function stopShows(btn, stopping) {");
   const box = {};
   require("node:vm").runInNewContext(page.slice(start, page.indexOf("\n  }\n", start) + 4) + "this.shows = stopShows;", box);
-  const cls = new Set(), attrs = {}, btn = { title: "Stop this reply", disabled: false, classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) }, setAttribute: (k, v) => { attrs[k] = v; } };
+  const cls = new Set(), attrs = {}, btn = { title: "Stop reply", disabled: false, classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) }, setAttribute: (k, v) => { attrs[k] = v; } };
   box.shows(btn, true);
   assert.deepEqual([btn.disabled, cls.has("stopping"), attrs["aria-label"]], [true, true, "Stopping"]);
   box.shows(btn, false);
-  assert.deepEqual([btn.disabled, cls.has("stopping"), attrs["aria-label"]], [false, false, "Stop this reply"]);
+  assert.deepEqual([btn.disabled, cls.has("stopping"), attrs["aria-label"]], [false, false, "Stop reply"]);
   assert.match(page, /if \(msg\.type === 'stop_turn'\) \{ if \(!msg\.taken\) \{ stopShows\(sendBtn, false\); sendSlot\(\); \} return; \}/, "Stop again if nothing took it");
   assert.match(page, /\.catch\(function \(\) \{ stopShows\(btn, false\); \}\);/, "a task's Stop that did not go through");
 });

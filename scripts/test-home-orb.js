@@ -78,7 +78,7 @@ test('a phone sees the three steps in order and nothing that looks like a downlo
   assert.match(home, /<p class="first-steps-lead"><strong>Sign up here, then download on a computer<\/strong>Your assistant runs on a computer, so it can't be downloaded on a phone\.<\/p>/, "a phone is told plainly it can't download it");
   assert.match(home, /<li><span class="first-step-n" aria-hidden="true">1<\/span><span><strong>On this phone<\/strong>Sign up and claim your personal URL\.<\/span><\/li>/);
   assert.match(home, /<li><span class="first-step-n" aria-hidden="true">2<\/span><span><strong>On your computer<\/strong>Open the email we send you to download and set up Closedhand\.<\/span><\/li>/);
-  assert.match(home, /<a class="send-link" id="startHere" href="\/start">Sign up on this phone<\/a>/, 'the way on from a phone');
+  assert.match(home, /<a class="send-link" id="startHere" href="\/start">Sign up<\/a>/, 'the way on from a phone');
   assert.match(home, /<li><span class="first-step-n" aria-hidden="true">3<\/span><span><strong>Back on this phone<\/strong>Once setup is complete, talk to Closedhand in the chat apps you already use\.<\/span><\/li>/);
   assert.match(home, /\.first-steps-lead \{ margin: 0 0 \.25rem; text-align: center;/, "the lead sits in the middle of the screen");
   assert.doesNotMatch(home, /first-steps-have/, 'the header signs in, not the foot of the steps');
@@ -266,7 +266,7 @@ test("signing in to find a Closedhand never makes an account: the other provider
       return { text: text(note), way: way && (way.href || way.attrs['data-send-link'] !== undefined && 'send-link'), hidden: note.hidden };
     };
     const phone = say('Mozilla/5.0 (iPhone)', true, null), mac = say('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', false, null), pc = say('Mozilla/5.0 (Windows NT 10.0)', false, null), back = say('Mozilla/5.0 (Macintosh)', false, 'https://sample.closedhand.ai');
-    assert.equal(phone.text, 'No Closedhand account uses this Google sign-in yetNew to Closedhand? Sign up here, then set Closedhand up on your computer from the email we send you.Sign up on this phone');
+    assert.equal(phone.text, 'No Closedhand account uses this Google sign-in yetNew to Closedhand? Sign up here, then set Closedhand up on your computer from the email we send you.Sign up');
     assert.equal(phone.way, '/start');
     assert.equal(mac.way, '/download/mac');
     assert.match(mac.text, /Download free for Mac$/);

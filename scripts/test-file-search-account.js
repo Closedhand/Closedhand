@@ -32,11 +32,11 @@ test("each drive source carries the email of the account it reads", () => {
   assert.equal("account_email" in out[5], false);
 });
 
-test("the sources list sends it and the tile names it as Add a source does", () => {
+test("the sources list sends it and the tile names it as Add source does", () => {
   assert.match(read("webapp/server.js"), /require\("\.\/source-account"\)\.withAccountEmails\(sources, conns\)/);
   const page = read("webapp/views/index.html");
   assert.match(page, /\+ \(s\.account_email \? ' (?:\\u00b7|\u00b7) ' \+ s\.account_email : ''\)\) \+ '<\/div>'/);
-  assert.match(page, /'Google Drive' \+ \(a\.email \? ' (?:\\u00b7|\u00b7) ' \+ a\.email : ''\)/, "the same form as Add a source");
+  assert.match(page, /'Google Drive' \+ \(a\.email \? ' (?:\\u00b7|\u00b7) ' \+ a\.email : ''\)/, "the same form as Add source");
 });
 
 // A second Google Drive could not be added: a source was one kind of drive

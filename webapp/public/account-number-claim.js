@@ -35,7 +35,7 @@
       $('url-anon-go').disabled = busy || !choices.length;
       $('url-anon-go').textContent = busy ? 'Opening…' : 'Pay and continue anonymously';
       $('url-anon-pay').hidden = !waiting || finished;
-      if (waiting) { $('url-anon-pay').href = waiting.url; $('url-anon-pay').textContent = 'Open the payment page for ' + waiting.months + ' months'; }
+      if (waiting) { $('url-anon-pay').href = waiting.url; $('url-anon-pay').textContent = 'Open payment page for ' + waiting.months + ' months'; }
       $('url-anon-back').hidden = !!waiting;
       $('url-anon-wait').textContent = finished ? 'Payment confirmed.' : waiting ? 'Waiting for your payment to be confirmed, usually within the hour. You can leave this page open.'
         : offer && !choices.length ? 'Using Closedhand anonymously isn’t available just now. Please try again later.' : note;

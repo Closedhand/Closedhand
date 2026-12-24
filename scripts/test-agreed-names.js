@@ -34,7 +34,7 @@ test("the dashboard says Chat apps, and pins facts as Pinned Facts", () => {
   for (const f of ["webapp/views/dashboard.html", "lib/engine.js", "lib/tools/definitions.js", "lib/tools/handlers.js", "closedhand-com/views/privacy.html", "bridge-app/Sources/SettingsView.swift"]) {
     assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), /\b[Pp]inned facts?\b|\bContext notes\b/, f);
   }
-  assert.match(dashboard, />\+ Pin a fact</);
+  assert.match(dashboard, />\+ Pin fact</);
   assert.doesNotMatch(dashboard, /Search memory|building your memory/);
   // The tab is Memory, the name people know from other assistants, and the
   // link to it says so.

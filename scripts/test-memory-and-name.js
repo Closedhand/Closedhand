@@ -46,7 +46,7 @@ test('the name Closedhand uses can be changed in Preferences', () => {
   assert.match(server, /if \(!name \|\| name\.length > 40\)/);
 });
 
-test('Pin a fact and changing one happen in the panel; a Context Note opens with its summary; no stock emoji', () => {
+test('Pin fact and changing one happen in the panel; a Context Note opens with its summary; no stock emoji', () => {
   assert.match(dash, /<form id="fact-form" class="fact-form" hidden onsubmit="saveFact\(event\)">/);
   assert.match(dash, /function openAddPinnedNote\(\) \{ openFactForm\(null\); \}/);
   assert.match(dash, /: await fetch\('\/api\/notes\/pin', \{ method: 'POST', headers: \{ 'Content-Type': 'application\/json' \}, body: JSON\.stringify\(\{ text: text \}\) \}\);/, 'a new fact is filed by Closedhand, as in chat');
@@ -58,7 +58,7 @@ test('Pin a fact and changing one happen in the panel; a Context Note opens with
   const notes = {};
   vm.runInNewContext(dash.slice(nt, dash.indexOf('\n    }\n', nt) + 6) + '\nthis.noteText = noteText;', notes);
   assert.equal(notes.noteText('[Trip to Hue, 1–5 Oct 2026]\nYou booked the Hue train.'), 'You booked the Hue train.', 'no filing header');
-  assert.match(dash, /<button type="submit" class="cta" id="fact-save">Pin it<\/button>/, 'the main action, as everywhere');
+  assert.match(dash, /<button type="submit" class="cta" id="fact-save">Pin<\/button>/, 'the main action, as everywhere');
   assert.match(dash, /\(about \? '<div class="preview-lines">' \+ escapeHtml\(about\.slice\(0, 600\)\) \+ '<\/div>' : ''\)/, 'a file says what it holds under its name');
   assert.doesNotMatch(dash, /note-preview|title="You sent this"/);
   assert.match(dash, /getElementById\('memory-panel-ways'\)\.style\.display = form \? 'none' : 'flex';/, 'Edit and Delete out of the way of the form');

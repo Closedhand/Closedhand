@@ -360,7 +360,7 @@ test("My Account shows the Closedhand account whole, and Delete account says exa
   await paid.state.payFor("extend", 0, paid.el("my-plus-extend"));
   assert.ok(!paid.calls.some(c => c[0] === "needs"), "nothing asked first");
   assert.deepEqual(paid.calls.at(-1), ["POST", "/api/plus/checkout", JSON.stringify({ kind: "extend", agreed: true })]);
-  assert.deepEqual([paid.el("my-plus-extend").replacedBy.href, paid.el("my-plus-extend").replacedBy.textContent], ["https://closedhand.com/pay/InvFixture0001", "Open the payment page to carry on"], "the payment page, in a tab of its own");
+  assert.deepEqual([paid.el("my-plus-extend").replacedBy.href, paid.el("my-plus-extend").replacedBy.textContent], ["https://closedhand.com/pay/InvFixture0001", "Open payment page to carry on"], "the payment page, in a tab of its own");
 
   // No subscription: monthly the main way, every 6 or 12 months beside it,
   // crypto behind a quiet link.
@@ -967,7 +967,7 @@ test("switching says what it is doing while it works, and points to what stays s
   const fs = require("fs"), path = require("path");
   const dash = fs.readFileSync(path.join(__dirname, "..", "webapp", "views", "dashboard.html"), "utf8");
   const css = fs.readFileSync(path.join(__dirname, "..", "webapp", "public", "interface.css"), "utf8");
-  assert.match(dash, /var chip = document\.createElement\('a'\);\n\s*chip\.className = 'text-link'; chip\.href = '#llm-own'; chip\.textContent = own\.name \|\| 'Your own LLM provider';\n\s*chip\.title = 'Show it above'; chip\.onclick = function \(e\) \{ e\.preventDefault\(\); pointAt\('llm-own'\); \};/);
+  assert.match(dash, /var chip = document\.createElement\('a'\);\n\s*chip\.className = 'text-link'; chip\.href = '#llm-own'; chip\.textContent = own\.name \|\| 'Your own LLM provider';\n\s*chip\.title = 'Show above'; chip\.onclick = function \(e\) \{ e\.preventDefault\(\); pointAt\('llm-own'\); \};/);
   assert.doesNotMatch(dash, /\.ref-chip \{/, "no chip style left");
   assert.match(dash, /btn\.disabled = true; btn\.textContent = 'Switching\\u2026'; btn\.setAttribute\('aria-busy', 'true'\);/);
   assert.match(dash, /var done = includedState && includedState\.ready \? function \(\) \{\} : busyLine\(document\.getElementById\('included-ai-busy'\), 'Checking ' \+ llmName\(\) \+ ' works with Closedhand before switching: a test question, then a picture and a short clip\. This can take a minute or two\.'\);/, "said only when a check runs (a kept one is reused at once)");
