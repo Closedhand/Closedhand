@@ -219,8 +219,120 @@ for name, said in (("one", "Budget for the harbour club, kept by Mara Hollis and
   const word = await go("docx", draws);
   assert.equal(word.error, undefined);
   assert.equal(word.files[0].name, "Club plan.docx");
-  assert.ok(word.notes.some((n) => /^Its words are in boxes placed as they were/.test(n)), String(word.notes));
+  assert.ok(word.notes.some((n) => /real ones, worked out from how its pages look/.test(n)), String(word.notes));
   assert.match(String((await go("pdf", async () => [])).notes), /Only a Mac draws Apple's own files exactly/, "with no drawing, that is said");
+});
+
+// A club's rules, as a PDF: headings, a list, a table, a head and foot on each page, two pages of it.
+const rules = async () => {
+  if (kept.has("rules.pdf")) return;
+  python(`
+import docx
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+w = docx.Document(); s = w.sections[0]; s.header.paragraphs[0].text = "Harrow Quay Boat Club"
+p = s.footer.paragraphs[0]; p.add_run("Page ")
+for t, x in (("begin", 0), (None, "PAGE"), ("end", 0)):
+    e = OxmlElement("w:fldChar" if t else "w:instrText"); p.add_run()._r.append(e)
+    if t: e.set(qn("w:fldCharType"), t)
+    else: e.text = x
+w.add_heading("Mooring rules", 1)
+long = "Every member who keeps a boat on the pontoon pays the yearly fee before the first of March, and tells the secretary when the boat is sold, moved or taken out of the water for repair. "
+w.add_paragraph(long * 2)
+for x in ("Lines are doubled in winter", "Nobody sleeps aboard without telling the harbour office first, so that they can be found if the wind gets up in the night"): w.add_paragraph(x, style="List Number")
+t = w.add_table(rows=1, cols=3); t.style = "Table Grid"
+for row in (("Berth", "Length", "Fee"), ("Pontoon one", "6 m", "1200.00"), ("Pontoon two", "7 m", "1350.00"), ("Pontoon three", "11 m", "980.50")):
+    c = t.rows[0].cells if row[0] == "Berth" else t.add_row().cells
+    for a, b in zip(c, row): a.text = b
+w.add_page_break(); w.add_heading("Disputes", 1); w.add_paragraph(long * 3); w.save("rules.docx")
+`);
+  keep("rules.docx", "rules.docx", path.join(root, "rules.docx"));
+  keep("rules.pdf", "Rules.pdf", (await run2("rules.docx", "pdf")).files[0].path);
+};
+const inWord = (file) => JSON.parse(python(`
+import sys, json, zipfile, docx
+d = docx.Document(sys.argv[1]); x = zipfile.ZipFile(sys.argv[1]).read("word/document.xml").decode()
+print(json.dumps({"paragraphs": [[p.style.name, p.text, "w:numPr" in p._p.xml] for p in d.paragraphs if p.text.strip()], "tables": [[[c.text for c in r.cells] for r in t.rows] for t in d.tables],
+  "boxes": "txbxContent" in x or "framePr" in x, "head": d.sections[0].header.paragraphs[0].text, "foot": d.sections[0].footer._element.xml.count("PAGE")}))`, file));
+const isTheRules = (word) => {
+  const long = word.paragraphs.filter(([, text]) => /^Every member/.test(text));
+  assert.ok(!word.boxes, "no words in boxes");
+  assert.deepEqual(word.paragraphs.filter(([style]) => /^Heading/.test(style)).map(([, text]) => text), ["Mooring rules", "Disputes"]);
+  assert.equal(long.length, 2, "a paragraph of many lines is one paragraph");
+  assert.match(long[0][1], /pays the yearly fee before the first of March, and tells the secretary when the boat is sold, moved or taken out/);
+  assert.deepEqual(word.paragraphs.filter(([, , listed]) => listed).map(([, text]) => text.slice(0, 27)), ["Lines are doubled in winter", "Nobody sleeps aboard withou"], "a real list, its numbers Word's own");
+  assert.deepEqual(word.tables, [[["Berth", "Length", "Fee"], ["Pontoon one", "6 m", "1200.00"], ["Pontoon two", "7 m", "1350.00"], ["Pontoon three", "11 m", "980.50"]]]);
+  assert.equal(word.head, "Harrow Quay Boat Club");
+  assert.equal(word.foot, 1, "the page number counts");
+};
+
+test("a PDF becomes a Word document to work on: its own paragraphs, headings, list, table, head and foot", converts, async () => {
+  await rules();
+  const word = await run2("rules.pdf", "docx");
+  isTheRules(inWord(word.files[0].path));
+  assert.ok(!word.notes.some((n) => /did not come through|pages? (was|were)|emptier|boxes/.test(n)), String(word.notes));
+});
+
+test("a scan becomes the same, and a workbook, from what was read on it and where", converts, async () => {
+  await rules();
+  // The pages drawn and scanned crooked, and what a reader says of them: each line, its place and lean.
+  fs.writeFileSync(path.join(root, "rules.pdf"), kept.get("rules.pdf").buffer);
+  const read = JSON.parse(python(`
+import json, math, pypdfium2
+from PIL import Image
+d = pypdfium2.PdfDocument("rules.pdf"); lean, read, pics = 0.7, [], []
+for n, page in enumerate(d):
+    w, h = page.get_size(); text = page.get_textpage(); rows = {}
+    for i in range(text.count_chars()):
+        ch = text.get_text_range(i, 1)
+        if ch.strip():
+            l, b, r, t = text.get_charbox(i, loose=True); rows.setdefault(round(b), []).append((l, h - t, r, h - b, ch))
+    lines = []
+    for own in rows.values():
+        cells = [[own[0]]]
+        for c in own[1:]: (cells.append([c]) if c[0] - cells[-1][-1][2] > 14 else cells[-1].append(c))
+        for cell in cells:
+            said = cell[0][4]
+            for a, b in zip(cell, cell[1:]): said += (" " if b[0] - a[2] > 1.2 else "") + b[4]
+            x, y, wide, tall = (cell[0][0] + cell[-1][2]) / 2 - w / 2, (cell[0][1] + cell[0][3]) / 2 - h / 2, cell[-1][2] - cell[0][0], cell[0][3] - cell[0][1]
+            a = math.radians(lean); x, y = x * math.cos(a) - y * math.sin(a), y * math.cos(a) + x * math.sin(a)
+            lines.append({"t": said, "at": [x / w + 0.5, y / h + 0.5, wide / w, tall / h, lean]})
+    read.append({"page": n, "lines": lines})
+    pics.append(page.render(scale=2.2).to_pil().convert("RGB").rotate(-lean, fillcolor=(250, 250, 250), resample=Image.BICUBIC))
+pics[0].save("scan.pdf", save_all=True, append_images=pics[1:], resolution=72 * 2.2); print(json.dumps(read))`));
+  keep("scan", "Rules scan.pdf", path.join(root, "scan.pdf"));
+  const asked = [], reads = async (buffer, name) => { asked.push(name); return read; };
+  const go = (to, more = {}) => documents.run("u-test", { files: ["scan"], to, ...more }, { load: async (id) => kept.get(id), sandbox, reads });
+  const [word, sheet, second] = [await go("docx"), await go("xlsx"), await go("txt", { pages: "2" })];
+  for (const r of [word, sheet, second]) assert.equal(r.error, undefined);
+  fs.writeFileSync(path.join(root, "scan.docx"), word.files[0].buffer);
+  isTheRules(inWord(path.join(root, "scan.docx")));
+  assert.ok(word.notes.some((n) => /read from them[\s\S]*check names, dates and amounts/.test(n)), String(word.notes));
+  fs.writeFileSync(path.join(root, "scan.xlsx"), sheet.files[0].buffer);
+  const cells = JSON.parse(python("import openpyxl,json,sys\nprint(json.dumps([[c.value for c in r] for r in openpyxl.load_workbook(sys.argv[1]).worksheets[0].iter_rows()]))", path.join(root, "scan.xlsx")));
+  assert.ok(cells.some((r) => r.includes("Pontoon three") && r.includes(980.5)), "a figure is a number, beside its berth");
+  assert.match(second.files[0].buffer.toString(), /^Disputes|\nDisputes/);
+  assert.doesNotMatch(second.files[0].buffer.toString(), /Mooring rules/, "only the page asked for");
+  asked.length = 0;
+  await go("pdf");
+  assert.deepEqual(asked, [], "nothing is read for a kind that holds no words of its own");
+});
+
+test("the fonts a file asks for go along from a Mac that has them", converts, async () => {
+  // Liberation Sans under a made-up name: a font only the person's computer has.
+  const face = ["/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf"].find((f) => fs.existsSync(f));
+  const [was, now] = /Arial/.test(face) ? ["Arial", "Quayl"] : ["Liberation", "Harbourine"], wide = (s) => Buffer.from(s, "utf16le").swap16();
+  let font = fs.readFileSync(face);
+  for (const as of [wide, (s) => Buffer.from(s)]) for (let i = font.indexOf(as(was)); i >= 0; i = font.indexOf(as(was), i + 1)) as(now).copy(font, i);
+  const family = /Arial/.test(face) ? now : `${now} Sans`;
+  python(`import docx,sys\nw=docx.Document(); r=w.add_paragraph().add_run("Set in the club's own letters"); r.font.name=sys.argv[1]; w.save("own.docx")`, family);
+  keep("own", "own.docx", path.join(root, "own.docx"));
+  const go = (fonts) => documents.run("u-test", { files: ["own"], to: "pdf" }, { load: async (id) => kept.get(id), sandbox, lends: async () => fonts });
+  assert.ok((await go([])).notes.some((n) => n.includes(family)), "without it, that is said");
+  const lent = await go([{ ext: "ttf", buffer: font }]);
+  assert.ok(!(lent.notes || []).some((n) => /stands in/.test(n)), String(lent.notes));
+  // On a Mac LibreOffice takes its fonts from macOS, not from beside the file.
+  if (process.platform === "linux") assert.match(lent.files[0].buffer.toString("latin1") + python("import sys,pypdf\nprint([f.get_object()['/BaseFont'] for p in pypdf.PdfReader(sys.argv[1]).pages for f in p['/Resources']['/Font'].values()])", (() => { const f = path.join(root, "own.pdf"); fs.writeFileSync(f, lent.files[0].buffer); return f; })()), /Harbourine/);
 });
 
 test("a workbook's sheets are taken in the order of its tabs", () => {
@@ -242,16 +354,26 @@ for y, row in zip((700, 684, 668, 652), (("Date", "What", "Out", "In", "Balance"
     c.drawString(50, y, row[0]); c.drawString(120, y, row[1])
     for x, v in zip((370, 445, 530), row[2:]): c.drawRightString(x, y, v)
 c.showPage(); c.save()
+c = canvas.Canvas("bill.pdf"); c.setFont("Helvetica-Bold", 20); c.drawString(50, 780, "Invoice"); c.setFont("Helvetica", 10)
+for y, words in zip((790, 776, 762), ("Hollis & Reed Joinery", "14 Mill Lane, Harrow Quay", "accounts@example.com")): c.drawRightString(545, y, words)
+for y, row in zip((700, 670, 640, 610), (("Item", "Qty", "Price", "Amount"), ("Oak window seat, made to measure and fitted in the front", "1", "£860.00", "£860.00"), ("Shelf brackets", "12", "£6.50", "£78.00"), ("", "", "Total", "£938.00"))):
+    c.drawString(50, y, row[0])
+    for x, v in zip((430, 485, 545), row[1:]): c.drawRightString(x, y, v)
+c.drawString(50, 658, "room, with two drawers underneath"); c.showPage(); c.save()
 from PIL import Image
 Image.new("RGB", (300, 400), "white").save("scan.pdf", "PDF")
 `);
+  // An address above a table, over all of its columns, doesn't run them together.
+  keep("bill", "bill.pdf", path.join(root, "bill.pdf"));
+  const bill = JSON.parse(python("import sys,json,openpyxl\nprint(json.dumps([[c.value for c in r] for r in openpyxl.load_workbook(sys.argv[1]).worksheets[0].iter_rows()]))", (await run2("bill", "xlsx")).files[0].path));
+  assert.deepEqual(bill.slice(-4), [["Item", "Qty", "Price", "Amount"], ["Oak window seat, made to measure and fitted in the front room, with two drawers underneath", 1, 860, 860], ["Shelf brackets", 12, 6.5, 78], [null, null, "Total", 938]]);
   keep("bank", "bank.pdf", path.join(root, "bank.pdf")); keep("scan", "scan.pdf", path.join(root, "scan.pdf"));
   const [x, md, none] = await Promise.all([run2("bank", "excel"), run2("bank", "md"), run({ files: ["scan"], to: "xlsx" })]);
   assert.equal(x.files[0].name, "bank.xlsx");
   assert.deepEqual(JSON.parse(python("import sys,json,openpyxl\nprint(json.dumps([[c.value for c in r] for r in openpyxl.load_workbook(sys.argv[1]).worksheets[0].iter_rows(min_row=2)]))", x.files[0].path)),
     [["Date", "What", "Out", "In", "Balance"], ["1 Nov", "Brought forward", null, null, 1204.5], ["4 Nov", "=Salary", null, 2150, 3354.5], ["9 Nov", "Rent 0042", 550, null, -12.5]]);
   assert.match(md.files[0].buffer.toString(), /\| 9 Nov \| Rent 0042 \| £550\.00 \|  \| \(12\.50\) \|/);
-  assert.match(none.error, /picture of a page/);
+  assert.match(none.error, /no words could be read/);
 });
 
 test("pictures, notes, ebooks, sound and video change kind, each file on its own", converts, async () => {

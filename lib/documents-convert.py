@@ -167,76 +167,117 @@ def sheets_page(path):
     return ("<style>@page{size:29.7cm 21cm;margin:1.5cm}</style>" if wide > 7 else "") + "".join(parts)
 
 
-STAND_INS = {"calibri", "cambria", "arial", "helvetica", "times new roman", "times", "courier new", "courier", "symbol", "wingdings", "webdings"}
+# Fonts with a free twin in the sandbox image, as wide as they are, so that
+# lines break where they did; and LibreOffice has its own of the signs.
+STAND_INS = {"calibri", "cambria", "arial", "helvetica", "times new roman", "times", "courier new", "courier", "palatino", "palatino linotype", "book antiqua", "bookman old style",
+             "century schoolbook", "itc avant garde gothic", "symbol", "wingdings", "wingdings 2", "wingdings 3", "webdings"}
+
+
+def lent_fonts(folder):
+    """Fonts the person's own computer has and this one lacks, sent along with
+    a file that asks for them (lib/documents.js), used for this job alone."""
+    if not glob.glob(os.path.join(glob.escape(folder), "*.fonts", "*")):
+        return
+    conf = os.path.join(folder, "fonts.conf")
+    with open(conf, "w", encoding="utf-8") as f:
+        f.write('<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig><include ignore_missing="yes">/etc/fonts/fonts.conf</include>'
+                + "".join(f"<dir>{html.escape(d)}</dir>" for d in glob.glob(os.path.join(glob.escape(folder), "*.fonts"))) + f"<cachedir>{html.escape(os.path.join(folder, 'fonts-seen'))}</cachedir></fontconfig>")
+    os.environ["FONTCONFIG_FILE"] = conf
+
+
+def fonts_asked(path):
+    """The fonts an office file's words are set in, most used first."""
+    asked, x = collections.Counter(), {}
+    with zipfile.ZipFile(path) as z:
+        for n in z.namelist():
+            if re.fullmatch(r"(word/(document|styles|header\d*|footer\d*|theme/theme1)|ppt/(slides/slide\d+|theme/theme1))\.xml", n):
+                x[n] = re.sub(r"<w:lang\b[^>]*>", "", z.read(n).decode("utf-8", "replace"))
+    theme = next((v for n, v in x.items() if "/theme/" in n), "")
+    own = {k: m[1] for k in ("major", "minor") if (m := re.search(rf'<a:{k}Font>\s*<a:latin typeface="([^"]+)"', theme))}
+    pages = "".join(v for n, v in x.items() if "/theme/" not in n and not n.endswith("styles.xml"))
+    # Of the styles a file lists, only the ones its words use.
+    used = set(re.findall(r'<w:[prt](?:bl)?Style w:val="([^"]+)"', pages))
+    for style in re.findall(r"<w:docDefaults>.*?</w:docDefaults>|<w:style\b.*?</w:style>", x.get("word/styles.xml", ""), re.S):
+        if style.startswith("<w:docDefaults") or 'w:default="1"' in style or any(f'w:styleId="{u}"' in style for u in used):
+            pages += style
+    asked.update(html.unescape(f) for f in re.findall(r'(?:w:ascii|w:eastAsia|<a:(?:latin|ea)\b[^>]*?\btypeface)="([^"+][^"]*)"', pages))
+    asked.update(own[k] for k in re.findall(r'w:asciiTheme="(major|minor)', pages) if k in own)
+    if path.lower().endswith(("pptx", "pptm")):
+        asked.update(own.values())
+    return [f for f, _ in asked.most_common()]
 
 
 def missing_fonts(path):
     """Fonts the pages ask for that aren't here and have no twin that is."""
     if ext_of(path) not in ("docx", "pptx", "docm", "pptm"):
         return []
-    asked = collections.Counter()
-    with zipfile.ZipFile(path) as z:
-        for n in z.namelist():
-            if re.fullmatch(r"(word/(document|header\d*|footer\d*)|ppt/slides/slide\d+)\.xml", n):
-                x = z.read(n).decode("utf-8", "replace")
-                asked.update(html.unescape(f) for f in re.findall(r'(?:w:ascii|w:eastAsia|<a:(?:latin|ea)\b[^>]*?\btypeface)="([^"+][^"]*)"', x))
     try:
         here = subprocess.run(["fc-list", ":", "family"], stdout=subprocess.PIPE, timeout=10).stdout.decode("utf-8", "replace").lower()
     except (OSError, subprocess.TimeoutExpired):
         return []
     here = {f.strip() for line in here.splitlines() for f in line.split(",")}
-    return [f for f, _ in asked.most_common() if f.lower() not in here and f.lower() not in STAND_INS][:4]
+    return [f for f in fonts_asked(path) if f.lower() not in here and f.lower() not in STAND_INS][:4]
 
 
 # ---- What a PDF says, and where on the page ----
 
-def pdf_lines(path):
-    """Each page as lines from top to bottom, each line its runs of words:
-    (left, right, words). A gap wider than a letter starts another run."""
+def pdf_rows(path):
+    """Each page as rows from top to bottom: {"cells", "table", "size", "top",
+    "soft"}. A table's rows (documents-rebuild.py finds them) say which one they
+    are in and hold a cell for each of its columns; a line outside one holds its
+    runs of words, each under the ones it stands under."""
     import pypdfium2
     doc = pypdfium2.PdfDocument(path)
     try:
-        for page in doc:
-            text, letters = page.get_textpage(), []
-            for i in range(text.count_chars()):
-                ch = text.get_text_range(i, 1)
-                if ch and ch not in "\r\n":
-                    l, b, r, t = text.get_charbox(i, loose=True)
-                    if r > l and t > b:
-                        letters.append((l, b, r, t, ch))
-            lines = []
-            for c in letters:
-                mid = (c[1] + c[3]) / 2
-                row = next((x for x in reversed(lines[-60:]) if x["b"] < mid < x["t"] and x["b"] < (x["b"] + x["t"]) / 2 < c[3] and c[1] < (x["b"] + x["t"]) / 2), None)
-                if not row:
-                    row = {"b": c[1], "t": c[3], "letters": []}
-                    lines.append(row)
-                row["letters"].append(c)
-            out = []
-            for row in sorted(lines, key=lambda x: -x["t"]):
-                size, runs = row["t"] - row["b"], []
-                for l, b, r, t, ch in sorted(row["letters"], key=lambda c: c[0]):
-                    if ch.isspace():
-                        continue
-                    gap = l - runs[-1][1] if runs else 0
-                    if runs and gap < size * 0.9:
-                        runs[-1][1], runs[-1][2] = max(r, runs[-1][1]), runs[-1][2] + (" " if gap > size * 0.14 else "") + ch
-                    else:
-                        runs.append([l, r, ch])
-                if runs:
-                    out.append({"top": row["t"], "size": size, "runs": runs})
-            yield out
+        scans = scanned_pages(doc, read_of(path))
+        for n, page in enumerate(doc):
+            letters, shapes = letters_on(page), {"across": [], "down": [], "grounds": []}
+            if len(letters) < 20 and n in scans:
+                letters, dark = scans[n]
+                shapes["across"], shapes["down"] = rules_seen(dark, page.get_width())
+                ruled, loose = grids(shapes)
+                for t in ruled:
+                    whole_grid(t, lines_from(letters))
+            else:
+                shapes = shapes_on(page)
+                ruled, loose = grids(shapes)
+            held = lambda t: (t["cols"][0], t["rows"][0], t["cols"][-1], t["rows"][-1])
+            free = lines_from([c for c in letters if not any(within(c, held(t), 0) for t in ruled)])
+            tables, out = ruled + plain_tables(free, loose, shapes["grounds"]), []
+            for k, t in enumerate(tables):
+                got = [[""] * (len(t["cols"]) - 1) for _ in t["rows"][1:]]
+                size = 0
+                for cell in tabled(t, [c for c in letters if within(c, held(t), 0)], shapes["grounds"])["cells"]:
+                    got[cell["at"][0]][cell["at"][1]] = running(cell["lines"])
+                    size = max([size] + [x["size"] for x in cell["lines"]])
+                used = [c for c in range(len(t["cols"]) - 1) if any(r[c] for r in got)]
+                out += [{"cells": [r[c] for c in used], "table": k, "size": size, "top": y, "soft": False} for y, r in zip(t["rows"], got) if any(r)]
+            free = lines_from([c for c in letters if not any(within(c, held(t), 0) for t in tables)])
+            columns = columns_of(free)
+            for x in free:
+                cells = [""] * max(1, len(columns))
+                for run in x["spans"]:
+                    under = [i for i, c in enumerate(columns) if c[0] - 1 <= run["l"] and (run["r"] <= c[1] + 1 or len(x["spans"]) > 1 and run["l"] <= c[1] + 1)]
+                    at = under[-1] if under else 0
+                    cells[at] = (cells[at] + " " + said_by(run["letters"])).strip()
+                out.append({"cells": cells, "table": None, "size": x["size"], "top": x["base"], "soft": bool(x["spans"][-1]["letters"][-1].get("soft"))})
+            yield sorted(out, key=lambda r: r["top"])
     finally:
         doc.close()
 
 
-NO_WORDS = "This PDF is a picture of a page, with no words in it to take out. view_attachment reads it."
+def running(lines):
+    """Lines as one piece of writing, a word parted at a line's end whole again."""
+    return "".join(line_words(x)[:-1] if x["spans"][-1]["letters"][-1].get("soft") else line_words(x) + " " for x in lines).strip()
+
+
+NO_WORDS = "This is a picture, and no words could be read in it to take out. A sharper or straighter scan may do."
 
 
 def columns_of(lines):
     """Runs that stand over one another down the page are a column."""
     columns = []
-    for l, r in sorted((r[0], r[1]) for x in lines if len(x["runs"]) > 1 for r in x["runs"]):
+    for l, r in sorted((r["l"], r["r"]) for x in lines if len(x["spans"]) > 1 for r in x["spans"]):
         if columns and l < columns[-1][1] - 1:
             columns[-1][1] = max(columns[-1][1], r)
         else:
@@ -247,33 +288,30 @@ def columns_of(lines):
 def pdf_words(path):
     """The PDF as running text with its headings and tables, for a kind with
     no pages."""
-    pages = list(pdf_lines(path))
+    pages = list(pdf_rows(path))
     if not any(pages):
         raise Said(NO_WORDS)
     sizes = collections.Counter()
-    for lines in pages:
-        for x in lines:
-            sizes[round(x["size"])] += sum(len(r[2]) for r in x["runs"])
+    for rows in pages:
+        for x in rows:
+            sizes[round(x["size"])] += sum(map(len, x["cells"]))
     usual, out = sizes.most_common(1)[0][0], []
-    for lines in pages:
-        before, columns = None, columns_of(lines)
-        for x in lines:
-            if len(x["runs"]) > 1:
-                cells = [""] * len(columns)
-                for run in x["runs"]:
-                    at = next((i for i, c in enumerate(columns) if c[0] - 1 <= run[0] <= c[1] + 1), 0)
-                    cells[at] = (cells[at] + " " + run[2]).strip()
-                if not before or before[1] != "table":
+    for rows in pages:
+        before = None
+        for x in rows:
+            if x["table"] is not None or sum(map(bool, x["cells"])) > 1:
+                if not before or before[1] != ("table", x["table"]):
                     out.append(["table", ""])
-                out[-1][1] += "<tr>" + "".join(f"<td>{html.escape(c)}</td>" for c in cells) + "</tr>"
-                before = (x["top"], "table")
+                out[-1][1] += "<tr>" + "".join(f"<td>{html.escape(c)}</td>" for c in x["cells"]) + "</tr>"
+                before = (x["top"], ("table", x["table"]), False)
                 continue
-            words, tag = html.escape(x["runs"][0][2]), "h2" if x["size"] > usual * 1.25 else "p"
-            if before and tag == before[1] and before[0] - x["top"] < x["size"] * 1.55:
-                out[-1][1] += " " + words
+            words, tag = html.escape("".join(x["cells"])), "h2" if x["size"] > usual * 1.25 else "p"
+            marked = re.match(r"(?:[" + re.escape(BULLETS) + r"]|\(?\w{1,3}[.)])\s", "".join(x["cells"]))  # an item of a list
+            if before and tag == before[1] and not marked and x["top"] - before[0] < x["size"] * 1.75:
+                out[-1][1] = out[-1][1][:-1] + words if before[2] else out[-1][1] + " " + words
             else:
                 out.append([tag, words])
-            before = (x["top"], tag)
+            before = (x["top"], tag, x["soft"])
     return "".join(f"<{t}>{w}</{t}>" for t, w in out)
 
 
@@ -291,37 +329,37 @@ def as_value(words):
 def pdf_sheet(path, out):
     """The PDF's tables as cells, one sheet a page."""
     import openpyxl
-    from openpyxl.styles import Font
+    from openpyxl.styles import Alignment, Font
     from openpyxl.utils import get_column_letter
     book, any_words, tables = openpyxl.Workbook(), False, 0
     book.remove(book.active)
-    for number, lines in enumerate(pdf_lines(path), 1):
-        any_words = any_words or bool(lines)
-        columns = columns_of(lines)
-        tables += len(columns) > 1
-        ws, widths = book.create_sheet(f"Page {number}"), collections.Counter()
-        for row, x in enumerate(lines, 1):
-            for run in x["runs"]:
-                at = next((i for i, c in enumerate(columns) if c[0] - 1 <= run[0] <= c[1] + 1), 0) + 1 if len(x["runs"]) > 1 else 1
-                if len(x["runs"]) == 1 and columns:  # a lone figure stays under its column
-                    at = next((i for i, c in enumerate(columns) if c[0] - 1 <= run[0] and run[1] <= c[1] + 1), 0) + 1
-                cell = ws.cell(row, at)
-                if cell.value is not None:
-                    cell.value = f"{cell.value} {run[2]}"
+    for number, rows in enumerate(pdf_rows(path), 1):
+        any_words = any_words or bool(rows)
+        ws, widths, before = book.create_sheet(f"Page {number}"), collections.Counter(), None
+        for at, x in enumerate(rows, 1):
+            several, several_forms = sum(map(bool, x["cells"])) > 1, []
+            tables += several
+            for k, words in enumerate(x["cells"], 1):
+                if not words:
                     continue
-                cell.value, form = as_value(run[2])
+                cell = ws.cell(at, k)
+                cell.value, form = as_value(words)
+                several_forms.append(form)
                 if form:
                     cell.number_format = form
-                elif isinstance(cell.value, str) and cell.value.startswith("="):
+                elif cell.value.startswith("="):
                     cell.data_type = "s"
-                if len(x["runs"]) > 1:
-                    widths[at] = max(widths[at], min(60, len(run[2]) + 2))
-        for at, w in widths.items():
-            ws.column_dimensions[get_column_letter(at)].width = max(9, w)
-        first = next((i for i, x in enumerate(lines, 1) if len(x["runs"]) == len(columns) > 1), None)
-        if first and all(isinstance(c.value, str) for c in ws[first] if c.value is not None):
-            for c in ws[first]:
-                c.font = Font(bold=True)
+                if several:
+                    widths[k] = max(widths[k], min(60, len(words) + 2))
+                    if len(words) > 58:
+                        cell.alignment = Alignment(wrap_text=True, vertical="top")
+            # A table's first row, when it is all words, is its headings.
+            if x["table"] is not None and x["table"] != before and all(x["cells"]) and not any(several_forms):
+                for c in ws[at]:
+                    c.font = Font(bold=True)
+            before = x["table"]
+        for k, w in widths.items():
+            ws.column_dimensions[get_column_letter(k)].width = max(9, w)
     if not any_words:
         raise Said(NO_WORDS)
     book.save(out)
@@ -524,23 +562,30 @@ def words_in(path):
     import pypdfium2
     doc = pypdfium2.PdfDocument(path)
     try:
-        said = " ".join(p.get_textpage().get_text_bounded() for p in doc)
+        # A word parted at the end of a line is one word.
+        said = re.sub(r"[\ufffe\x02]\s*", "", " ".join(p.get_textpage().get_text_bounded() for p in doc))
         pages = len(doc)
     finally:
         doc.close()
-    return pages, collections.Counter(re.findall(r"[぀-ヿ㐀-鿿가-힯]|[^\W_぀-ヿ㐀-鿿가-힯]+", said.lower()))
+    return pages, words_of(said)
+
+
+def words_of(said):
+    return collections.Counter(re.findall(r"[぀-ヿ㐀-鿿가-힯]|[^\W_぀-ヿ㐀-鿿가-힯]+", said.lower()))
 
 
 def came_through(before, after, pages_matter=True):
     """What the pages say the change lost or moved, both files as PDFs."""
     (was, words), (now, kept) = words_in(before), words_in(after)
-    notes, lost = [], words - kept
+    # Letters close together can be read as one word in one file and as two in the other.
+    run = "".join(kept.elements()) if words - kept else ""
+    notes, lost = [], collections.Counter({w: n for w, n in (words - kept).items() if len(w) < 6 or w not in run})
     if sum(lost.values()) > max(2, sum(words.values()) * 0.02):
         some = ", ".join(f'"{w}"' for w, _ in lost.most_common(6))
         notes.append(f"{sum(lost.values())} of its {sum(words.values())} words did not come through as they were, among them {some}: look for them before it is used.")
     if pages_matter and was != now:
         notes.append(f"It was {was} page{'' if was == 1 else 's'} and is now {now}: see where the pages break.")
-    elif pages_matter:
+    elif pages_matter and not read_of(before):
         bare = [n for n, (a, b) in enumerate(zip(ink(before), ink(after)), 1) if a > 0.002 and b < a * 0.6]
         if bare:
             notes.append(f"Page {', '.join(map(str, bare))} looks emptier than it was, so something on it is missing or hidden. Don't send it before that is put right.")
@@ -668,6 +713,11 @@ def convert(path, to, folder):
     it looked before or None). A PDF itself, and pictures of pages, are made
     by the caller, which also joins, keeps and turns pages."""
     kind = family(path)
+    if kind == "picture" and read_of(path) and to not in PICTURES and to not in SLIDES:
+        page = os.path.join(tempfile.mkdtemp(prefix="page-", dir=folder), "page.pdf")
+        to_pdf(path, page)
+        shutil.copyfile(path + ".read.json", page + ".read.json")
+        path, kind = page, "pdf"
     if to in PICTURES and kind in ("picture", "svg"):
         out = os.path.join(tempfile.mkdtemp(prefix="made-", dir=folder), f"picture.{to}")
         save_picture(open_picture(path), out)
@@ -690,8 +740,10 @@ def convert(path, to, folder):
         elif kind == "pdf" or kind in ("impress", "draw"):
             src = os.path.join(tempfile.mkdtemp(prefix="cells-", dir=folder), "cells.xlsx")
             notes.append(pdf_sheet(path if kind == "pdf" else office_pdf(path)[0], src))
+            if kind == "pdf" and read_of(path):
+                notes.append("Its words and figures were read from a picture, which can get one wrong: check the amounts against it.")
         elif kind == "picture" or kind == "svg":
-            raise Said("A picture has no cells to take out. view_attachment reads it, and save_report makes a spreadsheet of what it says.")
+            raise Said("No words could be read in this picture, so there is nothing to put in cells. A sharper or straighter one may do.")
         else:
             page = page_of(path) if kind in ("html", "text", "markdown", "epub") else read_text(office(path, "html", options="HTML (StarWriter)")[0])
             src = html_file(page, folder)
@@ -711,7 +763,7 @@ def convert(path, to, folder):
             before = path if kind == "pdf" else office_pdf(path)[0]
             page = pdf_words(before)
         elif kind in ("picture", "svg"):
-            raise Said("A picture's words are read with view_attachment.")
+            raise Said("No words could be read in this picture. view_attachment shows what is in it.")
         elif kind in ("html", "text", "markdown", "epub"):
             page = page_of(path)
         elif kind == "csv" or kind == "calc":
@@ -746,19 +798,22 @@ def convert(path, to, folder):
             doc.add_picture(io.BytesIO(part.getvalue()), Emu(int(im.width * by)), Emu(int(im.height * by)))
             out = os.path.join(tempfile.mkdtemp(prefix="made-", dir=folder), "picture.docx")
             doc.save(out)
-            return ([out] if to == "docx" else office(out, to)), ["It holds the picture, not its words: view_attachment reads those."], None
+            return ([out] if to == "docx" else office(out, to)), ["No words could be read in it, so it holds the picture itself."], None
         if kind in ("html", "text", "markdown", "epub", "csv", "calc"):
             page = page_of(path) if kind not in ("csv", "calc") else sheets_page(path)
             made = office(html_file(page, folder), "odt", "HTML (StarWriter)")
             return (made if to == "odt" else office(made[0], to)), notes, None
         before = path if kind == "pdf" else office_pdf(path)[0]
+        again = rewritten(before, folder) if kind in ("pdf", "writer") else None  # a slide is its places, so it keeps them
+        if again:
+            return ([again[0]] if to == "docx" else office(again[0], to)), notes + again[1], before
         if to == "rtf" and words_in(before)[1]:  # RTF has no way to hold boxes where they were
             return office(office(html_file(pdf_words(before), folder), "odt", "HTML (StarWriter)")[0], to), ["It holds the words and headings in order, not where they sat on the page. Word (docx) keeps that."], None
         made = [words_in_front(office(before, "odt", "writer_pdf_import")[0])]
         if words_in(before)[1]:
             notes.append(("A PDF keeps where things sit on the page, not how they were typed, so its" if kind == "pdf" else "Its") + " words are in boxes placed as they were. It looks like the original and can be typed in, but long passages won't flow from page to page.")
         else:
-            notes.append("Its pages are pictures, so they are pictures in this too. view_attachment reads the words.")
+            notes.append("Its pages are pictures, and their words could not be set as a document, so they are pictures in this too.")
         # By way of .doc: straight to .docx, words on a coloured ground go behind it.
         return (made if to == "odt" else office(made[0], "doc") if to == "doc" else office(office(made[0], "doc")[0], to)), notes, before
     if to in SLIDES:

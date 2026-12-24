@@ -270,6 +270,9 @@ function laidOut(items) {
   }).join("\n");
 }
 
+// A page with next to no words of its own is a picture of one.
+const noWords = (text) => String(text || "").replace(/\s/g, "").length < 20;
+
 async function pdfRead(buffer, opts) {
   const doc = await openPdf(buffer);
   // One string per page, so a scanned page among typed ones is found.
@@ -286,7 +289,7 @@ async function pdfRead(buffer, opts) {
   const data = { text: pages.join("\n") };
   const count = pages.length;
   const blank = [];
-  for (let p = 0; p < count; p++) if (String(pages[p] || "").replace(/\s/g, "").length < 20) blank.push(p);
+  for (let p = 0; p < count; p++) if (noWords(pages[p])) blank.push(p);
   let used = false;
   const ocrRead = new Set();
   if (blank.length && opts.ocr) {
@@ -540,20 +543,27 @@ async function emlRead(buffer) {
 // --- Reading text in pictures (OCR) -----------------------------------------
 
 // Apple's text recognition through JavaScript for Automation: images (HEIC
-// included) and chosen PDF pages, which PDFKit draws first. Prints JSON.
-const VISION_SCRIPT = `ObjC.import('Foundation'); ObjC.import('Vision'); ObjC.import('PDFKit'); ObjC.import('AppKit');
+// included) and chosen PDF pages, which PDFKit draws first. Prints JSON: each
+// page's text, and its lines with their places, for a scan to be written again
+// as a document (lib/documents-rebuild.py).
+const VISION_SCRIPT = `ObjC.import('Foundation'); ObjC.import('Vision'); ObjC.import('PDFKit'); ObjC.import('AppKit'); ObjC.import('CoreImage');
 function run(argv) {
   var path = argv[0], wanted = argv[1] ? argv[1].split(',').map(Number) : null, url = $.NSURL.fileURLWithPath(path);
-  function read(handler) {
+  function read(handler, wide, tall) {
     var req = $.VNRecognizeTextRequest.alloc.init;
     req.recognitionLevel = 0; req.usesLanguageCorrection = true;
     if (req.respondsToSelector('setAutomaticallyDetectsLanguage:')) req.automaticallyDetectsLanguage = true;
     handler.performRequestsError($([req]), null);
     var obs = req.results, lines = [];
-    for (var i = 0; i < obs.count; i++) { var o = obs.objectAtIndex(i), b = o.boundingBox; lines.push({ y: b.origin.y + b.size.height, x: b.origin.x, t: o.topCandidates(1).objectAtIndex(0).string.js }); }
+    function place(o) {
+      var a = o.topLeft, r = o.topRight, d = o.bottomLeft, m = o.bottomRight, lean = function (p, q) { return [(q.x - p.x) * wide, (q.y - p.y) * tall]; }, w = lean(a, r), h = lean(d, a);
+      return [(a.x + r.x + d.x + m.x) / 4, 1 - (a.y + r.y + d.y + m.y) / 4, Math.hypot(w[0], w[1]) / wide, Math.hypot(h[0], h[1]) / tall, -Math.atan2(w[1], w[0]) * 180 / Math.PI];
+    }
+    for (var i = 0; i < obs.count; i++) { var o = obs.objectAtIndex(i), b = o.boundingBox; lines.push({ y: b.origin.y + b.size.height, x: b.origin.x, t: o.topCandidates(1).objectAtIndex(0).string.js, at: place(o) }); }
     lines.sort(function (a, b) { return Math.abs(a.y - b.y) > 0.01 ? b.y - a.y : a.x - b.x; });
-    return lines.map(function (l) { return l.t; }).join('\\n');
+    return { text: lines.map(function (l) { return l.t; }).join('\\n'), lines: lines.map(function (l) { return { t: l.t, at: l.at }; }) };
   }
+  function put(p, r) { out.push({ page: p, text: r.text, lines: r.lines }); }
   var out = [];
   if (/\\.pdf$/i.test(path)) {
     var doc = $.PDFDocument.alloc.initWithURL(url);
@@ -561,9 +571,12 @@ function run(argv) {
       if (wanted && wanted.indexOf(p) < 0) continue;
       var page = doc.pageAtIndex(p), box = page.boundsForBox(0), scale = Math.min(3, 2200 / Math.max(box.size.width, box.size.height));
       var img = page.thumbnailOfSizeForBox({ width: box.size.width * scale, height: box.size.height * scale }, 0);
-      out.push({ page: p, text: read($.VNImageRequestHandler.alloc.initWithDataOptions(img.TIFFRepresentation, $({}))) });
+      put(p, read($.VNImageRequestHandler.alloc.initWithDataOptions(img.TIFFRepresentation, $({})), box.size.width, box.size.height));
     }
-  } else out.push({ page: 0, text: read($.VNImageRequestHandler.alloc.initWithURLOptions(url, $({}))) });
+  } else {
+    var pic = $.CIImage.imageWithContentsOfURLOptions(url, $({ kCIImageApplyOrientationProperty: true })), size = pic.js ? pic.extent.size : { width: 1, height: 1 };
+    put(0, read($.VNImageRequestHandler.alloc.initWithURLOptions(url, $({})), size.width, size.height));
+  }
   return JSON.stringify(out);
 }`;
 
@@ -624,14 +637,17 @@ function restLater() {
 // 96, leaves and textures 0 to 41. Only lines it is sure of are kept, as
 // Apple's reader does on a Mac, so a photo with no writing gives no text.
 const SURE_LINE = 70;
-function sureText(data) {
-  if (!data.blocks) return data.text || "";
+function sureLines(data) {
   const lines = [];
   for (const block of data.blocks) for (const para of block.paragraphs || []) for (const line of para.lines || []) {
-    if ((line.confidence || 0) >= SURE_LINE && /[\p{L}\p{N}]{2}/u.test(line.text)) lines.push(line.text.trim());
+    if ((line.confidence || 0) >= SURE_LINE && /[\p{L}\p{N}]{2}/u.test(line.text)) lines.push(line);
   }
-  return lines.join("\n");
+  return lines;
 }
+const sureText = (data) => (data.blocks ? sureLines(data).map((l) => l.text.trim()).join("\n") : data.text || "");
+// The same lines with their places on a picture this wide and tall.
+const linesAt = (data, wide, tall) => sureLines(data).map(({ text, bbox: { x0, y0, x1, y1 }, baseline: b }) => ({ t: text.trim(),
+  at: [(x0 + x1) / 2 / wide, (y0 + y1) / 2 / tall, (x1 - x0) / wide, (y1 - y0) / tall, b && b.x1 > b.x0 ? Math.atan2(b.y1 - b.y0, b.x1 - b.x0) * 180 / Math.PI : 0] }));
 async function tesseract(file) {
   let late, worker = null;
   const over = new Promise((_, reject) => {
@@ -643,7 +659,7 @@ async function tesseract(file) {
   });
   try {
     worker = await Promise.race([tesseractWorker(), over]);
-    return sureText((await Promise.race([worker.recognize(file, {}, { text: true, blocks: true }), over])).data);
+    return (await Promise.race([worker.recognize(file, {}, { text: true, blocks: true }), over])).data;
   } finally { clearTimeout(late); restLater(); }
 }
 
@@ -659,22 +675,35 @@ async function toJpeg(buffer) {
   }).catch(() => null);
 }
 
-async function ocrImage(buffer) {
+const ocrImage = async (buffer) => { const r = await ocrPicture(buffer); return r && r.text; };
+// { text, lines } of a picture, or null when this computer can't read it.
+async function ocrPicture(buffer) {
   return oneAtATime(async () => {
     const heif = at(buffer, 4, "ftyp");
     if (appleVision()) {
       try {
         const out = await withTemp(buffer, heif ? "heic" : "img", (file) => run("/usr/bin/osascript", ["-l", "JavaScript", "-e", VISION_SCRIPT, file]));
-        return (JSON.parse(out)[0] || {}).text || "";
+        return { text: "", lines: [], ...JSON.parse(out)[0] };
       } catch (_) { /* fall back to Tesseract */ }
     }
     let input = buffer;
     if (heif) { input = await toJpeg(buffer); if (!input) return null; }
-    try { return await withTemp(input, "png", (file) => tesseract(file)); } catch (_) { return null; }
+    try {
+      const data = await withTemp(input, "png", (file) => tesseract(file));
+      const [wide, tall] = data.blocks ? await sizeOf(input).catch(() => [0, 0]) : [0, 0];
+      return { text: sureText(data), lines: wide ? linesAt(data, wide, tall) : [] };
+    } catch (_) { return null; }
   });
 }
 
-// [{ page, text }] for the chosen pages (0-based), or null when this computer
+// A picture's own width and height, the way it is held.
+async function sizeOf(buffer) {
+  const { loadImage } = require("@napi-rs/canvas");
+  const im = await loadImage(buffer);
+  return [im.width, im.height];
+}
+
+// [{ page, text, lines }] for the chosen pages (0-based), or null when this computer
 // has no way to read them.
 async function ocrPdfPages(buffer, pages) {
   if (!pages.length) return [];
@@ -690,13 +719,33 @@ async function ocrPdfPages(buffer, pages) {
       for (const p of pages) {
         try {
           const png = path.join(dir, `p${p}.png`);
-          fs.writeFileSync(png, (await drawPage(doc, p, 2200)).png);
-          out.push({ page: p, text: await tesseract(png) });
-        } catch (_) { out.push({ page: p, text: "" }); }
+          const drawn = await drawPage(doc, p, 2200);
+          fs.writeFileSync(png, drawn.png);
+          const data = await tesseract(png);
+          out.push({ page: p, text: sureText(data), lines: data.blocks ? linesAt(data, drawn.wide, drawn.tall) : [] });
+        } catch (_) { out.push({ page: p, text: "", lines: [] }); }
       }
     } finally { doc.destroy(); }
     return out;
   }));
+}
+
+// What is written on a picture, or on a PDF's pages that are pictures, line by
+// line with each line's place: [{ page, lines: [{ t, at }] }], `at` being its
+// middle, width and height as shares of the page's own, and how far it leans.
+async function readPlaces(buffer, fileName) {
+  const kind = kindOf(buffer, fileName);
+  if (kind === "image") { const r = await ocrPicture(buffer); return r && r.lines.length ? [{ page: 0, lines: r.lines }] : []; }
+  if (kind !== "pdf") return [];
+  const doc = await openPdf(buffer), blank = [];
+  try {
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p);
+      if (noWords((await page.getTextContent()).items.map((i) => i.str || "").join(""))) blank.push(p - 1);
+      page.cleanup();
+    }
+  } finally { doc.destroy(); }
+  return ((await ocrPdfPages(buffer, blank.slice(0, MAX_OCR_PAGES))) || []).filter((r) => (r.lines || []).length).map(({ page, lines }) => ({ page, lines }));
 }
 
 // One page of an open PDF drawn as a PNG, its longer side about `long` dots,
@@ -712,7 +761,7 @@ async function drawPage(doc, p, long) {
     const px = context.getImageData(0, 0, w, h).data;
     let drawn = false;
     for (let i = 4; i < px.length && !drawn; i += 4) drawn = px[i] !== px[0] || px[i + 1] !== px[1] || px[i + 2] !== px[2];
-    return { png: canvas.toBuffer("image/png"), drawn };
+    return { png: canvas.toBuffer("image/png"), drawn, wide: w, tall: h };
   } finally { page.cleanup(); }
 }
 
@@ -811,4 +860,4 @@ function textPart(text, part = 1, contextWindow = 200000, most = 100000) {
 // about parts.
 const RESULT_PART = 32000;
 
-module.exports = { formLike, laidOut, htmlText, sureText, readFile, kindOf, toJpeg, ocrImage, pdfPicture, closeOcr, textPart, RESULT_PART, looksLikeText, rtfText, snappy, iwaTexts };
+module.exports = { formLike, laidOut, htmlText, sureText, readFile, kindOf, toJpeg, ocrImage, readPlaces, pdfPicture, closeOcr, textPart, RESULT_PART, looksLikeText, rtfText, snappy, iwaTexts };

@@ -23,7 +23,7 @@ fi
 docker build --platform linux/arm64 --build-arg WORKSPACE_IMAGE="$BASE" -f "$ROOT/desktop/workspace/guest/Dockerfile" -t "$IMAGE" "$ROOT"
 # Files are converted in it for real, by the script the bot sends, before it is
 # released: a page to Word, and that as a PDF back to Word.
-cat "$ROOT/desktop/workspace/try-before.py" "$ROOT/lib/documents-convert.py" "$ROOT/lib/documents-sandbox.py" "$ROOT/desktop/workspace/try-after.py" \
+cat "$ROOT/desktop/workspace/try-before.py" "$ROOT/lib/documents-convert.py" "$ROOT/lib/documents-rebuild.py" "$ROOT/lib/documents-sandbox.py" "$ROOT/desktop/workspace/try-after.py" \
   | docker run --rm -i --platform linux/arm64 --entrypoint python3 "$IMAGE" -
 SOURCE=$(docker create "$IMAGE")
 # Stream the export, avoiding a second multi-gigabyte tar file on the Mac.

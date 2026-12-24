@@ -5,7 +5,8 @@
 # another, and read or make a QR code. The files are in the job's folder of the
 # workspace; what is made goes beside them for the bot to collect (the bot
 # deletes the folder straight after), with result.json saying what was done.
-# lib/documents-convert.py goes in front of it, with the changing of kinds.
+# lib/documents-convert.py and lib/documents-rebuild.py go in front of it, with
+# the changing of kinds.
 import html, io, json, os, re, shutil, subprocess, sys, tempfile, traceback, zipfile
 
 ARGS = globals().get("ARGS") or {}  # set by lib/documents.js; tests import without it
@@ -659,6 +660,7 @@ def beside(before, after, folder):
 
 def work(args, folder):
     files = [os.path.join(folder, f) for f in args.get("files") or []]
+    lent_fonts(folder)
     if args.get("make_qr"):
         make_code(args["make_qr"], os.path.join(folder, "made.png"))
         return {"made": [{"file": "made.png"}], "shown": "made.png"}
@@ -694,11 +696,13 @@ def work(args, folder):
     if to and to not in ("pdf", "pictures") and (alone or to not in PICTURES) and not (fill or items or pages or (turn and not alone)):
         return changed_kind(files, to, folder, notes, turn)
 
-    parts = []
+    parts, read, before = [], [], 0
     for i, f in enumerate(files):
         out = os.path.join(folder, f"part{i}.pdf")
         notes += [(os.path.basename(f) + ": " if len(files) > 1 else "") + n for n in to_pdf(f, out)]
         parts.append(out)
+        read += [{**p, "page": n + before} for n, p in read_of(f).items()]
+        before += len(open_pdf(out).pages)
     import pypdf
     writer = pypdf.PdfWriter(clone_from=open_pdf(parts[0]))
     for p in parts[1:]:
@@ -718,6 +722,7 @@ def work(args, folder):
         kept = pypdf.PdfWriter()
         for n in order:
             kept.add_page(writer.pages[n - 1])
+        read = [{**p, "page": at} for at, n in enumerate(order) for p in read if p["page"] == n - 1]
         writer, changed = kept, [order.index(n) + 1 for n in changed if n in order]
     if turn:
         if turn % 90:
@@ -728,6 +733,9 @@ def work(args, folder):
     writer.write(out)
     count = len(writer.pages)
     if to not in ("", "pdf", "pictures", *PICTURES):  # its pages first, then the kind asked for
+        if read and not turn:
+            with open(out + ".read.json", "w", encoding="utf-8") as f:
+                json.dump(read, f)
         return changed_kind([out], to, folder, notes)
     if to in ("pictures", *PICTURES):
         made, kind = [], "png" if to == "pictures" else to

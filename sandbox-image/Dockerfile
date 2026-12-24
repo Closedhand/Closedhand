@@ -62,11 +62,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # LibreOffice turns office files of every kind into one another and into PDFs
 # (lib/documents-convert.py), without its windows. Carlito and Caladea are the
 # same widths as Calibri and Cambria, so a Word file's lines break where they
-# did. (Not tried here, where the arm64 half is built by an emulator:
-# desktop/workspace/build-runtime.sh tries it before a release.)
+# did; the URW fonts are Palatino's, Bookman's and Century Schoolbook's twins,
+# and the rest are free ones many documents are set in. (Not tried here, where
+# the arm64 half is built by an emulator: desktop/workspace/build-runtime.sh
+# tries it before a release.)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui libreoffice-draw-nogui \
-    fonts-crosextra-carlito fonts-crosextra-caladea \
+    fonts-crosextra-carlito fonts-crosextra-caladea fonts-urw-base35 \
+    fonts-open-sans fonts-roboto-unhinted fonts-lato fonts-inter fonts-montserrat \
+    fonts-adobe-sourcesans3 fonts-ebgaramond fonts-comic-neue \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # Copy gateway + browser Python helpers to importable path

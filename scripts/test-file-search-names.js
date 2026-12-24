@@ -111,7 +111,9 @@ test("Tesseract keeps only lines it is sure of: a photo's shapes read as letters
   assert.equal(sureText(data), "CERTIFICATE OF INCORPORATION\nHarbor Labs Ltd, 2024/123456/07");
   assert.equal(sureText({ text: "plain", blocks: null }), "plain", "a Tesseract that gives no lines keeps its text");
   const reader = read("lib/file-reader.js");
-  assert.match(reader, /return sureText\(\(await Promise\.race\(\[worker\.recognize\(file, \{\}, \{ text: true, blocks: true \}\), over\]\)\)\.data\);/);
+  assert.match(reader, /worker\.recognize\(file, \{\}, \{ text: true, blocks: true \}\)/);
+  assert.equal((reader.match(/= await (?:withTemp\(input, "png", \(file\) => )?tesseract\(/g) || []).length, 2);
+  assert.equal((reader.match(/text: sureText\(data\), lines: /g) || []).length, 2, "both places it is read keep only those lines");
   const rag = read("webapp/rag-processor.js");
   assert.match(rag, /let readWell = !MEDIA_TYPES\.has\(typeOf\(file\)\) \|\| existing\?\.metadata\?\.read_by === PICTURE_READER;/, "pictures read the old way are read again, once");
   // Read again for their colours only when what was kept names one.

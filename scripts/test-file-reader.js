@@ -362,3 +362,15 @@ test('a form page is laid out as printed, and prose is read as before', () => {
   assert.equal(formLike(columns), false);
   assert.equal(formLike([at('□ Yes', 72, 700), at('□ No', 140, 700), at('□ Not sure', 200, 700)]), true, 'boxes to tick make a form');
 });
+
+test("the fonts an office file asks for are told, but not the ones the sandbox has twins of, and a Mac's own are found", async () => {
+  const { fontNames, macFonts } = require("../lib/documents");
+  const AdmZip = require("adm-zip"), zip = new AdmZip();
+  zip.addFile("word/document.xml", Buffer.from('<w:document><w:lang w:eastAsia="en-US"/><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:rFonts w:ascii="Calibri" w:eastAsia="Hiragino Sans"/></w:document>'));
+  zip.addFile("word/theme/theme1.xml", Buffer.from('<a:latin typeface="Cambria"/><a:font script="Thai" typeface="Angsana New"/><a:latin typeface="+mn-lt"/>'));
+  const file = zip.toBuffer();
+  assert.deepEqual(fontNames(file, "docx"), ["Georgia", "Hiragino Sans"]);
+  assert.deepEqual(fontNames(Buffer.from("{\\rtf1{\\fonttbl{\\f0\\fswiss\\fcharset0 Avenir Next;}{\\f1 Arial;}}"), "rtf"), ["Avenir Next"]);
+  if (process.platform === "darwin") assert.ok((await macFonts(file, "docx")).some((f) => f.ext === "ttf" && f.buffer.length > 1000));
+  else assert.deepEqual(await macFonts(file, "docx"), []);
+});
