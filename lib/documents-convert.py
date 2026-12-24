@@ -3,7 +3,7 @@
 # does office files, the browser prints web pages, Pillow does pictures and
 # PyAV sound and video. Whatever is made is measured against what it was made
 # from, so what moved or went missing is said rather than left to be noticed.
-import base64, collections, html, io, os, re, shutil, subprocess, sys, tempfile, time, zipfile
+import base64, collections, glob, html, io, os, re, shutil, subprocess, sys, tempfile, time, zipfile
 
 FAMILIES = {
     "writer": "docx doc docm dotx dot odt ott fodt sxw rtf wpd wps abw pages fb2 lwp hwp",
@@ -572,9 +572,72 @@ def pages_word_had(path, words):
 
 # ---- From one to another ----
 
+APPLE = "pages numbers key".split()
+
+
+def drawn(path):
+    """An Apple file as the Mac itself draws it, sent along with the file
+    (lib/documents.js), as one PDF. None when it was not sent."""
+    parts = sorted(glob.glob(glob.escape(path) + ".drawn/*.pdf"))
+    if not parts:
+        return None
+    out = path + ".drawn.pdf"
+    if not os.path.exists(out):
+        import pypdf
+        whole = pypdf.PdfWriter()
+        for p in parts:
+            whole.append(p)
+        whole.write(out)
+    return out
+
+
+def moved(before, after):
+    """The share of the words on the first two pages that sit somewhere else."""
+    import pypdfium2
+    def where(path):
+        doc, at = pypdfium2.PdfDocument(path), {}
+        for n in range(min(2, len(doc))):
+            page = doc[n]
+            w, h = page.get_size()
+            text = page.get_textpage()
+            said = text.get_text_range()
+            for m in re.finditer(r"\w{2,}", said):
+                try:
+                    x, _, _, y = text.get_charbox(m.start())
+                except Exception:
+                    continue
+                at.setdefault(m[0].lower(), []).append((n, x / w, y / h))
+        return at
+    was, now = where(before), where(after)
+    once = [k for k, v in was.items() if len(v) == 1 and len(now.get(k, [])) == 1]
+    if len(once) < 5:
+        return 0
+    return sum(was[k][0][0] != now[k][0][0] or abs(was[k][0][1] - now[k][0][1]) > 0.05 or abs(was[k][0][2] - now[k][0][2]) > 0.05 for k in once) / len(once)
+
+
+def apple_as(path, to):
+    """An Apple file as an editable one, or None when it comes out so unlike
+    its own pages that those, placed as they are, are the better file."""
+    before = drawn(path)
+    if not before:
+        return office(path, to)
+    try:
+        made = office(path, to)
+        after = office(made[0], "pdf")[0]
+    except Said:
+        return None
+    (was, words), (now, kept) = words_in(before), words_in(after)
+    gone = sum((words - kept).values()) > max(2, sum(words.values()) * 0.02)
+    return None if gone or was != now or moved(before, after) > 0.15 else made
+
+
 def office_pdf(path):
     """An office file as a PDF, and what to say about it."""
     notes, kind = [], family(path)
+    if ext_of(path) in APPLE:
+        if drawn(path):
+            return drawn(path), notes
+        notes.append("Only a Mac draws Apple's own files exactly. This was read by another program: things may have moved, and a Numbers file's charts are missing. A PDF exported from it, or made by a Closedhand on a Mac, is exact.")
     src = fitted(modern(path)) if kind == "calc" else path
     out = office(src, "pdf")[0]
     fonts = missing_fonts(path)
@@ -622,6 +685,8 @@ def convert(path, to, folder):
         notes = []
         if kind in ("calc", "csv"):
             src = path
+            if ext_of(path) in APPLE:
+                notes.append("Each table is a sheet of its own. Charts, pictures and words outside the tables are not in it: a PDF has them all.")
         elif kind == "pdf" or kind in ("impress", "draw"):
             src = os.path.join(tempfile.mkdtemp(prefix="cells-", dir=folder), "cells.xlsx")
             notes.append(pdf_sheet(path if kind == "pdf" else office_pdf(path)[0], src))
@@ -667,7 +732,9 @@ def convert(path, to, folder):
     notes = []
     if to in DOCUMENTS:
         if kind == "writer":
-            return office(path, to), notes, office_pdf(path)[0]
+            made = apple_as(path, to) if ext_of(path) in APPLE else office(path, to)
+            if made:
+                return made, notes, office_pdf(path)[0]
         if kind in ("picture", "svg"):
             import docx
             from docx.shared import Emu
@@ -689,14 +756,16 @@ def convert(path, to, folder):
             return office(office(html_file(pdf_words(before), folder), "odt", "HTML (StarWriter)")[0], to), ["It holds the words and headings in order, not where they sat on the page. Word (docx) keeps that."], None
         made = [words_in_front(office(before, "odt", "writer_pdf_import")[0])]
         if words_in(before)[1]:
-            notes.append("A PDF keeps where things sit on the page, not how they were typed, so its words are in boxes placed as they were. It looks like the PDF and can be typed in, but long passages won't flow from page to page.")
+            notes.append(("A PDF keeps where things sit on the page, not how they were typed, so its" if kind == "pdf" else "Its") + " words are in boxes placed as they were. It looks like the original and can be typed in, but long passages won't flow from page to page.")
         else:
             notes.append("Its pages are pictures, so they are pictures in this too. view_attachment reads the words.")
         # By way of .doc: straight to .docx, words on a coloured ground go behind it.
         return (made if to == "odt" else office(made[0], "doc") if to == "doc" else office(office(made[0], "doc")[0], to)), notes, before
     if to in SLIDES:
         if kind == "impress":
-            return office(path, to), notes, office_pdf(path)[0]
+            made = apple_as(path, to) if ext_of(path) in APPLE else office(path, to)
+            if made:
+                return made, notes, office_pdf(path)[0]
         before = path if kind == "pdf" else os.path.join(folder, "before.pdf")
         if kind != "pdf":
             notes += to_pdf(path, before)

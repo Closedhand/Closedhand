@@ -199,6 +199,41 @@ q = pptx.Presentation(); l = q.slides.add_slide(q.slide_layouts[0]); l.backgroun
 });
 const run2 = (id, to) => run({ files: [id], to }).then((r) => { assert.equal(r.error, undefined, `${id} to ${to}`); return r; });
 
+test("an Apple file is drawn by the Mac: the PDF is that drawing, and an editable one is held against it", converts, async () => {
+  python(`
+from reportlab.pdfgen import canvas
+for name, said in (("one", "Budget for the harbour club, kept by Mara Hollis and Asha Rao"), ("two", "Guest list with every name and address on it")):
+    c = canvas.Canvas(name + ".pdf"); c.drawString(50, 780, said); c.showPage(); c.save()
+`);
+  // Not a file LibreOffice can open: what comes back can only be from the drawing.
+  fs.writeFileSync(path.join(root, "club.pages"), "PK not really"); keep("club", "Club plan.pages", path.join(root, "club.pages"));
+  const pages = ["one", "two"].map((n) => fs.readFileSync(path.join(root, `${n}.pdf`))), asked = [];
+  const go = (to, draws) => documents.run("u-test", { files: ["club"], to }, { load: async (id) => kept.get(id), sandbox, draws });
+  const draws = async (buffer, ext) => { asked.push(ext); return pages; };
+  const pdf = await go("pdf", draws);
+  assert.deepEqual(asked, ["pages"]);
+  assert.equal(pdf.pages, 2);
+  assert.equal(pdf.files[0].name, "Club plan.pdf");
+  const file = path.join(root, "club-drawn.pdf"); fs.writeFileSync(file, pdf.files[0].buffer);
+  assert.match(words(file), /harbour club[\s\S]*Guest list/, "in the order the Mac shows them");
+  const word = await go("docx", draws);
+  assert.equal(word.error, undefined);
+  assert.equal(word.files[0].name, "Club plan.docx");
+  assert.ok(word.notes.some((n) => /^Its words are in boxes placed as they were/.test(n)), String(word.notes));
+  assert.match(String((await go("pdf", async () => [])).notes), /Only a Mac draws Apple's own files exactly/, "with no drawing, that is said");
+});
+
+test("a workbook's sheets are taken in the order of its tabs", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "drawn-")), put = (n, t) => fs.writeFileSync(path.join(dir, n), t);
+  try {
+    put("Preview.html", '<link href="Attachment3.css"><iframe src="Attachment9.html"></iframe><a onclick="show(\'Attachment9.html\')">Budget</a><a onclick="show(\'Attachment1.html\')">Guests</a><a onclick="show(\'Attachment7.html\')">Gone</a>');
+    put("Attachment9.html", '<img src="Attachment10.pdf">'); put("Attachment1.html", '<img src="Attachment2.pdf">');
+    put("Attachment10.pdf", "first"); put("Attachment2.pdf", "second");
+    assert.deepEqual(documents.drawnIn(dir).map(String), ["first", "second"]);
+    assert.deepEqual(documents.drawnIn(path.join(dir, "none")), []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("a PDF's table becomes cells: each figure under its heading, numbers as numbers, words as they are", converts, async () => {
   python(`
 from reportlab.pdfgen import canvas
@@ -315,6 +350,7 @@ test("the tools say what they do in one call, reach chat and tasks, and send onl
   assert.match(tool("document_edit").description, /^Fill in, sign, join, convert or change a file:/);
   assert.match(tool("document_edit").description, /never write code for them/);
   assert.match(tool("qr_code").description, /tell them where a link goes before anyone opens it/);
+  assert.match(read("lib/tools/handlers.js"), /To turn the file itself into a spreadsheet, Word or anything else, use document_edit with to/, "said beside a PDF's words");
   const h = read("lib/tools/handlers.js");
   const c = h.slice(h.indexOf('case "document_edit":'), h.indexOf('case "list_attachments": {'));
   assert.match(c, /const send = toolName === "qr_code" \|\| toolInput\.send_to_user === true;/);
