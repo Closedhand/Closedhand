@@ -3,7 +3,11 @@
 // times over, and checks its first response: its words, or which tool it goes
 // for. Where the LLM rightly looks something up before it answers, a probe
 // gives it a few steps (`steps`), each lookup answered by the probe (`found`)
-// or with nothing found, and checks the answer it then gives. A change to the
+// or with nothing found, and checks the answer it then gives. Past those
+// steps, one that has only looked things up still goes on to its answer, up
+// to FINISH steps in all: cut off sooner, an LLM that looks first was marked
+// wrong before it had said anything (31 of the 51 misses of one, 38 of the 53
+// of another, 2026-12-24). A change to the
 // prompt is measured with these before and after, across kinds of question,
 // never written from one example and judged by that example.
 //
@@ -58,6 +62,8 @@ const MAX_TOKENS = Number(arg("max-tokens") || 8192);
 // once on one key had the provider refuse a chat sent meanwhile.
 const WORKERS = Math.max(1, Number(arg("workers") || 4));
 const SHOW = !!arg("show");
+const FINISH = 12;
+const LOOKUP = /^(search_|semantic_search|get_|read_|list_|web_search|web_fetch|rag_|drive_search|view_attachment|waiting_on_you|how_closedhand_works|sandbox_file_list|agent_report_read|automation_list|scrape_)/;
 const PLATFORM = typeof arg("platform") === "string" ? arg("platform") : "web";
 const LLM = typeof arg("llm") === "string" ? arg("llm") : null;
 const APP_LINE = typeof arg("app-line") === "string" ? require("fs").readFileSync(path.resolve(arg("app-line")), "utf8").trim() : null;
@@ -1599,7 +1605,8 @@ const main = async () => {
       // Each call keeps its step (_step), so a check can tell changes made
       // together, which share one card, from changes made one by one.
       const marked = (r.content || []).map((b) => (b.type === "tool_use" ? { ...b, _step: step } : b));
-      if (!asked.length || carded || step >= (probe.steps || 0)) return { ...r, content: [...seen, ...marked] };
+      const looking = !textOf(r).trim() && asked.every((c) => LOOKUP.test(c.name)) && [...seen, ...marked].every((c) => c.type !== "tool_use" || LOOKUP.test(c.name));
+      if (!asked.length || carded || step >= (looking ? FINISH : probe.steps || 0)) return { ...r, content: [...seen, ...marked] };
       seen.push(...marked.filter((b) => b.type === "tool_use"));
       const answer = (c) => probe.found?.(c) || (c.name === "get_tool_details" ? details(c.input?.tool_name, v.field) : NOTHING);
       messages.push({ role: "assistant", content: r.content },
