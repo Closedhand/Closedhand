@@ -490,6 +490,39 @@ test("AMD's checks on NEAR AI's own SEV-SNP evidence: AMD's chain and revocation
   await assert.rejects(changed(() => {}, Date.UTC(2100, 0, 1)), /out of date/);
 });
 
+test("AMD's certificate for a chip is kept on disk and checked like a fetched one, and a refusal for asking too often is waited out", async () => {
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "near-snp.json"), "utf8"));
+  const kept = fs.mkdtempSync(path.join(os.tmpdir(), "near-amd-")), folder = path.join(kept, "amd-certs");
+  // A fresh start each time: what was kept in memory is gone.
+  const start = async (answers) => {
+    const at = require.resolve("../lib/near-private"), had = require.cache[at];
+    delete require.cache[at];
+    let asked = 0;
+    try {
+      const fresh = require("../lib/near-private");
+      await fresh.verifySnpDefault(fresh.decodeDstack(fx.dstack_attestation), { now: fx.at, dir: kept, waitMs: 1, fetch: async (url) => {
+        if (url !== fx.vcek_url) return Buffer.from(fx.crl, "base64");
+        const status = answers[asked++] || 200;
+        if (status !== 200) throw Object.assign(new Error("AMD's key server answered HTTP " + status), { status });
+        return Buffer.from(fx.vcek, "base64");
+      } });
+      return asked;
+    } finally { require.cache[at] = had; }
+  };
+  try {
+    await assert.rejects(start([429, 429, 429]), /HTTP 429/);
+    await assert.rejects(start([503]), /HTTP 503/, "any other refusal is said at once");
+    assert.equal(await start([429, 429]), 3, "waited out");
+    assert.equal(await start([429, 429, 429]), 0, "the next start asks AMD nothing");
+    const [name] = fs.readdirSync(folder);
+    const bad = Buffer.from(fx.vcek, "base64"); bad[bad.length - 5] ^= 1;
+    fs.writeFileSync(path.join(folder, name), bad);
+    assert.equal(await start([]), 1, "a kept one that fails its check is fetched afresh");
+    assert.equal(await start([]), 0);
+    assert.deepEqual(fs.readdirSync(folder), [name], "nothing else left behind");
+  } finally { fs.rmSync(kept, { recursive: true, force: true }); }
+});
+
 test("the sealed hardware runs Managed Models and is no provider people pick: found by its address, named in no list", () => {
   const read = (p) => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
   assert.equal(require("../lib/model-policy").BASES.near, "https://cloud-api.near.ai/v1");
