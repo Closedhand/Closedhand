@@ -139,6 +139,20 @@ const server = https.createServer({ key: KEY, cert: CERT, keepAliveTimeout: 3000
     }
     if (url.pathname === "/v1/chat/completions") {
       const raw = Buffer.concat(chunks), body = JSON.parse(raw);
+      // A search the gateway runs itself: read by it, so in the clear. The
+      // results come before the answer, which goes on until the asker hangs up.
+      if (body.tools?.[0]?.type === "web_context_search") {
+        fake.posts.push({ raw, headers: req.headers, socket: req.socket });
+        if (fake.mode.noCredit) return send(402, { error: { message: "no credit" } });
+        const event = (delta) => res.write("data: " + JSON.stringify({ id: "s", choices: [{ index: 0, delta }] }) + "\n\n");
+        res.writeHead(200, { "Content-Type": "text/event-stream" });
+        event({ content: "Looking." });
+        if (fake.mode.noSearch) return res.end("data: [DONE]\n\n");
+        event({ tool_calls: [{ index: 0, function: { name: "web_context_search", arguments: JSON.stringify({ query: body.messages.at(-1).content }) } }] });
+        event({ nearai_tool_result: fake.mode.searchDown ? { name: "web_context_search", status: "error", output: "" } : { name: "web_context_search", status: "ok", output: "[1] Kestrel Ferries\nhttps://ferries.example.net/kestrel\nEvery 40 minutes." } });
+        fake.hungUp = new Promise((r) => { const more = setInterval(() => event({ content: "and " }), 5); res.once("close", () => { clearInterval(more); r(true); }); });
+        return;
+      }
       // As NEAR AI's gateway answers for a key no enclave of its holds any more.
       if (req.headers["x-model-pub-key"] !== enclave().pub.toString("hex")) { fake.refused = (fake.refused || 0) + 1; return send(421, { error: { message: "The encryption key is no longer valid. Please refresh your attestation report and retry." } }); }
       if (fake.mode.broken) return send(503, { error: { message: "unavailable" } });
@@ -954,6 +968,22 @@ test("nothing is sent to a model enclave that deployed an unpublished file, or w
 // is sealed, as NEAR's proxy opens it, and the request goes in the form NEAR's
 // gateway rebuilds, so the enclave's signature covers the bytes sent. Should
 // the gateway change that form, the picture is not used.
+test("a web search goes on a proven connection with only its own words, and ends once the results are in", async () => {
+  await ready; reset();
+  const c = { ...conn(), model: MODEL_ID };
+  assert.match(await near.webSearch(c, "kestrel point ferry times"), /^\[1\] Kestrel Ferries\nhttps:\/\/ferries\.example\.net\/kestrel\n/);
+  assert.equal(fake.reports, 1, "proven first");
+  const sent = JSON.parse(fake.posts[0].raw);
+  assert.equal(sent.model, MODEL_ID, "the chat's own model hands the words on");
+  assert.deepEqual(sent.messages.filter((m) => m.role === "user"), [{ role: "user", content: "kestrel point ferry times" }]);
+  assert.deepEqual([sent.messages.length, sent.tools], [2, [{ type: "web_context_search" }]]);
+  assert.equal(await fake.hungUp, true, "nobody waits for the answer after the results");
+  for (const [mode, why] of [[{ searchDown: true }, /the search failed/], [{ noSearch: true }, /no search ran/], [{ noCredit: true }, /HTTP 402/]]) { fake.mode = mode; await assert.rejects(near.webSearch(c, "kestrel"), why); }
+  reset({ debug: true });
+  await assert.rejects(near.webSearch({ ...conn(), model: MODEL_ID }, "kestrel"));
+  assert.equal(fake.posts.length, 0, "no proof, nothing sent");
+});
+
 test("a picture is asked for privately and opens once its signature checks out, to the request as sent or as the gateway changed it", async () => {
   await ready;
   fake.mode = {};

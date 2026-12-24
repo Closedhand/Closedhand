@@ -33,6 +33,18 @@ test("Moonshot's search endpoint, no model involved", async () => {
   assert.equal(out.results[0].snippet, "Every 40 minutes.");
 });
 
+test("NEAR AI's search, its text read into results, on the chat's own connection and model", async () => {
+  const asked = [];
+  const text = "[1] Kestrel Ferries\nhttps://ferries.example.net/kestrel\nCrossings every 40 minutes.\n\n[2] a footnote on the page, not a result\n- Last boat 22:10.\n\n[2] Timetables\nhttps://timetables.example.com/k\n" + "x".repeat(3000) + "\n\n[3] Kestrel again\nhttps://ferries.example.net/kestrel\nagain\n\n[4] Quay\nhttps://quay.example.org/\n";
+  const near = { webSearch: async (conn, query) => { asked.push([conn, query]); return text; } };
+  const out = await ADAPTERS.near.search({ ...base, baseUrl: "https://cloud-api.near.ai/v1", model: "harbour-1", near });
+  assert.deepEqual(asked, [[{ baseUrl: "https://cloud-api.near.ai/v1", apiKey: "sk-kestrel-test", model: "harbour-1" }, "kestrel point ferry times"]]);
+  assert.deepEqual(out.results.map((r) => [r.title, r.url, r.snippet.length]), [["Kestrel Ferries", "https://ferries.example.net/kestrel", 87], ["Timetables", "https://timetables.example.com/k", 1200], ["Quay", "https://quay.example.org/", 0]]);
+  assert.match(out.results[0].snippet, /Last boat 22:10/, "a footnote in a page ends nothing");
+  assert.equal(ADAPTERS.near.label, "Brave", "named for whose results they are");
+  await assert.rejects(ADAPTERS.near.search({ ...base, near: { webSearch: async () => "nothing found" } }), /no search ran/);
+});
+
 test("OpenRouter's search tool, with the cited text as snippets", async () => {
   const p = provider({ choices: [{ message: { content: "Every 40 minutes [1].", annotations: [
     { type: "url_citation", url_citation: { url: "https://ferries.example.net/kestrel", title: "Kestrel Ferries", content: "Crossings every 40 minutes." } },
