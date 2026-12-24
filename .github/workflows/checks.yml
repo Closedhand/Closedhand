@@ -176,7 +176,7 @@ jobs:
         run: node --test scripts/test-shopify-connection.js
 
       - name: Goals, check-ins and trusted sites
-        run: node --test scripts/test-goals.js scripts/test-goals-and-sites.js
+        run: node --test scripts/test-goals.js scripts/test-goals-and-sites.js scripts/test-forwarded.js
 
       - name: Connections tab
         run: node --test scripts/test-connections-tab.js

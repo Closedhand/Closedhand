@@ -27,7 +27,7 @@ test("only typed chat messages approve, and only what the guard would have asked
   assert.match(engine, /conversation\.filter\(\(m\) => m && m\.role === "user" && typeof m\.content === "string"\)\.slice\(-10\)/, "tool results carry pages and mail, so they are never counted");
   assert.match(engine, /if \(ob && !outboundGuard\.namedByOwner\(ob\.host, ownWords\)\) \{ needsConfirmation = true; outboundPlan = ob; \}/);
   assert.match(read("lib/platforms/telegram.js"), /msg\.forward_origin \|\| msg\.forward_date \|\| msg\.forward_from \|\| msg\.forward_from_chat/, "Telegram forwards are marked, as WhatsApp's are");
-  assert.match(read("lib/platforms/whatsapp-linked.js"), /return tagForwarded\(text\);/);
+  assert.match(read("lib/platforms/whatsapp-linked.js"), /return tagForwarded\(text, _wrote\.get\(msg\)\);/);
 });
 
 test("trusted sites live in chat, not in a list that reads like the only sites allowed", async () => {

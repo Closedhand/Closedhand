@@ -22,6 +22,15 @@ test('a picture goes to the LLM as the picture, with its description and what to
   assert.equal(toolResultContent({ results: [] }), null, 'anything else is formatted by the caller');
 });
 
+test('a picture opened from a message or an email comes with the id it is kept under', () => {
+  const said = toolResultContent({ ...picture, attachment_id: 'att_17_4' }).map((c) => c.text).join(' ');
+  assert.match(said, /kept as attachment_id att_17_4, for document_edit/);
+  assert.doesNotMatch(JSON.stringify(toolResultContent(picture)), /attachment_id/);
+  // Its files are elsewhere until put there: a task hunted the sandbox computer for them.
+  assert.match(read('lib/tools/definitions.js'), /name: "sandbox_exec",[\s\S]{0,400}A file from a chat, message or email is not on it[^"]*sandbox_upload/);
+  assert.match(read('lib/services/data-access.js'), /_contentType: "image",\n\s+mediaType: mimeType,\n[^\n]+\n\s+attachment_id: attId,/);
+});
+
 test('what is saved of a run, and what its check reads, keeps a note in place of the picture', () => {
   const messages = [
     { role: 'user', content: 'find the receipt' },

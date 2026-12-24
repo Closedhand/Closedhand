@@ -51,7 +51,7 @@ function away(handled = []) {
     _awaySaid: new Map(), _handled: new Set(handled), _lastRealMsgAt: 0, _ownerUserId: "u1", _selfJid: "me@s.whatsapp.net", ctx: { activeUserStore: {} }, console: { log() {}, error() {}, warn() {} },
     takeTurn: async (msg, text, kind, away) => seen.turns.push({ id: msg.key.id, text, away }),
     rememberHandled: async (id) => seen.handled.push(id),
-    unwrap: (m) => m, withForwardTag: (t) => t,
+    unwrap: (m) => m, withForwardTag: (t) => t, findWriter: async () => {},
     transcribeAudio: async (buf) => `heard ${buf}`, downloadMedia: async (msg) => `bytes of ${msg.key.id}`,
     sendLinkedMessage: async (jid, text) => seen.sent.push(text),
     getConversation: () => ({ push: (m) => seen.said.push(m) }), saveStore: () => {},
