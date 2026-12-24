@@ -162,6 +162,19 @@ test("no reply with nothing else on the model is asked once more, then given up"
   assert.equal(tries, 2, "once more, not on and on");
 });
 
+test("with something else ready to use, a call that gets no reply or is told to wait is given up at once", async () => {
+  for (const [what, create] of [["no reply", () => new Promise(() => {})],
+    ["told to slow down", () => Promise.reject(Object.assign(new Error("slow down"), { waitable: true, status: 429, retryAfterMs: 60000 }))]]) {
+    capacity.reset();
+    let tries = 0;
+    const from = Date.now();
+    await assert.rejects(withTaskRun({ userId: "u-once", budget: makeBudget() }, () => modelCall({ messages: { create: () => { tries++; return create(); } } },
+      { model: "once-model", messages: [] }, { timeoutMs: 20, pace: true, once: true })));
+    assert.equal(tries, 1, what);
+    assert.ok(Date.now() - from < 5000, `${what}: not waited out`);
+  }
+});
+
 test("a check inside a chat turn is never held up waiting: only background work is paced", async () => {
   capacity.reset();
   const client = refusing(1, { status: 429, waitable: true, retryAfterMs: 0 });

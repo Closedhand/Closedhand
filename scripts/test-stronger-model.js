@@ -56,7 +56,7 @@ test('a task steps with the chat model and the stronger model writes its answer'
   // The answer: the stronger model's, thinking in full, with no tools.
   assert.match(agents, /const writer = finalText\.trim\(\) && !pageWritten && typedAnswer === null \? thinkerFor\(userId, userStore, currentTask\?\.runtime\) : null;/);
   assert.match(agents, /lastStatus = "Thinking it through to write your answer";\n\s*showLive\(lastStatus\);/, 'said on the line: it can think for two minutes with no step to show');
-  assert.match(agents, /createAgentResponse\(writer\.client, \{ model: writer\.model, effort: "strong", max_tokens: 8000, system: systemPrompt, \.\.\.\(change \? pages\.onlyCalls\(request\(asked\), \[change\]\) : \{ \.\.\.request\(asked\), tool_choice: \{ type: "none" \} \}\) \}, provider, \{ timeoutMs: THINK_MS \}\);/);
+  assert.match(agents, /createAgentResponse\(writer\.client, \{ model: writer\.model, effort: "strong", max_tokens: 8000, system: systemPrompt, \.\.\.\(change \? pages\.onlyCalls\(request\(asked\), \[change\]\) : \{ \.\.\.request\(asked\), tool_choice: \{ type: "none" \} \}\) \}, provider, change \? \{ timeoutMs: THINK_MS \} : \{ timeoutMs: WRITE_MS, once: true \}\);/, 'an answer the steps already have a version of is waited for a few minutes at most, once');
   assert.match(agents, /if \(endsTask\(e\)\) throw e;\n\s+console\.log\(`Agent \$\{taskId\} answer not from the stronger model/, "a failure leaves the steps' own answer; a stop ends the task");
   assert.match(agents, /const endsTask = \(e\) => e\?\.code === "TASK_STOPPED" \|\| e\?\.code === "TASK_BUDGET_EXCEEDED";/);
   // Strong effort sends no thinking switch to the TEE's models: they think in full.
