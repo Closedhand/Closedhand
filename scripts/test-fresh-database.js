@@ -12,6 +12,12 @@ const { runPendingMigrations, _internals } = require("../lib/migrations");
 let pool;
 before(async () => {
   pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  // It empties the database it is given, so it stops at one that holds anyone.
+  const { rows: [had] } = await pool.query("SELECT to_regclass('public.profiles') IS NOT NULL AS yes");
+  if (had.yes && (await pool.query("SELECT 1 FROM public.profiles LIMIT 1")).rows.length) {
+    await pool.end(); pool = null;
+    throw new Error("This database holds someone's Closedhand. Give the test an empty one: it deletes everything first.");
+  }
   await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public");
 });
 after(async () => { await pool?.end(); });

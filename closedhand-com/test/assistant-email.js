@@ -29,6 +29,8 @@ const request = async (url, opts) => {
 
 before(async () => {
   db = connect();
+  // It empties the database it is given, so never one anywhere but this machine.
+  assert.ok(['localhost', '127.0.0.1'].includes(new URL(process.env.DATABASE_URL).hostname), 'DATABASE_URL must be a throwaway database on this machine: this test empties it.');
   await db.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
   await migrate(db);
   mailDb = require('../lib/db-driver-pg').createPgClient({ pool: db });
