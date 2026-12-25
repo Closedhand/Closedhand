@@ -357,9 +357,12 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   puts the subscription first and the person's own LLM provider second. When their own LLM provider turns
   down what they asked, Closedhand offers the subscription's LLM after the answer, at most once a month
   (`lib/refusal-offer.js`).
-- Closedhand Code (`webapp/closedhand-code.js`): with the subscription, in the Mac app, Settings opens
-  OpenCode (MIT, in its own screens, "Built on OpenCode") on a project's folder the person chooses, in the
-  browser or in Terminal, already using Closedhand Abliterated. It is downloaded once, when they ask, at the
+- Closedhand Code (`webapp/closedhand-code.js`): with the subscription, in the Mac app, the web chat has a
+  Code tab beside Chat (`webapp/public/code-tab.js`): the person's projects, and OpenCode (MIT, in its own screens,
+  "Built on OpenCode") in the page on the folder they choose, or in Terminal, already using Closedhand Abliterated. It opens
+  where they left off, follows Closedhand's light or dark, and is let go after half an hour in another tab.
+  The tab shows only on the Mac running Closedhand, while the plan has it. Settings keeps the way to it, the phone,
+  other coding apps and removing it, each under its own heading. It is downloaded once, when they ask, at the
   version and checksum written in that file: a newer version is tried first (its screens, its rules and the
   coding jobs), then both are changed together. Only a page open on that Mac can open it, or a phone connected from one. It is started with
   the person's own Terminal settings and none of Closedhand's secrets, and a command it runs sees neither its

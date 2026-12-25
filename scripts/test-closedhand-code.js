@@ -22,8 +22,8 @@ http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)).on("end"
   if (Date.now() - from < 300) return say(503, {});
   if (q.method === "POST" && q.url === "/api/session") { made.push(JSON.parse(b)); return say(200, { data: { id: "ses_" + made.length } }); }
   if (q.url === "/api/pair") return say(200, { code: "code-" + made.length });
-  if (/message$/.test(q.url)) return say(200, { data: fs.existsSync(process.env.XDG_DATA_HOME + ".written") ? [{}] : [] });
-  say(200, { data: made });
+  const of = new URL(q.url, "http://x").searchParams.get("directory");
+  say(200, { data: made.map((m, n) => ({ id: "ses_" + (n + 1), of: m.location.directory })).reverse().filter((m) => !of || m.of === of) });
 }); }).listen(port, a[a.indexOf("--hostname") + 1]);
 `;
 function setUp(t, { file = Buffer.from("the program"), sha256, ready = false, status = 200, choose, data, run: also } = {}) {
@@ -79,18 +79,30 @@ test("a good download is ready, replaces the version before, and is fetched once
   assert.deepEqual([c.code.state().ready, c.code.state().getting, c.code.state().failed], [true, null, ""]);
 });
 
-test("it opens signed in on the chosen folder, and again without asking", async (t) => {
+test("it opens in the page, signed in on the chosen folder, and again where they left off", async (t) => {
   const c = setUp(t, { ready: true });
-  assert.equal((await c.code.open()).opened, true);
-  assert.match(c.opened()[0], /^http:\/\/127\.0\.0\.1:\d+\/\?session=ses_1#pair=code-1$/);
+  assert.equal(c.code.state().up, null);
+  const first = await c.code.open();
+  assert.equal(first.opened, true);
+  assert.match(first.page, /^http:\/\/127\.0\.0\.1:\d+\/\?session=ses_1#pair=code-1$/);
+  assert.equal(c.opened().length, 0, "no other window or tab is opened");
   assert.equal(c.code.state().folders[0].name, "Tom's shop");
-  await c.code.open({ known: c.project });
+  const again = await c.code.open({ known: c.project });
   assert.equal(c.asked.length, 1, "a folder from before is not asked for again");
-  assert.match(c.opened()[1], /session=ses_1#/, "a conversation nothing was written in is opened again, not another");
-  fs.writeFileSync(path.join(c.dir, "data", "data.written"), "");
-  await c.code.open({ known: c.project });
-  assert.match(c.opened()[2], /session=ses_2#/);
+  assert.match(again.page, /session=ses_1#/, "its newest conversation, not another one");
+  assert.equal(first.up, c.code.state().up);
+  await c.code.stop();
+  assert.notEqual((await c.code.open({ known: c.project })).up, first.up, "a new run is told from the last, so the tab opens again");
   await assert.rejects(c.code.open({ known: "/etc" }), /Choose another/, "only a folder they chose themselves");
+});
+
+test("the Code tab is there only on that Mac with the plan, and keeps its place", () => {
+  const server = read("webapp/server.js"), page = read("webapp/views/index.html"), tab = read("webapp/public/code-tab.js"), css = read("webapp/public/code-tab.css");
+  assert.match(server, /tab: here && await codeIncluded\(\)\.then\(\(\) => true, \(\) => false\)/);
+  assert.match(page, /id="tabCode" hidden>/, "not offered until it is known to be there");
+  assert.match(tab, /getElementById\('tabCode'\)\.hidden = !state\.tab;/);
+  assert.match(page, /contains\('code-active'\) \? '#code'/, "a refresh comes back to it");
+  assert.match(css, /\[data-theme="light"\] \.code-frame \{ color-scheme: light; \}/, "light and dark follow Closedhand's own");
 });
 
 test("none chosen opens nothing, and the home folder and Closedhand's own data are refused", async (t) => {

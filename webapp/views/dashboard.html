@@ -9704,6 +9704,10 @@
         // catalogue showing the banks.
         switchTab('connections');
         setTimeout(function () { window.openConnectionCatalogue('bank'); }, 150);
+      } else if (resolved === 'code') {
+        // Closedhand Code's part of Settings, from the Code tab.
+        switchTab('settings');
+        codingApps.show();
       } else if (resolved === 'bridge') {
         switchTab('connections');
         setTimeout(window.beckonBridge, 150);

@@ -132,13 +132,13 @@ test("a link to a place opens it here from any of the dashboard's addresses", ()
   let onClick = null;
   const place = {
     document: { addEventListener: (type, fn) => { if (type === "click") onClick = fn; } },
-    window: { openConversation: (id) => calls.push("conversation " + id), openDashSlide: (h) => calls.push("dashboard " + h) },
+    window: { openConversation: (id) => calls.push("conversation " + id), openDashSlide: (h) => calls.push("dashboard " + h), codeTab: { show: () => calls.push("code") } },
     openSandbox: () => calls.push("sandbox"), switchPageTab: (t) => calls.push("tab " + t),
     ownAddress: (origin) => ["https://bright-river-12.closedhand.ai", "http://localhost:3000"].includes(origin),
   };
   vm.runInNewContext(page.slice(start, end) + "\nthis.placeIn = placeIn;", place);
-  for (const hash of ["#sandbox", "#computers", "#library", "#chat", "#project/4f0c9a2e-7b1d-4e8a-9c3f-6a5b2d1e8f07"]) place.placeIn(hash)();
-  assert.deepEqual(calls.splice(0), ["sandbox", "sandbox", "tab library", "conversation null", "conversation 4f0c9a2e-7b1d-4e8a-9c3f-6a5b2d1e8f07"]);
+  for (const hash of ["#sandbox", "#computers", "#library", "#code", "#chat", "#project/4f0c9a2e-7b1d-4e8a-9c3f-6a5b2d1e8f07"]) place.placeIn(hash)();
+  assert.deepEqual(calls.splice(0), ["sandbox", "sandbox", "tab library", "code", "conversation null", "conversation 4f0c9a2e-7b1d-4e8a-9c3f-6a5b2d1e8f07"]);
   assert.equal(place.placeIn("#agents"), null);
   const click = (origin, hash, extra = {}) => {
     let prevented = false;

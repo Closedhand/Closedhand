@@ -1354,9 +1354,10 @@
   .chat-active .features-page { display: none; }
   .computers-active .features-page { display: none; }
   .library-active .features-page { display: none; }
+  .code-active .features-page { display: none; }
 
   /* === RAG Retrieval === */
-  body.library-active .page { min-height:0; }
+  body.library-active .page, body.code-active .page { min-height:0; }
   .library-view { padding:1.5rem 2rem 2rem; position:fixed; top:7.5rem; left:0; right:0; bottom:0; z-index:1; overflow:auto; }
   .library-view.active { display:flex !important; flex-direction:column; align-items:center; justify-content:flex-start; }
   .rag-container { width:100%; max-width:56.25rem; flex:1; display:flex; flex-direction:column; background:rgba(var(--bg-rgb),0.92); backdrop-filter:blur(1.875rem); border:1px solid rgba(var(--fg-rgb),0.04); border-radius:1rem; padding:1.75rem 2rem 2rem; margin-top:0.5rem; box-shadow:0 0.5rem 2.5rem rgba(var(--bg-rgb),0.4); }
@@ -2467,6 +2468,7 @@
   <link rel="stylesheet" href="/welcome.css">
   <link rel="stylesheet" href="/interface.css">
   <link rel="stylesheet" href="/delight.css">
+  <link rel="stylesheet" href="/code-tab.css">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/logocircle.png">
   <meta name="theme-color" content="#100E0D">
@@ -2525,6 +2527,8 @@
   <!-- Page tab switcher -->
   <div class="page-tabs" id="pageTabs">
     <button class="page-tab active" onclick="switchPageTab('chat')" id="tabChat"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg> Chat</button>
+    <!-- Closedhand Code (code-tab.js): only on the Mac running Closedhand, with the subscription. -->
+    <button class="page-tab" onclick="switchPageTab('code')" id="tabCode" hidden><svg viewBox="0 0 24 24"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/></svg> Code</button>
     <button class="page-tab" onclick="switchPageTab('computers')" id="tabComputers"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg> Sandbox</button>
     <button class="page-tab" onclick="switchPageTab('library')" id="tabLibrary"><svg viewBox="0 0 24 24"><path d="M3 17.5V6a2 2 0 012-2h4l2 2h7a2 2 0 012 2v1.5"/><path d="M6.6 9.5h13.7a1.2 1.2 0 011.15 1.52l-2 7.5A2 2 0 0117.5 20H4.6a1.6 1.6 0 01-1.55-2l1.9-7A2 2 0 016.6 9.5z"/></svg> File Search</button>
   </div>
@@ -2783,6 +2787,9 @@
 
 </div>
 
+<!-- Closedhand Code: drawn by code-tab.js. -->
+<div class="page-view code-view" id="viewCode"></div>
+
 <!-- ===== RAG LIBRARY VIEW ===== -->
 <div class="page-view library-view" id="viewLibrary">
   <div class="rag-container">
@@ -3016,6 +3023,7 @@ var weatherGlyph = (function() {
 <script src="/conversation.js?v=1"></script>
 <script src="/talk-ring.js"></script>
 <script src="/ask.js"></script>
+<script src="/code-tab.js"></script>
 <script src="/delight.js"></script>
 <script src="/vendor/three.min.js"></script>
 <script>
@@ -6125,8 +6133,8 @@ var weatherGlyph = (function() {
   })();
 
   // A refresh comes back to where you were. The address keeps the place:
-  // Chat (#chat), a project's conversation (#project/<id>), Computers or File
-  // Search (#sandbox, #library), and the dashboard open at its tab (?dash=,
+  // Chat (#chat), a project's conversation (#project/<id>), Code, Computers or
+  // File Search (#code, #sandbox, #library), and the dashboard open at its tab (?dash=,
   // the tab told by the dashboard itself). On load the page opens it again
   // (comeBack), and only then starts keeping the address, so nothing read at
   // load is written over first.
@@ -6136,7 +6144,7 @@ var weatherGlyph = (function() {
     if (!_placeReady) return;
     var b = document.body.classList;
     var overlay = document.getElementById('dashOverlay');
-    var hash = b.contains('computers-active') ? '#sandbox' : b.contains('library-active') ? '#library'
+    var hash = b.contains('computers-active') ? '#sandbox' : b.contains('library-active') ? '#library' : b.contains('code-active') ? '#code'
       : b.contains('chat-active') ? (_placeProject ? '#project/' + _placeProject : '#chat') : '';
     var dash = '';
     if (overlay && overlay.classList.contains('active')) dash = '?dash=' + encodeURIComponent(overlay.classList.contains('account') ? '#account' : _dashTab ? '#' + _dashTab : '1');
@@ -6149,7 +6157,7 @@ var weatherGlyph = (function() {
   });
   // The place in the web chat an address names, as what opens it, or null:
   // a conversation, the sandbox computer (beside a conversation, its tab
-  // away from one) or File Search. The one list of places: the address at
+  // away from one), File Search or Code. The one list of places: the address at
   // load (comeBack), the address changed by hand and a reply's link to this
   // dashboard (openPlace) all open through it.
   function placeIn(hash) {
@@ -6159,6 +6167,7 @@ var weatherGlyph = (function() {
     // #computers: links in messages from before the tab was named Sandbox.
     if (hash === '#sandbox' || hash === '#computers') return function () { openSandbox(); };
     if (hash === '#library') return function () { switchPageTab('library'); };
+    if (hash === '#code') return function () { window.codeTab.show(); };
     return null;
   }
   // A reply's link to a place in this dashboard (formatReply) opens it here,
@@ -6214,6 +6223,7 @@ var weatherGlyph = (function() {
     // Closing the dashboard closes any step left open in it (in-place.js), so
     // it opens again as itself, not halfway through a form.
     try { var inside = document.getElementById('dashIframe').contentWindow; if (inside.inPlace) inside.inPlace.leave(); } catch (e) {}
+    window.codeTab.load(); // subscribed to or removed in there
   };
 
   // Click outside closes dashboard
@@ -6367,6 +6377,7 @@ var weatherGlyph = (function() {
     }).then(function(status) {
       if (status.authenticated) {
         isAuthenticated = true;
+        window.codeTab.load();
         var greetingName = typeof status.name === 'string' ? status.name.trim().split(/\s+/)[0] : '';
         if (status.isAnonymous || /^(user|web visitor|anonymous)$/i.test((status.name || '').trim())) greetingName = '';
         document.getElementById('chatGreeting').textContent = greetingName
@@ -6869,13 +6880,17 @@ function sandboxStop() {
 }
 function switchPageTab(tab) {
   document.getElementById('tabChat').classList.toggle('active', tab === 'chat');
+  document.getElementById('tabCode').classList.toggle('active', tab === 'code');
   document.getElementById('tabComputers').classList.toggle('active', tab === 'computers');
   document.getElementById('tabLibrary').classList.toggle('active', tab === 'library');
   document.getElementById('viewChat').classList.toggle('active', tab === 'chat');
+  document.getElementById('viewCode').classList.toggle('active', tab === 'code');
   document.getElementById('viewComputers').classList.toggle('active', tab === 'computers');
   document.getElementById('viewLibrary').classList.toggle('active', tab === 'library');
   document.body.classList.toggle('computers-active', tab === 'computers');
   document.body.classList.toggle('library-active', tab === 'library');
+  document.body.classList.toggle('code-active', tab === 'code');
+  window.codeTab.seen(tab === 'code');
   if (tab === 'computers') sandboxStart();
   else if (!document.body.classList.contains('sandbox-beside')) sandboxStop();
   if (tab === 'library') {

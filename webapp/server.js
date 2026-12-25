@@ -2364,7 +2364,11 @@ app.delete("/api/coding-apps/key", async (req, res) => {
 // a folder of theirs. Asked from the Mac it runs on and nowhere else, but a
 // lost phone can be removed from any browser they are signed in to.
 const codeState = () => ({ ...closedhandCode.state(), phones: closedhandCode.here() ? codePhones.list() : [] });
-app.get("/api/closedhand-code", (req, res) => res.json({ mac: closedhandCode.here(), here: closedhandCode.here() && addressedLocally(req), ...codeState() }));
+// tab: whether the web chat has its Code tab here.
+app.get("/api/closedhand-code", async (req, res) => {
+  const mac = closedhandCode.here(), here = mac && addressedLocally(req);
+  res.json({ mac, here, tab: here && await codeIncluded().then(() => true, () => false), ...codeState() });
+});
 const codeAction = (act) => async (req, res) => {
   if (!closedhandCode.here() || !addressedLocally(req)) return res.status(403).json({ error: "Open Closedhand Code on the Mac running Closedhand." });
   try { res.json({ ...(await act(req.body || {})), ...codeState() }); }

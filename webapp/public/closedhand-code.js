@@ -1,8 +1,8 @@
-// Settings' Closedhand Code (webapp/closedhand-code.js): set it up once, then
-// choose a project's folder and it opens there, or open one from before.
-// Shown at the top of its section, above the address and key for other apps.
+// Settings' Closedhand Code (webapp/closedhand-code.js). The work is in the web
+// chat's Code tab (code-tab.js); here are the way to it, their phone, and, last
+// in the section, removing it. The address and key for other apps sit between.
 (function () {
-  var state = null, box = null, poll = null, said = null, pairing = null, joined = null;
+  var state = null, box = null, foot = null, pairing = null, joined = null;
   var APPS = { ios: 'https://apps.apple.com/us/app/opencode/id6788226734', android: 'https://play.google.com/store/apps/details?id=ai.opencode.mobilecode' };
   function make(tag, text, cls) {
     var node = document.createElement(tag);
@@ -20,29 +20,8 @@
     var res = await fetch('/api/closedhand-code' + where, { method: method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).catch(function () { return null; });
     var got = res ? await res.json().catch(function () { return null; }) : null;
     if (res && res.ok && got) { state = Object.assign({}, state, got); return got; }
-    said = { text: (got && got.error) || 'Closedhand isn\u2019t answering just now. Try again.', wrong: true };
+    showToast((got && got.error) || 'Closedhand isn\u2019t answering just now. Try again.', true);
     return null;
-  }
-  async function follow() {
-    clearTimeout(poll);
-    var res = await fetch('/api/closedhand-code').catch(function () { return null; });
-    var got = res && res.ok ? await res.json().catch(function () { return null; }) : null;
-    if (got) { state = got; render(); }
-    if (!got || got.getting !== null) poll = setTimeout(follow, 700);
-  }
-  async function open(b, more) {
-    box.querySelectorAll('button').forEach(function (other) { other.disabled = true; });
-    b.textContent = 'Opening\u2026';
-    say(more.folder ? '' : 'Choose your project\u2019s folder in the window that opens.');
-    said = null;
-    var got = await call('/open', 'POST', more);
-    if (got && got.opened) said = { text: more.terminal ? 'Opened in Terminal.' : 'Opened in your browser.' };
-    render();
-  }
-  function say(text, wrong) {
-    var line = box.querySelector('.code-said');
-    line.textContent = text;
-    line.classList.toggle('is-wrong', !!wrong);
   }
   // ---- Their phone -----------------------------------------------------------
   function link(text, href) {
@@ -54,7 +33,7 @@
   function stopPairing() { if (pairing) clearTimeout(pairing.timer); pairing = null; }
   async function connectPhone(b) {
     if (b) { b.disabled = true; b.textContent = 'Making a code\u2026'; }
-    said = null; joined = null;
+    joined = null;
     var renewed = pairing ? pairing.renewed + 1 : 0, before = state.phones.map(function (p) { return p.id; });
     stopPairing();
     var got = await call('/phone', 'POST', {});
@@ -82,7 +61,7 @@
       if (Date.now() < mine.until - 5000) return waitForPhone();
       if (mine.renewed < 2) return connectPhone();
       stopPairing();
-      said = { text: 'The code ran out. Choose Connect a phone for a new one.' };
+      showToast('The code ran out. Choose Connect a phone for a new one.', true);
       render();
     }, 1500);
   }
@@ -117,8 +96,8 @@
         named.append(make('strong', p.name), make('span', 'Connected ' + day(p.at) + (day(p.seen) === day(p.at) ? '' : ', last used ' + day(p.seen))));
         var off = button('Remove', 'quiet-link', async function (b) {
           if (!(await askFirst(b, { text: 'Remove this phone? Closedhand Code stops working there until you connect the phone again.', yes: 'Remove' }))) return;
-          said = null; joined = null;
-          if (await call('/phones/' + p.id, 'DELETE')) said = { text: 'Phone removed.' };
+          joined = null;
+          if (await call('/phones/' + p.id, 'DELETE')) showToast('Phone removed.');
           render();
         });
         off.setAttribute('aria-label', 'Remove ' + p.name + ', connected ' + day(p.at));
@@ -133,71 +112,50 @@
     } else part.append(button(state.phones.length ? 'Connect another phone' : 'Connect a phone', 'account-action-btn', connectPhone));
     return part;
   }
+  // The web chat this dashboard is open over, at its Code tab.
+  function openTab() {
+    var chat = window.parent !== window && window.parent.codeTab ? window.parent : null;
+    if (!chat) { location.href = '/#code'; return; }
+    chat.closeDashSlide();
+    chat.codeTab.show();
+  }
   function render() {
     if (!box || !state || !state.mac) return;
-    box.replaceChildren(make('p', 'Choose a project\u2019s folder and say what you want built or fixed. Closedhand Code works in that folder by itself and asks before deleting, sending or publishing anything. Your code and the replies are encrypted, so nobody but you can read them. Coding counts towards your plan\u2019s fair use.'));
-    if (!state.here) {
-      box.append(make('p', 'Closedhand Code opens on the Mac running Closedhand: choose Open Closedhand in its menu bar, then Settings.'));
-      if (state.phones.length) box.append(phonePart());
-      if (said) showToast(said.text, said.wrong);
-      said = null;
-      return;
-    }
-    if (state.getting !== null) {
-      var bar = make('div', '', 'code-bar');
-      bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Downloading OpenCode');
-      bar.setAttribute('aria-valuenow', state.getting);
-      bar.style.setProperty('--got', state.getting + '%');
-      box.append(make('p', 'Downloading OpenCode, ' + state.getting + '%', 'code-got'), bar);
-    } else if (!state.ready) {
-      var row = make('div', '', 'coding-ways');
-      row.append(button('Set up', 'account-action-btn', async function (b) {
-        b.disabled = true; said = null;
-        if (await call('/download', 'POST', {})) follow(); else render();
-      }), make('span', 'Downloads OpenCode, which Closedhand Code is built on (' + state.size + ' MB).', 'code-note'));
-      box.append(row);
-    } else {
-      box.append(button('Choose a folder', 'account-action-btn', function (b) { open(b, {}); }));
-      if (state.folders.length) {
-        var list = make('ul', '', 'code-folders');
-        state.folders.forEach(function (f) {
-          var li = make('li'), named = make('div', '', 'code-folder'), ways = make('div', '', 'coding-ways');
-          named.append(make('strong', f.name), make('span', f.where));
-          ways.append(button('Open', 'account-action-btn', function (b) { open(b, { folder: f.path }); }), button('Open in Terminal', 'quiet-link', function (b) { open(b, { folder: f.path, terminal: true }); }));
-          ways.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-label', b.textContent + ': ' + f.name); });
-          li.append(named, ways);
-          list.append(li);
-        });
-        box.append(list);
-      }
-      box.append(phonePart());
-    }
-    var line = make('p', '', 'code-said');
-    line.setAttribute('role', 'status');
-    box.append(line);
-    if (said) say(said.text, said.wrong);
-    else if (state.failed) say(state.failed, true);
-    if (state.ready && state.getting === null) {
-      var foot = make('div', '', 'coding-ways code-foot');
-      foot.append(make('span', 'Built on OpenCode', 'code-note'), button('Remove', 'quiet-link', async function (b) {
-        if (!(await askFirst(b, { text: 'Remove Closedhand Code, its conversations and any connected phone? Your projects stay as they are.', yes: 'Remove' }))) return;
-        said = null; joined = null; stopPairing();
-        if (await call('', 'DELETE')) said = { text: 'Removed.' };
-        render();
-      }));
-      box.append(foot);
-    }
+    box.replaceChildren(make('p', state.here ? 'Closedhand Code is the Code tab, beside Chat.' : 'Closedhand Code opens on the Mac running Closedhand: choose Open Closedhand in its menu bar, then Code.'));
+    if (state.here) box.append(button('Open Code', 'account-action-btn', openTab));
+    box.append(make('p', 'Your code and the replies are encrypted, so nobody but you can read them. Coding counts towards your plan\u2019s fair use.', 'code-note code-terms'));
+    if (state.here ? state.ready : state.phones.length) box.append(phonePart());
+    if (!foot) return;
+    foot.replaceChildren();
+    foot.hidden = !(state.here && state.ready);
+    if (foot.hidden) return;
+    var off = button('Remove', 'account-action-btn', async function (b) {
+      if (!(await askFirst(b, { text: 'Remove Closedhand Code, its conversations and any connected phone? Your projects stay as they are.', yes: 'Remove' }))) return;
+      joined = null; stopPairing();
+      if (await call('', 'DELETE')) showToast('Closedhand Code removed.');
+      render();
+    });
+    off.setAttribute('aria-label', 'Remove Closedhand Code');
+    foot.append(make('h3', 'Remove Closedhand Code'), make('p', 'Deletes Closedhand Code and its conversations from this Mac. Your projects stay as they are.'), off);
   }
   // Whether this Closedhand has it (the Mac app does), for the section's name.
   async function load() {
-    await follow();
+    var res = await fetch('/api/closedhand-code').catch(function () { return null; });
+    var got = res && res.ok ? await res.json().catch(function () { return null; }) : null;
+    if (got) { state = got; render(); }
     return !!(state && state.mac);
   }
   function into(where) {
     if (box && !box.isConnected) joined = null;
     box = make('div', '', 'code-here');
+    foot = null;
     where.append(box);
     render();
   }
-  window.closedhandCode = { load: load, into: into };
+  function last(where) {
+    foot = make('div', '', 'code-remove');
+    where.append(foot);
+    render();
+  }
+  window.closedhandCode = { load: load, into: into, last: last };
 })();

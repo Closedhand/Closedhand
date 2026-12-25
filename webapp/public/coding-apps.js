@@ -45,14 +45,16 @@
   function day(at) { return new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); }
 
   function render() {
-    var body = el('coding-body');
+    var body = el('coding-body'), apps = onMac ? make('div', '', 'code-others') : body;
     body.replaceChildren();
     if (onMac) {
       closedhandCode.into(body);
-      body.append(make('h3', 'Other coding apps'), make('p', 'Use Closedhand Abliterated in any app that takes an OpenAI compatible address.'));
+      body.append(apps);
+      closedhandCode.last(body);
+      apps.append(make('h3', 'Other coding apps'), make('p', 'Use Closedhand Abliterated in any app that takes an OpenAI compatible address.'));
     } else body.append(make('p', 'Your code and the replies are encrypted, so nobody but you can read them. Coding counts towards your plan\u2019s fair use.'));
     if (!state.key) {
-      body.append(button('Make a key', 'account-action-btn', newKey));
+      apps.append(button('Make a key', 'account-action-btn', newKey));
       return;
     }
     var facts = make('dl', '', 'account-facts');
@@ -60,14 +62,14 @@
     if (fresh) fact(facts, 'Key', fresh, fresh);
     else fact(facts, 'Key', make('span', 'Ends in ' + state.key.end + ', made ' + day(state.key.at)));
     fact(facts, 'Model', state.model, state.model);
-    body.append(facts);
-    if (fresh) body.append(make('p', 'Copy the key now. Closedhand shows it only this once.'));
+    apps.append(facts);
+    if (fresh) apps.append(make('p', 'Copy the key now. Closedhand shows it only this once.'));
     if (/^http:/.test(location.origin) && state.personal) {
       var elsewhere = make('p', 'This address works on this computer only. On any other, use ');
       elsewhere.append(make('code', state.personal), '.');
-      body.append(elsewhere);
+      apps.append(elsewhere);
     }
-    body.append(make('h3', 'Your own OpenCode'));
+    apps.append(make('h3', 'Your own OpenCode'));
     var steps = make('ol'), file = make('li', 'Save this as '), config = openCode(fresh || 'YOUR_KEY');
     file.append(make('code', '~/.config/opencode/opencode.json'), (fresh ? '' : ', with your key in place of YOUR_KEY') + '. If you already have that file, add these lines to yours.');
     var pre = make('pre');
@@ -75,7 +77,7 @@
     pre.append(make('code', config));
     file.append(pre, copy(config));
     steps.append(file, make('li', 'Open OpenCode in your project\u2019s folder and say what you want built or fixed.'));
-    body.append(steps, make('h3', 'Anything else'), make('p', 'Choose \u201cOpenAI compatible\u201d as the provider, then give the address, key and model above.'));
+    apps.append(steps, make('h3', 'Anything else'), make('p', 'Choose \u201cOpenAI compatible\u201d as the provider, then give the address, key and model above.'));
     var ways = make('div', '', 'coding-ways');
     ways.append(button('Make a new key', 'account-action-btn', async function (b) {
       if (await askFirst(b, { text: 'Make a new key? The one your coding apps use now stops working.', yes: 'Make a new key' })) newKey(b);
@@ -85,7 +87,7 @@
       if (!res || !res.ok) return showToast('Could not remove the key just now. Try again.', true);
       state.key = null; fresh = null; render(); showToast('Removed');
     }));
-    body.append(ways);
+    apps.append(ways);
   }
   async function newKey(b) {
     b.disabled = true;
@@ -111,6 +113,17 @@
     el('coding-line-apps').hidden = onMac;
     render();
     block.hidden = false;
+    if (wanted) show();
   }
-  window.codingApps = { load: load };
+  // Brought here from the Code tab (#code): opened out and in view, once the
+  // section is there.
+  var wanted = false;
+  function show() {
+    var block = el('coding-block');
+    wanted = block.hidden;
+    if (wanted) return;
+    toggleFurl('coding', true);
+    setTimeout(function () { block.scrollIntoView({ block: 'start' }); }, 60);
+  }
+  window.codingApps = { load: load, show: show };
 })();

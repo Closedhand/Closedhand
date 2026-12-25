@@ -1,7 +1,7 @@
 // closedhand-code.js: Closedhand Code, the coding app that comes with the
 // subscription. It is OpenCode (MIT), in its own screens, set up already: the
-// person chooses a project's folder and it opens there, in the browser or in
-// Terminal, using Closedhand Abliterated through coding-apps.js. Only in the
+// person chooses a project's folder and it opens there, in the web chat's Code
+// tab (public/code-tab.js) or in Terminal, using Closedhand Abliterated through coding-apps.js. Only in the
 // Mac app, and only for a page open on that Mac, or a phone connected from
 // one (code-phone.js): it works on their files.
 //
@@ -234,7 +234,7 @@ function createClosedhandCode({ port, chooseFolder, deps = {} }) {
     fs.writeFileSync(wrapper, shellScript(shell, env), { mode: 0o700 });
     fs.chmodSync(wrapper, 0o700);
     // The key lives as long as this OpenCode does and is written nowhere.
-    const s = { port: await freePort(deps.port ?? PORT), password: crypto.randomBytes(24).toString("base64url"), key: "ch-" + crypto.randomBytes(32).toString("base64url"), opened: new Map() };
+    const s = { up: crypto.randomBytes(6).toString("hex"), port: await freePort(deps.port ?? PORT), password: crypto.randomBytes(24).toString("base64url"), key: "ch-" + crypto.randomBytes(32).toString("base64url") };
     const kept = Object.fromEntries(OURS.map((k) => [k, at("data", k.slice(4, -5).toLowerCase() || "home")]));
     fs.mkdirSync(kept.HOME, { recursive: true, mode: 0o700 });
     fs.mkdirSync(path.join(kept.XDG_CONFIG_HOME, "opencode"), { recursive: true, mode: 0o700 });
@@ -309,14 +309,15 @@ function createClosedhandCode({ port, chooseFolder, deps = {} }) {
       fs.writeFileSync(file, lines.join("\n"), { mode: 0o700 });
       await run("/usr/bin/open", [file]);
     } else {
-      // The conversation opened there last, while nothing is written in it yet.
-      const last = s.opened.get(folder), blank = last && await ask(s, "GET", `/api/session/${last}/message`).then((m) => !m.data?.length, () => false);
-      const id = blank ? last : String((await ask(s, "POST", "/api/session", { location: { directory: folder } })).data?.id || "");
+      // Where they left off in it: its newest conversation, or its first.
+      const [last] = (await ask(s, "GET", "/api/session?" + new URLSearchParams({ directory: folder, parentID: "null", archived: "false", order: "desc", limit: "1" }))).data || [];
+      const id = String((last || (await ask(s, "POST", "/api/session", { location: { directory: folder } })).data)?.id || "");
       const code = String((await ask(s, "POST", "/api/pair", {})).code || "");
       if (!/^ses_\w+$/.test(id) || !/^[\w-]+$/.test(code)) throw new Error("no session to open");
-      s.opened.set(folder, id);
-      // Signs that browser in, once, and opens on the folder.
-      await run("/usr/bin/open", [`http://${HOST}:${s.port}/?session=${id}#pair=${code}`]);
+      // Signs the Code tab in, once, and opens on the folder. `up` tells this
+      // run of OpenCode from the next, which that sign-in is no good for.
+      remember(folder);
+      return { opened: true, folder, page: `http://${HOST}:${s.port}/?session=${id}#pair=${code}`, up: s.up };
     }
     remember(folder);
     return { opened: true, folder };
@@ -352,7 +353,7 @@ function createClosedhandCode({ port, chooseFolder, deps = {} }) {
     },
     // An update to Closedhand waits while a job is being worked on.
     working: () => !!server && Date.now() - usedAt < WORKING_MS,
-    state: () => ({ ready: ready(), getting: getting ? Math.min(99, Math.floor(100 * had / release.bytes)) : null, failed, size: Math.round(release.bytes / 1e6),
+    state: () => ({ ready: ready(), up: server ? server.up : null, getting: getting ? Math.min(99, Math.floor(100 * had / release.bytes)) : null, failed, size: Math.round(release.bytes / 1e6),
       folders: folders().map((f) => ({ path: f, name: path.basename(f), where: within(path.dirname(f), home) ? path.join("~", path.relative(home, path.dirname(f))) : path.dirname(f) })) }),
   };
 }
