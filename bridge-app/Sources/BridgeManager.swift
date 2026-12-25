@@ -497,6 +497,15 @@ class BridgeManager: ObservableObject {
             }
             let requestId = json["id"] as? String ?? ""
             let action = json["action"] as? String ?? ""
+            // A person choosing a folder takes as long as they take, and
+            // Closedhand is using nothing on this Mac meanwhile.
+            if action == "folder.choose" {
+                Task { @MainActor in
+                    let path = await FolderChooser.choose()
+                    sendJSON(["type": "response", "id": requestId, "data": path.map { ["path": $0] } ?? [:]])
+                }
+                return
+            }
             Task {
                 setActive(action: action)
                 // 30s timeout: if a permission prompt blocks, return error instead of hanging

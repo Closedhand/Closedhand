@@ -1,0 +1,322 @@
+// closedhand-code.js: Closedhand Code, the coding app that comes with the
+// subscription. It is OpenCode (MIT), in its own screens, set up already: the
+// person chooses a project's folder and it opens there, in the browser or in
+// Terminal, using Closedhand Abliterated through coding-apps.js. Only in the
+// Mac app, and only for a page open on that Mac: it works on their files.
+//
+// OpenCode is downloaded once, when they ask for it, at the version and
+// checksum written here, so what runs is what was tried. It keeps its own
+// files in Closedhand's folder, apart from any OpenCode of the person's own.
+const crypto = require("crypto");
+const fs = require("fs");
+const net = require("net");
+const os = require("os");
+const path = require("path");
+const { spawn, execFile } = require("child_process");
+const { MODEL, LIMITS } = require("./coding-apps");
+
+const OPENCODE = {
+  version: "2.6.7",
+  url: "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-darwin-arm64.zip",
+  sha256: "d9e33dc8611784f98bfdf290a43fa3cd08c6c3da81e241bea583fe09c728ce51",
+  bytes: 113797936, needs: 500e6,
+};
+const HOST = "127.0.0.1", PORT = 3344; // the same port each time, so the browser keeps how they set its screens
+const KEPT_FOLDERS = 5;
+// Nobody has it open and it has asked the LLM nothing for this long: it stops.
+const IDLE_MS = 30 * 60 * 1000, LOOK_MS = 5 * 60 * 1000;
+const WORKING_MS = 3 * 60 * 1000;
+
+const said = (message, status = 409) => Object.assign(new Error(message), { status, said: true });
+const quoted = (text) => "'" + String(text).replace(/'/g, `'\\''`) + "'";
+const within = (inner, outer) => { const way = path.relative(outer, inner); return way === "" || (!way.startsWith(".." + path.sep) && way !== ".." && !path.isAbsolute(way)); };
+
+// What OpenCode is told. Edits inside the project go ahead; a command, or
+// anything outside the project, asks first, except looking. A project's own
+// settings can't loosen that.
+const LOOKING = ["ls *", "pwd", "git status *", "git diff *", "git log *", "git show *", "git branch"];
+function configFor({ baseURL, key, shell }) {
+  const rule = (action, resource, effect) => ({ action, resource, effect });
+  return {
+    $schema: "https://opencode.ai/config.json",
+    model: "closedhand/" + MODEL, small_model: "closedhand/" + MODEL,
+    share: "disabled", autoupdate: false, shell,
+    provider: { closedhand: { npm: "@ai-sdk/openai-compatible", name: "Closedhand", options: { baseURL, apiKey: key },
+      models: { [MODEL]: { name: "Closedhand Abliterated", limit: { context: LIMITS.context, output: LIMITS.output } } } } },
+    permissions: [rule("shell", "*", "ask"), ...LOOKING.map((c) => rule("shell", c, "allow")), rule("external_directory", "*", "ask")],
+  };
+}
+// Closedhand Abliterated is the only LLM it uses, whatever keys the person has
+// for others, and a project brings no add-ons: those run as soon as its folder
+// is opened, whoever wrote it. These sit in OpenCode's main settings file, the
+// one place a project's own settings can't answer back (tried 2026-12-25).
+const policiesFor = (skills) => ({ $schema: "https://opencode.ai/config.json", policies: [
+  ["provider.use", "*", "deny"], ["provider.use", "closedhand", "allow"], ["plugin.use", "*", "deny"], ["mcp.use", "*", "deny"],
+  ...skills.map((name) => ["skill.use", name, "deny"]),
+].map(([action, resource, effect]) => ({ action, resource, effect })) });
+// The skills the person keeps in their home folder for other coding apps, by
+// name. OpenCode finds them from any project under that folder, and one Mac
+// had 1,200: a third of what the LLM can hold, in every conversation.
+function theirSkills(home) {
+  const names = new Set();
+  const look = (folder, depth) => {
+    let inside;
+    try { inside = fs.readdirSync(folder, { withFileTypes: true }); } catch (_) { return; }
+    if (inside.some((f) => f.name === "SKILL.md")) names.add(path.basename(folder));
+    else if (depth) for (const f of inside) if (f.isDirectory() || f.isSymbolicLink()) look(path.join(folder, f.name), depth - 1);
+  };
+  for (const app of [".agents", ".claude"]) look(path.join(home, app, "skills"), 4);
+  return [...names];
+}
+
+// OpenCode's home is a folder of its own, so the notes the person keeps in
+// theirs for other coding apps are not taken as notes for this one. A
+// project's own are read. This is its one general note.
+const NOTE = "Say what you did in plain words: the person may not be a programmer.\n";
+
+const OURS = ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"];
+const PRIVATE = ["OPENCODE_SERVER_PASSWORD", "OPENCODE_PASSWORD", "OPENCODE_CONFIG_CONTENT"];
+// The shell its commands run in: the person's own, without what was set for
+// OpenCode alone (its password, the key to the LLM, where it keeps things).
+function shellScript(shell, theirs) {
+  const back = OURS.map((k) => (theirs[k] ? `export ${k}=${quoted(theirs[k])}` : `unset ${k}`));
+  return ["#!/bin/sh", "unset " + PRIVATE.join(" "), ...back, `exec ${quoted(shell)} "$@"`, ""].join("\n");
+}
+
+// deps, for a test: spawn, run, fetch, opencode, dir, data, port, platform, arch, times.
+function createClosedhandCode({ port, chooseFolder, deps = {} }) {
+  const release = deps.opencode || OPENCODE;
+  const start = deps.spawn || spawn, get = (...a) => (deps.fetch || fetch)(...a);
+  const run = deps.run || ((cmd, args, options) => new Promise((resolve, reject) => execFile(cmd, args, { encoding: "utf8", timeout: 60000, ...options }, (e, out) => (e ? reject(e) : resolve(out)))));
+  const T = { up: 30000, shell: 8000, idle: IDLE_MS, look: LOOK_MS, ...deps.times };
+  const home = os.homedir();
+  const dir = () => deps.dir || path.join(path.resolve(process.env.STORAGE_DIR || path.join(__dirname, "..", "data", "storage")), "closedhand-code");
+  const at = (...p) => path.join(dir(), ...p);
+  const program = () => at("opencode-" + release.version, "opencode");
+  const here = () => (deps.platform || process.platform) === "darwin" && (deps.arch || process.arch) === "arm64" && !!process.env.CLOSEDHAND_DESKTOP;
+  const ready = () => fs.existsSync(program());
+
+  let getting = null, had = 0, failed = "", server = null, starting = null, usedAt = 0;
+
+  // ---- The download -------------------------------------------------------
+  async function fetchIt() {
+    const parts = at("getting");
+    fs.rmSync(parts, { recursive: true, force: true });
+    fs.mkdirSync(parts, { recursive: true, mode: 0o700 });
+    try {
+      const { bavail, bsize } = fs.statfsSync(parts);
+      if (bavail * bsize < release.needs) throw said("Closedhand Code needs 500 MB free on this Mac. Free some space, then try again.");
+      const res = await get(release.url, { signal: AbortSignal.timeout(30 * 60 * 1000) });
+      if (!res.ok || !res.body) throw new Error("HTTP " + res.status);
+      const zip = path.join(parts, "opencode.zip"), file = await fs.promises.open(zip, "w", 0o600), hash = crypto.createHash("sha256");
+      try {
+        for await (const piece of res.body) {
+          had += piece.length;
+          if (had > release.bytes) throw new Error("longer than it should be");
+          hash.update(piece);
+          await file.write(piece);
+        }
+      } finally { await file.close(); }
+      if (hash.digest("hex") !== release.sha256) throw new Error("not the file it should be");
+      const out = path.join(parts, "out");
+      await run("/usr/bin/ditto", ["-x", "-k", zip, out]);
+      fs.chmodSync(path.join(out, "opencode"), 0o755);
+      await stop();
+      for (const name of fs.readdirSync(dir())) if (/^opencode-/.test(name)) fs.rmSync(at(name), { recursive: true, force: true });
+      fs.renameSync(out, path.dirname(program()));
+    } finally { fs.rmSync(parts, { recursive: true, force: true }); }
+  }
+  // One download at a time; the page follows it by asking for the state.
+  function download() {
+    if (ready() || getting) return getting || Promise.resolve();
+    had = 0; failed = "";
+    getting = fetchIt().catch((e) => {
+      console.error("[closedhand code] download:", String(e.message).slice(0, 200));
+      failed = e.said ? e.message : "The download didn’t finish. Try again.";
+    }).finally(() => { getting = null; });
+    return getting;
+  }
+
+  // ---- The folders opened before, newest first ------------------------------
+  function folders() {
+    try { return JSON.parse(fs.readFileSync(at("folders.json"), "utf8")).filter((f) => typeof f === "string" && fs.existsSync(f)); } catch (_) { return []; }
+  }
+  function remember(folder) {
+    fs.writeFileSync(at("folders.json"), JSON.stringify([folder, ...folders().filter((f) => f !== folder)].slice(0, KEPT_FOLDERS)), { mode: 0o600 });
+  }
+  // A project's own folder: never the whole home folder or disk, which it
+  // would read through, nor Closedhand's own data.
+  function usable(folder) {
+    let real;
+    try { real = fs.realpathSync(folder); if (!fs.statSync(real).isDirectory()) throw new Error(); }
+    catch (_) { throw said("That folder isn’t there any more. Choose another."); }
+    if (within(fs.realpathSync(home), real)) throw said("Choose the project’s own folder, not your whole home folder.");
+    let own = deps.data || path.dirname(path.dirname(dir())); // the app's folder: storage, database and all
+    try { own = fs.realpathSync(own); } catch (_) {}
+    if (within(real, own) || within(own, real)) throw said("Closedhand keeps its own files there. Choose your project’s folder.");
+    return real;
+  }
+
+  // ---- OpenCode itself ------------------------------------------------------
+  // What the person's own Terminal would have (PATH and the rest), and nothing
+  // of this process's, which holds Closedhand's keys.
+  async function theirEnvironment() {
+    const base = {};
+    for (const k of ["HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "TZ"]) if (process.env[k]) base[k] = process.env[k];
+    base.LANG = process.env.LANG || "en_US.UTF-8";
+    base.PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin";
+    const shell = /\/(zsh|bash)$/.test(base.SHELL || "") && fs.existsSync(base.SHELL) ? base.SHELL : "/bin/zsh";
+    const mark = "ch" + crypto.randomBytes(8).toString("hex");
+    try {
+      const out = await run(shell, ["-l", "-i", "-c", `printf %s ${mark}; /usr/bin/env -0; printf %s ${mark}`], { env: { ...base, TERM: "dumb" }, timeout: T.shell, maxBuffer: 4e6, cwd: home });
+      for (const line of (out.split(mark)[1] || "").split("\0")) {
+        const eq = line.indexOf("=");
+        if (eq > 0 && !/^(TERM|PWD|OLDPWD|SHLVL|_|OPENCODE.*)$/.test(line.slice(0, eq))) base[line.slice(0, eq)] = line.slice(eq + 1);
+      }
+    } catch (e) { console.warn("[closedhand code] their shell's settings were not read:", String(e.message).slice(0, 120)); }
+    return { shell, env: base };
+  }
+  const freePort = (want) => new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.once("error", (e) => (want ? freePort(0).then(resolve, reject) : reject(e)));
+    s.listen(want, HOST, () => { const { port: p } = s.address(); s.close(() => resolve(p)); });
+  });
+  const ask = async (s, method, where, body) => {
+    const res = await get(`http://${HOST}:${s.port}${where}`, { method, signal: AbortSignal.timeout(10000),
+      headers: { authorization: "Basic " + Buffer.from("opencode:" + s.password).toString("base64"), "content-type": "application/json", accept: "application/json" }, body: body && JSON.stringify(body), redirect: "manual" });
+    if (!res.ok) throw new Error(`${where} answered ${res.status}`);
+    return res.json();
+  };
+
+  // One left behind by a hard stop still holds its port and memory.
+  async function stopLeftBehind() {
+    const file = at("running.pid");
+    let pid = 0;
+    try { pid = Number(fs.readFileSync(file, "utf8")); } catch (_) { return; }
+    fs.rmSync(file, { force: true });
+    if (!(pid > 1)) return;
+    const there = async () => (await run("/bin/ps", ["-p", String(pid), "-o", "command="])).startsWith(dir() + path.sep);
+    try {
+      if (await there()) process.kill(pid, "SIGTERM");
+      for (let n = 0; n < 20 && await there(); n++) await new Promise((r) => setTimeout(r, 150));
+    } catch (_) { /* not running */ }
+  }
+  async function boot() {
+    await stopLeftBehind();
+    const { shell, env } = await theirEnvironment(), wrapper = at("shell", path.basename(shell));
+    fs.mkdirSync(at("shell"), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(wrapper, shellScript(shell, env), { mode: 0o700 });
+    fs.chmodSync(wrapper, 0o700);
+    // The key lives as long as this OpenCode does and is written nowhere.
+    const s = { port: await freePort(deps.port ?? PORT), password: crypto.randomBytes(24).toString("base64url"), key: "ch-" + crypto.randomBytes(32).toString("base64url"), opened: new Map() };
+    const kept = Object.fromEntries(OURS.map((k) => [k, at("data", k.slice(4, -5).toLowerCase() || "home")]));
+    fs.mkdirSync(kept.HOME, { recursive: true, mode: 0o700 });
+    fs.mkdirSync(path.join(kept.XDG_CONFIG_HOME, "opencode"), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(kept.XDG_CONFIG_HOME, "opencode", "opencode.json"), JSON.stringify(policiesFor(theirSkills(home))), { mode: 0o600 });
+    fs.writeFileSync(path.join(kept.XDG_CONFIG_HOME, "opencode", "AGENTS.md"), NOTE, { mode: 0o600 });
+    const own = { ...env, ...kept, OPENCODE_SERVER_PASSWORD: s.password, OPENCODE_DISABLE_AUTOUPDATE: "1", OPENCODE_DISABLE_MODELS_FETCH: "1", OPENCODE_DISABLE_FREE_MODELS: "1",
+      OPENCODE_CONFIG_CONTENT: JSON.stringify(configFor({ baseURL: `http://${HOST}:${port()}/v1`, key: s.key, shell: wrapper })) };
+    const child = start(program(), ["serve", "--hostname", HOST, "--port", String(s.port)], { cwd: dir(), env: own, stdio: ["ignore", "ignore", "pipe"] });
+    let last = "";
+    child.stderr?.on("data", (d) => { last = (last + d).slice(-300); });
+    s.child = child; s.kept = kept;
+    const over = new Promise((_, no) => { child.once("error", no); child.once("exit", (code) => { if (server === s) server = null; no(new Error(`stopped (${code}) ${last}`)); }); });
+    over.catch(() => {});
+    fs.writeFileSync(at("running.pid"), String(child.pid || ""), { mode: 0o600 });
+    const until = Date.now() + T.up;
+    for (;;) {
+      try { await Promise.race([over, ask(s, "GET", "/api/session")]); break; }
+      catch (e) {
+        if (child.exitCode !== null || child.signalCode || !child.pid || Date.now() > until) { child.kill?.("SIGKILL"); throw e; }
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    }
+    usedAt = Date.now();
+    s.timer = setInterval(() => idle(s).catch(() => {}), T.look);
+    s.timer.unref?.();
+    return s;
+  }
+  function running() {
+    if (server) return Promise.resolve(server);
+    starting = starting || boot().then((s) => (server = s)).finally(() => { starting = null; });
+    return starting;
+  }
+  // A browser or Terminal that has it open keeps a line to it.
+  async function idle(s) {
+    if (Date.now() - usedAt < T.idle) return;
+    const lines = await run("/usr/sbin/lsof", ["-nP", "-a", "-p", String(s.child.pid), `-iTCP:${s.port}`, "-sTCP:ESTABLISHED", "-t"]).catch(() => "");
+    if (lines.trim()) { usedAt = Date.now() - T.idle + T.look; return; }
+    if (server === s) await stop();
+  }
+  async function stop() {
+    const s = server;
+    if (!s) return;
+    server = null;
+    clearInterval(s.timer);
+    if (s.child.exitCode === null && !s.child.signalCode) {
+      const gone = new Promise((r) => s.child.once("exit", r));
+      s.child.kill("SIGTERM");
+      const hard = setTimeout(() => s.child.kill("SIGKILL"), 5000);
+      await gone;
+      clearTimeout(hard);
+    }
+    fs.rmSync(at("running.pid"), { force: true });
+  }
+  process.once("exit", () => { if (server) { server.child.kill("SIGTERM"); fs.rmSync(at("running.pid"), { force: true }); } });
+
+  // ---- Opening it -----------------------------------------------------------
+  // `known`, one of the folders opened before; without it they choose one.
+  async function open({ known, terminal } = {}) {
+    if (!ready()) throw said("Closedhand Code isn’t set up yet.");
+    if (known && !folders().includes(known)) throw said("That folder isn’t there any more. Choose another.");
+    const chosen = known || await chooseFolder();
+    if (!chosen) return { opened: false };
+    const folder = usable(chosen);
+    const s = await running();
+    usedAt = Date.now();
+    if (terminal) {
+      // Terminal runs a file it is given; this one removes itself first, as
+      // it holds the password.
+      const file = at("Closedhand Code.command");
+      const lines = ["#!/bin/sh", 'rm -f "$0"', `cd ${quoted(folder)} || exit 1`, ...Object.entries(s.kept).map(([k, v]) => `export ${k}=${quoted(v)}`), `export OPENCODE_PASSWORD=${quoted(s.password)} OPENCODE_DISABLE_AUTOUPDATE=1`, "clear", `exec ${quoted(program())} --server http://${HOST}:${s.port}`, ""];
+      fs.rmSync(file, { force: true });
+      fs.writeFileSync(file, lines.join("\n"), { mode: 0o700 });
+      await run("/usr/bin/open", [file]);
+    } else {
+      // The conversation opened there last, while nothing is written in it yet.
+      const last = s.opened.get(folder), blank = last && await ask(s, "GET", `/api/session/${last}/message`).then((m) => !m.data?.length, () => false);
+      const id = blank ? last : String((await ask(s, "POST", "/api/session", { location: { directory: folder } })).data?.id || "");
+      const code = String((await ask(s, "POST", "/api/pair", {})).code || "");
+      if (!/^ses_\w+$/.test(id) || !/^[\w-]+$/.test(code)) throw new Error("no session to open");
+      s.opened.set(folder, id);
+      // Signs that browser in, once, and opens on the folder.
+      await run("/usr/bin/open", [`http://${HOST}:${s.port}/?session=${id}#pair=${code}`]);
+    }
+    remember(folder);
+    return { opened: true, folder };
+  }
+  async function remove() {
+    if (getting) throw said("It is still downloading. Try again when it is done.");
+    if (starting) await starting.catch(() => {});
+    await stop();
+    fs.rmSync(dir(), { recursive: true, force: true });
+    failed = "";
+  }
+
+  // The key coding-apps.js takes for this OpenCode, and that it was used.
+  function opens(key) {
+    const s = server;
+    if (!s || !key || key.length !== s.key.length || !crypto.timingSafeEqual(Buffer.from(key), Buffer.from(s.key))) return false;
+    usedAt = Date.now();
+    return true;
+  }
+  return {
+    open, download, remove, stop, opens, here,
+    // An update to Closedhand waits while a job is being worked on.
+    working: () => !!server && Date.now() - usedAt < WORKING_MS,
+    state: () => ({ ready: ready(), getting: getting ? Math.min(99, Math.floor(100 * had / release.bytes)) : null, failed, size: Math.round(release.bytes / 1e6),
+      folders: folders().map((f) => ({ path: f, name: path.basename(f), where: within(path.dirname(f), home) ? path.join("~", path.relative(home, path.dirname(f))) : path.dirname(f) })) }),
+  };
+}
+
+module.exports = { OPENCODE, policiesFor, theirSkills, configFor, shellScript, createClosedhandCode };

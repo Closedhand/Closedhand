@@ -350,7 +350,17 @@ const SUPPORTED_PLATFORMS = {
 // Coding apps (coding-apps.js) come with a key of their own and send whole
 // files, so they are answered here: before the small body limit and the
 // sign-in gate, which are for browsers.
+const closedhandCode = require("./closedhand-code").createClosedhandCode({
+  port: () => PORT,
+  // The Mac app shows the choosing, and answers once a folder is chosen or not.
+  chooseFolder: async () => {
+    const got = await bridgeWsRequest(getAdminUserId(), "folder.choose", {}, 11 * 60 * 1000);
+    if (got?.error) throw new Error(got.error);
+    return got?.path || null;
+  },
+});
 require("./coding-apps").createCodingApps({
+  also: closedhandCode.opens,
   settings: async () => {
     const { data, error } = await require("./db").supabase.from("profiles").select("settings").eq("id", require("./admin").getAdminUserId()).maybeSingle();
     if (error) throw new Error(error.message);
@@ -383,7 +393,7 @@ app.use((req, res, next) => {
 });
 
 // Public health check (container healthcheck hits this; must bypass the gate below).
-app.get("/health", (req, res) => res.json({ status: "ok", service: "closedhand-webapp" }));
+app.get("/health", (req, res) => res.json({ status: "ok", service: "closedhand-webapp", busy: closedhandCode.working() }));
 // The sign-in page on closedhand.com asks whether Closedhand answers on the
 // computer the visitor is using, and opens it when it does. Only that page
 // may ask, and the answer says nothing but "here".
@@ -2339,6 +2349,25 @@ app.delete("/api/coding-apps/key", async (req, res) => {
     res.status(503).json({ error: "Could not remove the key just now. Try again." });
   }
 });
+// Closedhand Code (closedhand-code.js): OpenCode, downloaded once and opened on
+// a folder of theirs. Asked from the Mac it runs on and nowhere else.
+app.get("/api/closedhand-code", (req, res) => res.json({ mac: closedhandCode.here(), here: closedhandCode.here() && addressedLocally(req), ...closedhandCode.state() }));
+const codeAction = (act) => async (req, res) => {
+  if (!closedhandCode.here() || !addressedLocally(req)) return res.status(403).json({ error: "Open Closedhand Code on the Mac running Closedhand." });
+  try { res.json({ ...(await act(req.body || {})), ...closedhandCode.state() }); }
+  catch (e) {
+    if (!e.said) console.error("[closedhand code]", String(e.message).slice(0, 300));
+    res.status(e.said ? e.status : 503).json({ error: e.said ? e.message : "Closedhand Code didn’t open. Try again." });
+  }
+};
+const codeIncluded = async () => {
+  const { data, error } = await supabase.from("profiles").select("settings").eq("id", getAdminUserId()).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!require("./included-ai").live(data?.settings || {})) throw Object.assign(new Error("Closedhand Code comes with the Closedhand subscription."), { status: 402, said: true });
+};
+app.post("/api/closedhand-code/download", codeAction(async () => { await codeIncluded(); closedhandCode.download(); }));
+app.post("/api/closedhand-code/open", codeAction(async ({ folder, terminal }) => { await codeIncluded(); return closedhandCode.open({ known: typeof folder === "string" ? folder : "", terminal: terminal === true }); }));
+app.delete("/api/closedhand-code", codeAction(() => closedhandCode.remove()));
 // The subscription in My Account, through closedhand.com (phone-registration.js
 // plus): Polar's forms to frame, cancelling or keeping it, what was paid and
 // its invoices. Behind the password gate, like Usage.

@@ -94,8 +94,9 @@ function whole(pieces) {
 }
 
 // settings(): the person's settings as they are now. complete: near-private's.
-// record(usage): counted in Usage. The times can be shortened by a test.
-function createCodingApps({ settings, complete, record = () => {}, times = {} }) {
+// record(usage): counted in Usage. also(key): Closedhand Code's own key, while
+// it runs (closedhand-code.js). The times can be shortened by a test.
+function createCodingApps({ settings, complete, record = () => {}, also = () => false, times = {} }) {
   const T = { first: FIRST_SIGN_MS, silence: SILENCE_MS, here: STILL_HERE_MS, again: 2000, ...times };
   const say = (res, status, message, code) => res.status(status).json({ error: { message, type: status < 500 ? "invalid_request_error" : "server_error", code: code || null } });
 
@@ -105,7 +106,7 @@ function createCodingApps({ settings, complete, record = () => {}, times = {} })
     let now;
     try { now = await settings(); }
     catch (_) { return say(res, 503, "Closedhand is still starting. Try again in a minute."); }
-    if (!opens(now, givenKey(req))) return say(res, 401, "That key doesn't open this Closedhand. Make a new one under Coding apps in Closedhand's Settings.", "invalid_api_key");
+    if (!opens(now, givenKey(req)) && !also(givenKey(req))) return say(res, 401, "That key doesn't open this Closedhand. Make a new one in Closedhand's Settings.", "invalid_api_key");
     if (!included.live(now)) return say(res, 402, "Coding apps use Closedhand Abliterated, which comes with the Closedhand subscription. Subscribe at closedhand.com/subscribe.", "no_plan");
     req.closedhand = now;
     next();

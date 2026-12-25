@@ -1625,6 +1625,7 @@
   <script src="/in-place.js"></script>
   <script src="/pick-list.js"></script>
   <link rel="stylesheet" href="/coding-apps.css">
+  <script src="/closedhand-code.js"></script>
   <script src="/coding-apps.js"></script>
   <script src="/fold-list.js"></script>
   <script src="/llm-hint.js"></script>
@@ -2123,12 +2124,13 @@
           </div>
           </div>
 
-          <!-- Closedhand Abliterated in the person's own coding apps
-               (coding-apps.js), while their plan has it. -->
+          <!-- Closedhand Code (closedhand-code.js) and Closedhand Abliterated in
+               their other coding apps (coding-apps.js), while their plan has it. -->
           <div class="settings-group" id="coding-block" hidden>
             <button type="button" class="settings-group-header furl-handle" id="coding-handle" aria-expanded="false" aria-controls="coding-body" onclick="toggleFurl('coding')">
-              <h2>Coding apps <svg class="furl-chev" width="0.875rem" height="0.875rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h2>
-              <p class="section-desc">Write code with <span data-llm-name>Closedhand Abliterated</span> in OpenCode and other coding apps.</p>
+              <h2><span id="coding-name">Coding apps</span> <svg class="furl-chev" width="0.875rem" height="0.875rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></h2>
+              <p class="section-desc" id="coding-line" hidden>Build and fix your own projects with <span data-llm-name>Closedhand Abliterated</span>.</p>
+              <p class="section-desc" id="coding-line-apps">Write code with <span data-llm-name>Closedhand Abliterated</span> in OpenCode and other coding apps.</p>
             </button>
             <div id="coding-body" hidden></div>
           </div>
@@ -6009,7 +6011,7 @@
       { key: 'enrichment', label: 'Reading your data', color: 'var(--u-enrichment)' },
       { key: 'embeddings', label: 'Recall', color: 'var(--u-embeddings)' },
       { key: 'vision', label: 'Images and video', color: 'var(--u-vision)' },
-      { key: 'coding', label: 'Coding apps', color: 'var(--u-coding)' },
+      { key: 'coding', label: 'Coding', color: 'var(--u-coding)' },
     ];
     let usageDays = 30;
     let usageStack = 'feature';

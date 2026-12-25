@@ -1,8 +1,9 @@
-// Settings' Coding apps: the address, key and LLM name a coding app asks for,
+// Settings' Closedhand Code (closedhand-code.js) and, under it, any other
+// coding app: the address, key and LLM name a coding app asks for,
 // and OpenCode's settings written out ready to paste. The key is shown once,
 // when it is made (webapp/coding-apps.js keeps only its hash).
 (function () {
-  var state = null, fresh = null;
+  var state = null, fresh = null, onMac = false;
   var el = function (id) { return document.getElementById(id); };
   function make(tag, text, cls) {
     var node = document.createElement(tag);
@@ -45,7 +46,11 @@
 
   function render() {
     var body = el('coding-body');
-    body.replaceChildren(make('p', 'Your code and the replies are encrypted, so nobody but you can read them. Coding counts towards your plan\u2019s fair use.'));
+    body.replaceChildren();
+    if (onMac) {
+      closedhandCode.into(body);
+      body.append(make('h3', 'Other coding apps'), make('p', 'Use Closedhand Abliterated in any app that takes an OpenAI compatible address.'));
+    } else body.append(make('p', 'Your code and the replies are encrypted, so nobody but you can read them. Coding counts towards your plan\u2019s fair use.'));
     if (!state.key) {
       body.append(button('Make a key', 'account-action-btn', newKey));
       return;
@@ -62,7 +67,7 @@
       elsewhere.append(make('code', state.personal), '.');
       body.append(elsewhere);
     }
-    body.append(make('h3', 'OpenCode'));
+    body.append(make('h3', 'Your own OpenCode'));
     var steps = make('ol'), file = make('li', 'Save this as '), config = openCode(fresh || 'YOUR_KEY');
     file.append(make('code', '~/.config/opencode/opencode.json'), (fresh ? '' : ', with your key in place of YOUR_KEY') + '. If you already have that file, add these lines to yours.');
     var pre = make('pre');
@@ -70,7 +75,7 @@
     pre.append(make('code', config));
     file.append(pre, copy(config));
     steps.append(file, make('li', 'Open OpenCode in your project\u2019s folder and say what you want built or fixed.'));
-    body.append(steps, make('h3', 'Other coding apps'), make('p', 'Choose \u201cOpenAI compatible\u201d as the provider, then give the address, key and model above.'));
+    body.append(steps, make('h3', 'Anything else'), make('p', 'Choose \u201cOpenAI compatible\u201d as the provider, then give the address, key and model above.'));
     var ways = make('div', '', 'coding-ways');
     ways.append(button('Make a new key', 'account-action-btn', async function (b) {
       if (await askFirst(b, { text: 'Make a new key? The one your coding apps use now stops working.', yes: 'Make a new key' })) newKey(b);
@@ -100,6 +105,10 @@
     if (!got || !got.available) { block.hidden = true; return; }
     state = got;
     if (fresh && (!got.key || fresh.slice(-4) !== got.key.end)) fresh = null;
+    onMac = await closedhandCode.load();
+    el('coding-name').textContent = onMac ? 'Closedhand Code' : 'Coding apps';
+    el('coding-line').hidden = !onMac;
+    el('coding-line-apps').hidden = onMac;
     render();
     block.hidden = false;
   }

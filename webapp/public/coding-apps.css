@@ -12,3 +12,16 @@
 #coding-body pre code { white-space: pre; overflow-wrap: normal; }
 .coding-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem 1rem; }
 .coding-ways .danger-link { color: var(--danger); }
+#coding-body .code-here { margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px solid rgba(var(--fg-rgb), 0.12); }
+#coding-body .code-note { color: var(--muted); font-size: 0.8125rem; }
+#coding-body .code-got { margin-bottom: 0.5rem; font-variant-numeric: tabular-nums; }
+.code-bar { height: 0.375rem; border-radius: 1rem; background: linear-gradient(90deg, var(--accent) var(--got), rgba(var(--fg-rgb), 0.1) var(--got)); }
+#coding-body .code-folders { margin: 1rem 0 0; padding: 0; list-style: none; }
+#coding-body .code-folders li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; margin: 0; padding: 0.625rem 0; border-top: 1px solid rgba(var(--fg-rgb), 0.08); }
+.code-folder { display: grid; min-width: 0; }
+.code-folder strong { font-weight: 600; overflow-wrap: anywhere; }
+.code-folder span { color: var(--muted); font-size: 0.8125rem; overflow-wrap: anywhere; }
+#coding-body .code-said { margin: 0.75rem 0 0; color: var(--muted); }
+#coding-body .code-said:empty { display: none; }
+#coding-body .code-said.is-wrong { color: var(--danger); }
+#coding-body .code-foot { margin-top: 0.75rem; }
