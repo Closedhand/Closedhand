@@ -45,7 +45,7 @@
   }
   function render() {
     if (!box || !state || !state.mac) return;
-    box.replaceChildren(make('p', 'Choose a project\u2019s folder and say what you want built or fixed. Closedhand Code asks before running commands. Your code and the replies are encrypted, so nobody but you can read them. Coding counts towards your plan\u2019s fair use.'));
+    box.replaceChildren(make('p', 'Choose a project\u2019s folder and say what you want built or fixed. Closedhand Code works in that folder by itself and asks before deleting, sending or publishing anything. Your code and the replies are encrypted, so nobody but you can read them. Coding counts towards your plan\u2019s fair use.'));
     if (!state.here) {
       box.append(make('p', 'Closedhand Code opens on the Mac running Closedhand: choose Open Closedhand in its menu bar, then Settings.'));
       return;

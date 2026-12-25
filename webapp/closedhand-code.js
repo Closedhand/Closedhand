@@ -31,10 +31,34 @@ const said = (message, status = 409) => Object.assign(new Error(message), { stat
 const quoted = (text) => "'" + String(text).replace(/'/g, `'\\''`) + "'";
 const within = (inner, outer) => { const way = path.relative(outer, inner); return way === "" || (!way.startsWith(".." + path.sep) && way !== ".." && !path.isAbsolute(way)); };
 
-// What OpenCode is told. Edits inside the project go ahead; a command, or
-// anything outside the project, asks first, except looking. A project's own
-// settings can't loosen that.
-const LOOKING = ["ls *", "pwd", "git status *", "git diff *", "git log *", "git show *", "git branch"];
+// What OpenCode is told. Choosing the folder is the yes for working in it:
+// edits and commands go ahead there, and only these ask first: what can't be
+// taken back, what leaves this Mac, and what changes the Mac itself. When every
+// command asked, so did `cat` and `echo`. OpenCode reads a line command by
+// command, whatever is piped or nested, and the last rule that fits wins; a
+// line it can't read always asks. It is care, not a wall: a project's own
+// scripts can do anything the person can.
+const ASKS = [
+  // Gone for good.
+  "rm -*", "rm * -*", "\\rm -*", ...["/", " ", "'", '"'].map((before) => `*${before}rm -*`), "find * -delete*", "find * rm *", "xargs *rm *", "git clean *", "git reset *--hard*", "git checkout -- *", "git checkout * -- *", "git checkout .",
+  "git restore *", "git stash drop *", "git stash clear", "git branch *-D *", "git push *", "* git push *", "git -C * push *", "dropdb *",
+  // Leaves this Mac: sent, published or put online.
+  "gh *", "npm publish *", "pnpm publish *", "yarn publish *", "yarn npm publish *", "cargo publish *", "gem push *", "twine *", "docker push *",
+  "ssh *", "scp *", "sftp *", "rsync *:*", ...["-d", "-F", "-T", "-X", "--data", "--form", "--json", "--request", "--upload-file"].flatMap((f) => [`curl ${f}*`, `curl * ${f}*`]),
+  ...["vercel", "netlify", "railway", "fly", "flyctl", "heroku", "wrangler", "firebase", "eas", "supabase", "serverless", "sls", "sst", "cdk", "pulumi", "terraform", "kubectl", "helm", "aws", "az", "gcloud", "doctl"].flatMap((c) => [`${c} *`, `npx ${c}*`]),
+  // The Mac itself, and what is installed for all of it.
+  "sudo *", "su *", "osascript *", "defaults *", "launchctl *", "security *", "diskutil *", "dd *", "crontab *", "killall *", "shutdown *", "reboot *", "installer *", "networksetup *", "systemsetup *", "tccutil *", "chsh *",
+  "brew install *", "brew uninstall *", "brew upgrade *", "npm * -g *", "npm * --global *", "git config *--global *",
+  // Whatever is handed to it, unseen: a script straight from the internet.
+  ...["sh", "bash", "zsh", "python", "python3", "node"].flatMap((c) => [c, `${c} -`, `${c} <(*`]), "sh -s *", "bash -s *", "zsh -s *", "eval *",
+  // The rest of their home folder, and where keys and passwords are kept.
+  "* ~", "*~/*", "*$HOME*", "*${HOME}*", ...[".ssh", ".aws", ".gnupg", ".netrc", "Library/Keychains", "Library/Application Support"].map((f) => `*/${f}*`),
+];
+// Of those, everyday work: what a project builds again, and its own server.
+const FINE = ["git restore --staged *", ...["node_modules", "dist", "build", "out", "coverage", ".next", ".cache"].flatMap((f) => [`rm -rf ${f}`, `rm -rf ./${f}`, `rm -r ${f}`]),
+  "curl *http://localhost:*", "curl *http://127.0.0.1:*", "curl * localhost:*"];
+// Outside the project: temporary files, and the programs every Mac has.
+const AROUND = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", "/usr", "/opt/homebrew", "/dev"];
 function configFor({ baseURL, key, shell }) {
   const rule = (action, resource, effect) => ({ action, resource, effect });
   return {
@@ -43,7 +67,8 @@ function configFor({ baseURL, key, shell }) {
     share: "disabled", autoupdate: false, shell,
     provider: { closedhand: { npm: "@ai-sdk/openai-compatible", name: "Closedhand", options: { baseURL, apiKey: key },
       models: { [MODEL]: { name: "Closedhand Abliterated", limit: { context: LIMITS.context, output: LIMITS.output } } } } },
-    permissions: [rule("shell", "*", "ask"), ...LOOKING.map((c) => rule("shell", c, "allow")), rule("external_directory", "*", "ask")],
+    permissions: [rule("shell", "*", "allow"), ...ASKS.map((c) => rule("shell", c, "ask")), ...FINE.map((c) => rule("shell", c, "allow")),
+      rule("external_directory", "*", "ask"), ...AROUND.map((d) => rule("external_directory", d + "/*", "allow"))],
   };
 }
 // Closedhand Abliterated is the only LLM it uses, whatever keys the person has

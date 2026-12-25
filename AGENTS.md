@@ -363,9 +363,10 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   version and checksum written in that file: a newer version is tried first (its screens, its rules and the
   coding jobs), then both are changed together. Only a page open on that Mac can open it. It is started with
   the person's own Terminal settings and none of Closedhand's secrets, and a command it runs sees neither its
-  password nor its key. Commands and anything outside the project ask first, except looking; a project's own
-  files can't loosen that, bring add-ons or use another LLM. Those rules sit in OpenCode's main settings file,
-  as a project's own answer back to rules given any other way. It keeps its files in Closedhand's folder,
+  password nor its key. Choosing the folder is the yes for working in it: edits and commands there go ahead, and
+  only what can't be taken back, leaves the Mac, changes the Mac itself or reaches the rest of the home folder
+  asks (`ASKS`). A project's own files can't loosen that, bring add-ons or use another LLM. Which LLM and
+  add-ons sit in OpenCode's main settings file, as a project's own answer back to those given any other way. It keeps its files in Closedhand's folder,
   apart from any OpenCode of theirs, stops when nobody has it open, and an update to Closedhand waits while
   it works. `scripts/test-closedhand-code.js` checks.
 - Other coding apps (`webapp/coding-apps.js`): under it, or alone as Coding apps where there is no Mac app,
