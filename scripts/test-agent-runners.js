@@ -66,7 +66,7 @@ function harness(options = {}) {
     if(modules.has(name)) return modules.get(name).exports;
     const file=path.join(__dirname,"../lib",name+".js"); const module={exports:{}};modules.set(name,module);
     vm.runInNewContext(fs.readFileSync(file,"utf8"),{module,exports:module.exports,console:{log(){},warn(){},error(){}},process:{env:{}},
-      Date,JSON,Set,Map,Promise,AbortController,structuredClone,Buffer,setTimeout,clearTimeout,
+      Date,JSON,Set,Map,Promise,AbortController,structuredClone,Buffer,setTimeout:options.setTimeout||setTimeout,clearTimeout,
       setInterval:fn=>{intervals.push(fn);return {unref(){}};},clearInterval(){},
       require(request) {
         if(request==="../user-store")return stubs[request];
@@ -438,6 +438,23 @@ test("a task that stops before doing anything goes on, rather than answer from n
   await until(() => ["completed", "partial"].includes(plain.db.tables.agent_tasks[0].status));
   assert.equal(plain.calls.length, 2); assert.equal(plain.strongCalls.length, 1);
   assert.equal(plain.db.tables.agent_tasks[0].result, "Stay as you are, for these reasons.");
+});
+
+// It ran out of time twice in one task, waited for in full both times, and the
+// person had their answer after eight minutes (2026-12-25).
+test("the stronger model, out of time once, is waited for a minute the next time", async () => {
+  const usage = { input_tokens: 10, output_tokens: 5 }, say = (text) => ({ stop_reason: "end_turn", content: [{ type: "text", text }], usage });
+  const run = async (stronger) => {
+    const waits = [];
+    const h = harness({ model: () => say("Leave at nine."), stronger, verdict: { passed: false, status: "failed", feedback: "Say why" },
+      setTimeout: (fn, ms) => { if (h.strongCalls.length > waits.length) { waits.push(ms); if (stronger === never) return setTimeout(fn, 1); } return setTimeout(fn, ms); } });
+    await h.load("agents").startAgent("user", "web", "self", "When should I leave?", null, null, { thought: true });
+    await until(() => h.db.tables.agent_tasks[0].status === "partial");
+    return { waits, result: h.db.tables.agent_tasks[0].result };
+  };
+  const never = () => new Promise(() => {});
+  assert.deepEqual(await run(never), { waits: [200000, 60000, 60000], result: "Leave at nine." });
+  assert.deepEqual(await run(() => say("Leave at nine, for the traffic.")), { waits: [200000, 200000, 200000], result: "Leave at nine, for the traffic." }, "one that answers keeps its time");
 });
 
 // Asked to draft a reply, a task typed the email in its answer: no address, no
