@@ -51,6 +51,8 @@ test("the screen's socket takes the session, a page of the same address and a pa
   let session = true, configured = true, local = false;
   const handler = upgradeHandler({
     global,
+    // The real one, which leaves the screen's socket alone.
+    codePhones: require("../webapp/code-phone").createCodePhones({ file: () => "/nowhere", now: () => null }),
     passwordConfigured: async () => configured,
     hasAdminSession: async () => session,
     setupAllowed: () => local,
