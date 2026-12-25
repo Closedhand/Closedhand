@@ -60,7 +60,7 @@ test("pages read together in the hidden browser; a stopped one is read again vis
   assert.equal(out.pages[0].probe, undefined, "the probe stays between the bot and the browser");
   assert.equal(out.pages[1].read_in, "visible");
   assert.equal(out.pages[1].text, "prices");
-  assert.match(out.pages[2].needs_person, /www\.instagram\.com wants a person to show they are human\. Ask the person to open the Sandbox tab/);
+  assert.match(out.pages[2].needs_person, /www\.instagram\.com wants a person to show they are human\. Ask the person to open the sandbox computer/);
   assert.equal(engines.choose("u", { action: "outline", url: "https://shop.example.com/x" }), "visible", "and the shop stays visible");
 });
 

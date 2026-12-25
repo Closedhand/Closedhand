@@ -86,9 +86,9 @@ test("a reply that could not read something on a site they are signed out of say
   const reply = "The thread lives in their helpdesk, so I can't read it directly right now.";
   assert.equal(out.withSignInLine(reply, found), `${reply}\n\n[[next]]\n\nYou're signed out of fixtureair.example on Closedhand's sandbox computer. Sign in there at https://quiet-fixture-12.example/#sandbox and I can read it.`);
   assert.equal(out.withSignInLine("Nathan answered on 21 November.", found), "Nathan answered on 21 November.", "a reply that read it says nothing more");
-  assert.equal(out.withSignInLine("I couldn't see it. Sign in on the Sandbox tab and I'll look.", found), "I couldn't see it. Sign in on the Sandbox tab and I'll look.", "nor one that already asks");
+  assert.equal(out.withSignInLine("I couldn't see it. Sign in on the sandbox computer and I'll look.", found), "I couldn't see it. Sign in on the sandbox computer and I'll look.", "nor one that already asks");
   assert.equal(out.withSignInLine(reply, out.foundIn([turn[0]])), reply, "no signed-out page seen: nothing");
-  assert.equal(out.withSignInLine(reply, { site: "fixtureair.example", sign_in_at: null }).split("\n").pop(), "You're signed out of fixtureair.example on Closedhand's sandbox computer. Sign in there on the Sandbox tab of the web chat and I can read it.");
+  assert.equal(out.withSignInLine(reply, { site: "fixtureair.example", sign_in_at: null }).split("\n").pop(), "You're signed out of fixtureair.example on Closedhand's sandbox computer. Sign in there (the cube at the top of the web chat) and I can read it.");
   assert.match(read("lib/tools/handlers.js"), /else if \(page && wall\.offersSignIn\(parsed\.outline\)\) parsed\.signed_out = await wall\.signedOut\(page\);/);
   assert.match(read("lib/engine.js"), /finalText = require\("\.\/signed-out"\)\.withSignInLine\(finalText, require\("\.\/signed-out"\)\.foundIn\(messages\)\);/);
   assert.match(read("lib/task-delivery.js"), /const signedIn = marked && report \? require\("\.\/signed-out"\)\.withSignInLine\(shown, require\("\.\/signed-out"\)\.foundIn\(row\.messages\)\) : shown;\n[\s\S]{0,120}?const withDraft = signedIn \? await require\("\.\/signed-out"\)\.withSandboxLink\(signedIn\) : signedIn;/);

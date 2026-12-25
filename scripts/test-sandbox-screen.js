@@ -97,7 +97,7 @@ test("every tool the screen watch runs is installed by the image itself, whichev
 });
 
 // Asleep after 15 minutes unused, the sandbox computer took 15 to 40 seconds
-// to start once the Sandbox tab was opened. The web chat wakes it as it
+// to start once it was opened. The web chat wakes it as it
 // opens, and again on coming back after ten minutes or more.
 test('the web chat wakes the sandbox computer as it opens, and on coming back after a while', () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'webapp/views/index.html'), 'utf8');

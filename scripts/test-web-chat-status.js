@@ -242,10 +242,10 @@ test("a running live line is drawn up from behind the message box, apart from th
 });
 
 // Signing in on the sandbox computer meant leaving the conversation for the
-// Sandbox tab and finding the way back, and watching a task meant a second
+// home page and finding the way back, and watching a task meant a second
 // window (2026-12-08). A link to it, or Watch on a task's line while the task
 // works there, opens it beside the conversation, as a page opens.
-test("the sandbox computer opens beside the conversation, from a link or Watch", () => {
+test("the sandbox computer opens beside the conversation, from a link or Watch", async () => {
   const page = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "webapp", "views", "index.html"), "utf8");
   const block = page.slice(page.indexOf("  var _sandboxFor = null"), page.indexOf("  window.openSandbox = openSandbox;"));
   const still = page.slice(page.indexOf("  function besideStill()"), page.indexOf("\n", page.indexOf("  function besideStill()")) + 1);
@@ -350,11 +350,32 @@ test("the sandbox computer opens beside the conversation, from a link or Watch",
     assert.ok(!cls.has("sandbox-leaving"));
   }
   {
-    const { box, calls } = run([]);
-    box.open("task");
-    assert.deepEqual(calls, ["tab computers"], "away from a conversation it is the Sandbox tab");
+    // Away from a conversation it takes the whole page, and closed by the same
+    // button it goes back to where it was opened from.
+    for (const [from, back] of [[[], "chat"], [["library-active"], "library"], [["code-active"], "code"]]) {
+      const { box, calls, cls } = run(from);
+      box.toggle();
+      assert.deepEqual(calls, ["tab computers"]);
+      cls.clear(); cls.add("computers-active");
+      box.window.sandboxToggleShows();
+      box.open("task");
+      box.toggle();
+      assert.deepEqual(calls, ["tab computers", "tab computers", "tab " + back]);
+    }
+    const { box, toggle } = run(["computers-active"]);
+    box.window.sandboxToggleShows();
+    assert.equal(toggle.pressed, "true", "lit while it has the page");
+    // A message that sends them there opens it; one that only names it does not.
+    const { withSandboxLink } = require("../lib/signed-out");
+    const words = { "Sign in on my sandbox computer, then say go.": true, "Open the sandbox computer and close the tab.": true, "It's on the sandbox computer: sign in there.": true,
+      "I ran it on my sandbox computer.": false, "I opened it on the sandbox computer.": false, "You're signed in on the sandbox computer now.": false };
+    for (const [said, sends] of Object.entries(words)) {
+      assert.equal(box.window.sendsToSandbox(said), sends, said);
+      assert.equal(await withSandboxLink(said, "https://amber-fox-42.closedhand.ai/#sandbox") !== said, sends, "its link goes with the same words: " + said);
+    }
   }
   assert.match(page, /<button type="button" class="device-toggle sandbox-toggle" id="sandboxToggle"[^>]*onclick="toggleSandbox\(\)"/, "always reachable from the header");
+  assert.doesNotMatch(page, /tabComputers|\.sandbox-toggle \{ display: none/, "no tab of its own, and its button shows everywhere");
   assert.match(page, /body\.chat-active\.sandbox-beside \.computers-view \{ display: flex !important;[^}]*position: fixed;/, "shown over the rule that hides the tab in a conversation");
   assert.match(page, /<button type="button" class="sandbox-close" onclick="closeSandbox\(\)" aria-label="Close sandbox computer"/);
   assert.match(page, /body\.appendChild\(frame\);\n\s*closeSandbox\(\);\n\s*clearTimeout\(panel\._leave\);\n\s*panel\.classList\.remove\('leaving'\);\n\s*panel\.classList\.add\('active'\);/, "a page opened gives the place beside the chat to the page");
@@ -387,7 +408,7 @@ test("the sandbox computer opens beside the conversation, from a link or Watch",
   // Stop halts the task as the dashboard's Stop does.
   assert.match(page, /fetch\('\/api\/agents\/' \+ encodeURIComponent\(line\.dataset\.task\) \+ '\/stop', \{ method: 'POST' \}\)/);
   // A message sending them to the sandbox computer opens it beside the chat.
-  assert.match(page, /if \(role === 'bot' && ts === undefined && typeof text === 'string' && \/#sandbox\\b\|\\bSandbox tab\\b\/\.test\(text\)\) openSandbox\('task'\);/);
+  assert.match(page, /if \(role === 'bot' && ts === undefined && typeof text === 'string' && sendsToSandbox\(text\)\) openSandbox\('task'\);/);
   assert.match(page, /if \(msg\.sandbox\) \{\n\s*line\.querySelector\('\.agent-live-watch'\)\.hidden = false;\n\s*if \(window\.monCheckSandbox\) window\.monCheckSandbox\(true\);/, "a task there means it runs: a screen still waiting looks again");
   assert.match(page, /\.agent-live\.done \.agent-live-watch, \.agent-live\.done \.agent-live-stop \{ display: none; \}/);
   // Over to them (a sign-in): the stroke draws once and stands still, never

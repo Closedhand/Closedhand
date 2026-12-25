@@ -204,7 +204,7 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   link, a sign-in coming back) is the dashboard as a page of its own, under the panel's bar with "Web chat"
   where the panel has its close, so a link that names the dashboard lands on it and nothing shows first. Never bare "chat" where it could
   mean either kind. A message shown in every place they talk to Closedhand names each place,
-  never "here", which reads true only where it was sent. The sandbox is "Closedhand's sandbox computer", as on the Sandbox tab,
+  never "here", which reads true only where it was sent. The sandbox is "Closedhand's sandbox computer", as its window says,
   or "the sandbox computer"; never "cloud computer", since on self-host it runs on the
   person's own machine.
 - A page the sandbox computer is signed out of is read once in the browser on the person's Mac before

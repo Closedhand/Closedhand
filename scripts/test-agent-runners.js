@@ -609,7 +609,7 @@ test("completed task delivery leads with the answer and remains idempotent", asy
 // the person. "ok logged in", after "sign in, then say the word and I'll send
 // it", was taken for chat and answered with no tools (report 12135102).
 test("a task's unfinished result is marked in the conversation, so the answer to it is never taken for chat", async () => {
-  const said = "The DM didn't go out. Sign in on the Sandbox tab, then say the word and I'll send it.";
+  const said = "The DM didn't go out. Sign in on the sandbox computer, then say the word and I'll send it.";
   const h = harness({tables: {agent_tasks: [row({platform:"telegram",chat_id:"phone",status:"partial",delivery_status:"pending",result:said})]}});
   await h.load("task-delivery", true).deliverFinished();
   assert.equal(h.store.conversations.length, 1);

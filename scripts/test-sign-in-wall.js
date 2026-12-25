@@ -115,7 +115,7 @@ test('the browser tool attaches the note on each of its return paths, and says s
   assert.match(handlers, /const opened = await wall\.openForPerson\(userId, page\.url\);\n\s+return \{ sign_in_needed: await wall\.signInNote\(page, \{ opened \}\), sign_in_site: wall\.siteOf\(page\.url\), sign_in_url: page\.url, sign_in_opened: opened \};/, "the page waits in the visible browser, where the person signs in, and is said to be there only when it is");
   assert.doesNotMatch(handlers, /engine === "headless" \? await wall\.openForPerson/, "never assumed open without asking the browser");
   const defs = fs.readFileSync(path.join(__dirname, '..', 'lib', 'tools', 'definitions.js'), 'utf8');
-  assert.match(defs, /A page that asks to sign in means the person signs in there themselves, once, on the Sandbox tab of the web chat/);
+  assert.match(defs, /A page that asks to sign in means the person signs in there themselves, once, on the sandbox computer/);
   // The site the person signs in to is worked where they signed in from then on.
   assert.match(handlers, /const wall = require\("\.\.\/sign-in-wall"\), engines = require\("\.\.\/browse-engine"\);\n\s+engines\.moveToVisible\(userId, engines\.hostOf\(page\.url\)\);\n\s+const opened = /);
   const engines = require('../lib/browse-engine');
@@ -219,8 +219,8 @@ test('the page is said to be open only when the visible browser says it is', asy
 test('"it isn\'t open" is understood: the page is opened again and the job goes on waiting', async () => {
   for (const t of ["it doesn't have it open", "you don't have the delays page open", "there's no delays page", "It's not open", "I can't see it", "the sandbox browser is blank", "it's on a different page", "there is no page open on it, it is on the help page"]) assert.equal(signInAnswer(t), 'missing', t);
   for (const t of ["I don't have an account", "I don't have time for this now, do the other one instead please"]) assert.notEqual(signInAnswer(t), 'missing', t);
-  assert.equal(await reopenedReply(true, 'https://delays.example.co.uk/login'), "Sorry, it wasn't there. It's open now on [the Sandbox tab](https://bright-river-12.closedhand.ai/#sandbox), and I'll carry on as soon as you're in.");
-  assert.equal(await reopenedReply(false, 'https://delays.example.co.uk/login'), "I couldn't open it there myself. Go to delays.example.co.uk in the browser on [the Sandbox tab](https://bright-river-12.closedhand.ai/#sandbox) and sign in, and I'll carry on as soon as you're in.");
+  assert.equal(await reopenedReply(true, 'https://delays.example.co.uk/login'), "Sorry, it wasn't there. It's open now on [the sandbox computer](https://bright-river-12.closedhand.ai/#sandbox), and I'll carry on as soon as you're in.");
+  assert.equal(await reopenedReply(false, 'https://delays.example.co.uk/login'), "I couldn't open it there myself. Go to delays.example.co.uk in the browser on [the sandbox computer](https://bright-river-12.closedhand.ai/#sandbox) and sign in, and I'll carry on as soon as you're in.");
 
   const opened = [];
   const wall = { ...require('../lib/sign-in-wall'), openForPerson: async (userId, url) => { opened.push(url); return true; } };
@@ -261,23 +261,23 @@ test('the same sign-in asked again says where things stand, and ends the older w
   assert.match(chat, /if \(msg\.done\) \{ if \(line\) \{ if \(msg\.quiet\) line\.remove\(\); else finishLive\(line\); \} return; \}/, 'a replaced wait goes quietly, never "Done"');
 });
 
-// "Sign in once on the Sandbox tab in the web chat" went with no link, and the
+// "Sign in once on the sandbox computer in the web chat" went with no link, and the
 // person had to find the tab (report 76615f03): a reply that sends them there
 // carries its link, whatever words the LLM chose.
-test("a reply that sends the person to the Sandbox tab carries its link, once", async () => {
+test("a reply that sends the person to the sandbox computer carries its link, once", async () => {
   const { withSandboxLink } = require("../lib/signed-out");
   const link = "https://amber-fox-42.closedhand.ai/#sandbox";
-  assert.equal(await withSandboxLink("Sign in once on the Sandbox tab in the web chat, then say go.", link),
-    `Sign in once on the Sandbox tab (${link}) in the web chat, then say go.`);
-  assert.equal(await withSandboxLink("Open the Sandbox tab, then the sandbox tab again.", link), `Open the Sandbox tab (${link}), then the sandbox tab again.`, "the first time only");
-  const linked = `It's open on the Sandbox tab (${link}).`;
+  assert.equal(await withSandboxLink("Sign in once on the sandbox computer in the web chat, then say go.", link),
+    `Sign in once on the sandbox computer (${link}) in the web chat, then say go.`);
+  assert.equal(await withSandboxLink("Open the sandbox computer, then the sandbox computer again.", link), `Open the sandbox computer (${link}), then the sandbox computer again.`, "the first time only");
+  const linked = `Sign in on the sandbox computer (${link}).`;
   assert.equal(await withSandboxLink(linked, link), linked, "already linked");
   assert.equal(await withSandboxLink("Done, it's posted.", link), "Done, it's posted.");
-  assert.equal(await withSandboxLink("Sign in on the Sandbox tab.", null), "Sign in on the Sandbox tab.", "no public address: the words alone");
-  // The dashboard has no Sandbox tab (report ea276567).
-  assert.equal(await withSandboxLink("Sign in on the [Sandbox tab](/dashboard#sandbox) and say the word.", link), `Sign in on the [Sandbox tab](${link}) and say the word.`);
+  assert.equal(await withSandboxLink("Sign in on the sandbox computer.", null), "Sign in on the sandbox computer.", "no public address: the words alone");
+  // The dashboard has no sandbox tab (report ea276567).
+  assert.equal(await withSandboxLink("Sign in on the [sandbox computer](/dashboard#sandbox) and say the word.", link), `Sign in on the [sandbox computer](${link}) and say the word.`);
   assert.equal(await withSandboxLink("Sign in at https://amber-fox-42.closedhand.ai/dashboard#sandbox, then say go.", link), `Sign in at ${link}, then say go.`);
-  assert.equal(await withSandboxLink("Sign in on the [Sandbox tab](/dashboard#sandbox).", null), "Sign in on the [Sandbox tab](/#sandbox).", "no public address: the web chat's own");
+  assert.equal(await withSandboxLink("Sign in on the [sandbox computer](/dashboard#sandbox).", null), "Sign in on the [sandbox computer](/#sandbox).", "no public address: the web chat's own");
   const fs = require("node:fs"), path = require("node:path");
   const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
   assert.match(read("lib/engine.js"), /finalText = await require\("\.\/signed-out"\)\.withSandboxLink\(finalText\);/, "chat replies");
@@ -321,7 +321,7 @@ test('signed in is read from the browser: on the site, off the sign-in page, no 
 // ended on its own "tell me when you're in" and never saw them sign in.
 test('a job whose answer asks them to sign in to a site it found signed out waits and watches, the site open for them', async () => {
   const { asksToSignIn } = require('../lib/signed-out');
-  assert.equal(asksToSignIn("Instagram's signed out on the sandbox computer. Sign in on the Sandbox tab, then tell me you're in."), true);
+  assert.equal(asksToSignIn("Instagram's signed out on the sandbox computer. Sign in on the sandbox computer, then tell me you're in."), true);
   assert.equal(asksToSignIn('Log back in there and I can read it.'), true);
   assert.equal(asksToSignIn("You're signed in to Instagram, and the DM is sent."), false, 'saying someone is signed in asks nothing');
   assert.equal(await signInQuestion('instagram.com', { url: 'https://www.instagram.com/', opened: true, signInPage: false }),

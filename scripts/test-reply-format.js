@@ -43,13 +43,13 @@ test("a table shows as a table, not pipes", () => {
 test("a link to the web chat's own tab opens that tab here", () => {
   const style = 'style="color:var(--accent);text-decoration:underline;text-underline-offset:0.1875rem"';
   box.location = { origin: "https://amber-fox-42.closedhand.ai", port: "" };
-  assert.equal(formatReply("Sign in on the [Sandbox tab](/dashboard#sandbox)."), `Sign in on the <a href="/dashboard#sandbox" data-place="#sandbox" ${style}>Sandbox tab</a>.`);
-  assert.equal(formatReply("Sign in on the [Sandbox tab](/#sandbox)."), `Sign in on the <a href="/#sandbox" data-place="#sandbox" ${style}>Sandbox tab</a>.`);
-  assert.equal(formatReply("Sign in on the [Sandbox tab](https://amber-fox-42.closedhand.ai/#sandbox)."),
-    `Sign in on the <a href="https://amber-fox-42.closedhand.ai/#sandbox" data-place="#sandbox" target="_blank" rel="noopener" ${style}>Sandbox tab</a>.`, "a new tab only if the click is not handled here");
+  assert.equal(formatReply("Sign in on the [sandbox computer](/dashboard#sandbox)."), `Sign in on the <a href="/dashboard#sandbox" data-place="#sandbox" ${style}>sandbox computer</a>.`);
+  assert.equal(formatReply("Sign in on the [sandbox computer](/#sandbox)."), `Sign in on the <a href="/#sandbox" data-place="#sandbox" ${style}>sandbox computer</a>.`);
+  assert.equal(formatReply("Sign in on the [sandbox computer](https://amber-fox-42.closedhand.ai/#sandbox)."),
+    `Sign in on the <a href="https://amber-fox-42.closedhand.ai/#sandbox" data-place="#sandbox" target="_blank" rel="noopener" ${style}>sandbox computer</a>.`, "a new tab only if the click is not handled here");
   assert.match(formatReply("[File Search](/#library)"), /<a href="\/#library" data-place="#library" /);
   assert.match(formatReply("[the conversation](/#project/4f0c9a2e-7b1d-4e8a-9c3f-6a5b2d1e8f07)"), /data-place="#project\/4f0c9a2e-7b1d-4e8a-9c3f-6a5b2d1e8f07"/);
-  assert.match(formatReply("[Sandbox tab](https://other.closedhand.ai/#sandbox)"), /href="https:\/\/other\.closedhand\.ai\/#sandbox" data-place="#sandbox" target="_blank"/, "another address opens as a page");
+  assert.match(formatReply("[sandbox computer](https://other.closedhand.ai/#sandbox)"), /href="https:\/\/other\.closedhand\.ai\/#sandbox" data-place="#sandbox" target="_blank"/, "another address opens as a page");
   assert.match(formatReply("https://example.com/"), /<a href="https:\/\/example\.com\/" title="https:\/\/example\.com\/" target="_blank"/, "the root of an address names no place");
 });
 

@@ -90,7 +90,7 @@ test("the card is typed into the page's own frames and a payment company's, neve
 test("the result says where the card was not typed, and the question comes first", () => {
   const handlers = read("lib/tools/handlers.js");
   assert.match(handlers, /if \(action === "fill_card" && Array\.isArray\(parsed\.not_typed_into\) && parsed\.not_typed_into\.length\) \{/);
-  assert.match(handlers, /they can type the card there themselves on the Sandbox tab if they trust it/);
+  assert.match(handlers, /they can type the card there themselves on the sandbox computer if they trust it/);
   const engine = read("lib/engine.js");
   assert.match(engine, /const cardFillCard = !needsConfirmation && require\("\.\/send-gate"\)\.cardFill\(block\.name, block\.input\)\n\s*\? await require\("\.\/send-gate"\)\.cardFillCard\(userId, block\.input\) : null;\n\s*if \(cardFillCard\) needsConfirmation = true;/);
   assert.match(engine, /\} else if \(cardFillCard\) \{\n\s*confirmSummary = cardFillCard;/);

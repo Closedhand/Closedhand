@@ -1537,8 +1537,8 @@
   body.sandbox-beside .computers-view .mon-area { display: flex; width: 100%; max-width: none; margin: 0; flex: 1; min-height: 0; opacity: 1; animation: none; }
   body.sandbox-beside #monCloudWrap { align-self: stretch; }
   body.sandbox-beside .computers-view .mon { height: 100%; min-height: 0; border: 0; border-radius: 0; box-shadow: none; }
-  .sandbox-close, .sandbox-resize-handle { display: none; }
-  body.sandbox-beside .sandbox-close { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; background: none; color: rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0))); font-size: 1.25rem; cursor: pointer; }
+  .sandbox-resize-handle { display: none; }
+  .sandbox-close { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; background: none; color: rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0))); font-size: 1.25rem; cursor: pointer; }
   body.sandbox-beside .sandbox-resize-handle { display: flex; }
   /* What opens beside the conversation (a page, the sandbox computer) slides
      in from the right and back out, the conversation easing over to make
@@ -1550,11 +1550,18 @@
   .page.beside-moving { transition: width var(--beside-t) cubic-bezier(0.16,1,0.3,1); }
   body.beside-sizing { --beside-t: 0s; }
   body.beside-sizing .page { transition: none !important; }
-  /* The header's way to it, in a conversation: lit while it is open. */
-  .header-right .sandbox-toggle { display: none; }
-  body.chat-active .sandbox-toggle { display: inline-grid; }
+  /* The header's way to it, everywhere: lit while it is open. */
   .sandbox-toggle[aria-pressed="true"] { color: var(--fg); }
-  @media (max-width: 389px) { body.chat-active .sandbox-toggle { display: none; } }
+  /* A phone's header has room for a few of its buttons: light or dark gives
+     way in a conversation, and to a running task on the home page. In a
+     conversation its own line says what is running. */
+  @media (max-width: 480px) {
+    .header-right { gap: 0.375rem; }
+    .header-right #dashboardLink { padding-left: 0.75rem; padding-right: 0.75rem; }
+    body.chat-active .header-right :is(.theme-toggle, .agents-working), .header-right:has(.agents-working:not([hidden])) .theme-toggle { display: none; }
+    body.computers-active .sandbox-close { display: none; }
+  }
+  @media (max-width: 340px) { body.chat-active #deviceToggle, .header-right:has(.agents-working:not([hidden])) #deviceToggle { display: none; } }
   @media (prefers-reduced-motion: reduce) { .page-panel.active, .page-panel.active.leaving, body.chat-active.sandbox-beside .computers-view, body.chat-active.sandbox-beside.sandbox-leaving .computers-view { animation: none; } :root { --beside-t: 0s; } }
   @media (max-width: 899px) { body.chat-active.sandbox-beside .computers-view { width: 100vw; min-width: 0; } body.sandbox-beside .sandbox-resize-handle { display: none; } }
 
@@ -2516,7 +2523,7 @@
       <button type="button" class="device-toggle" id="deviceToggle" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="deviceSheet"><span class="on"><svg data-icon="computer" viewBox="0 0 480 480" aria-hidden="true"><path transform="translate(0.000000,480.000000) scale(0.100000,-0.100000)" fill="currentColor" d="M3165 3823 c-736 -14 -858 -20 -1270 -67 -549 -62 -545 -61 -645 -41 -164 33 -257 11 -316 -78 -52 -78 -56 -103 -65 -412 -17 -561 -27 -1419 -18 -1478 18 -110 86 -210 177 -260 108 -58 54 -56 1390 -57 l1227 -1 70 21 c60 19 78 31 135 89 49 48 73 82 91 126 l24 60 -3 840 c-2 462 -7 874 -11 915 -18 156 -80 254 -199 312 l-66 33 -176 1 c-96 0 -251 -1 -345 -3z m-1275 -279 c391 -45 420 -46 845 -55 242 -5 521 -13 620 -17 l180 -7 -3 -790 c-2 -434 -6 -792 -9 -795 -2 -3 -512 -6 -1133 -8 l-1128 -3 -6 73 c-6 82 -21 1045 -21 1380 0 119 3 220 8 224 4 4 38 18 75 30 49 17 81 22 117 18 28 -3 232 -25 455 -50z M1795 1384 c-601 -17 -1088 -58 -1175 -98 -49 -23 -154 -109 -158 -130 -4 -18 34 -66 51 -66 6 0 28 -15 51 -33 62 -51 74 -55 187 -66 578 -57 2137 -68 3014 -20 254 13 317 22 376 53 84 43 190 117 186 129 -4 15 -160 122 -207 143 -58 27 -238 46 -655 70 -242 14 -1386 26 -1670 18z"/></svg></span><span class="off"><svg data-icon="computeroff" viewBox="0 0 480 480" aria-hidden="true"><path transform="translate(0.000000,480.000000) scale(0.100000,-0.100000)" fill="currentColor" d="M931 4116 c-9 -10 -4 -27 20 -72 18 -33 49 -93 71 -135 21 -42 49 -87 61 -100 13 -13 30 -36 39 -50 l17 -27 -54 -4 c-64 -5 -114 -36 -151 -91 -52 -78 -56 -103 -65 -412 -17 -561 -27 -1419 -18 -1478 18 -110 86 -210 177 -260 108 -59 68 -57 1242 -57 l1076 0 30 -31 29 -30 -165 8 c-257 13 -1542 9 -1805 -5 -468 -25 -747 -55 -815 -86 -49 -23 -154 -109 -158 -130 -4 -18 34 -66 51 -66 6 0 28 -15 51 -33 62 -51 74 -55 187 -66 578 -57 2137 -68 3014 -20 254 13 317 22 376 53 84 43 190 117 186 129 -4 15 -159 122 -207 144 -37 16 -211 42 -292 43 -43 0 -49 3 -87 49 -23 27 -41 51 -41 53 0 3 19 11 42 17 62 19 168 128 199 206 l24 60 -3 840 c-2 462 -7 874 -11 915 -18 156 -80 254 -199 312 l-67 33 -370 -3 c-762 -6 -985 -16 -1380 -61 -198 -22 -372 -42 -388 -44 -23 -3 -44 12 -140 104 -61 60 -115 109 -119 109 -4 0 -22 14 -40 30 -18 17 -67 48 -108 69 -41 21 -101 52 -134 69 -68 37 -61 36 -75 18z m563 -770 c136 -146 221 -238 381 -410 178 -193 480 -509 789 -826 l229 -235 -813 -3 c-447 -1 -815 0 -818 3 -10 10 -37 1579 -27 1633 4 27 13 43 28 50 24 12 4 31 231 -212z m526 183 c234 -27 317 -32 710 -40 245 -5 526 -13 625 -17 l180 -7 -3 -790 c-2 -434 -5 -791 -6 -793 -2 -1 -46 -5 -98 -9 l-94 -6 -49 59 c-27 33 -77 88 -111 124 -34 36 -122 130 -195 210 -195 211 -476 502 -792 820 -100 101 -290 284 -325 314 -20 17 -68 64 -106 103 l-68 72 33 -5 c19 -2 153 -18 299 -35z"/></svg></span></button>
       <!-- While a task is working: how many, in words ("1 task running"); it opens Agents, where each one is. -->
       <button type="button" class="agents-working" id="agentIndicator" hidden onclick="openDashSlide('#agents')"><span class="agent-live-dot" aria-hidden="true"></span><span id="agentCount"></span></button>
-      <!-- The sandbox computer beside the conversation, whenever they want it (openSandbox). -->
+      <!-- The sandbox computer, whenever they want it: beside a conversation, or the whole page away from one (openSandbox). -->
       <button type="button" class="device-toggle sandbox-toggle" id="sandboxToggle" aria-pressed="false" aria-label="Sandbox computer" title="Sandbox computer" onclick="toggleSandbox()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg></button>
       <a href="#" id="dashboardLink" class="deep" onclick="openDashSlide();return false;">Dashboard</a>
       <a href="https://closedhand.com/privacy" class="legal" target="_blank" rel="noopener">Privacy</a>
@@ -2529,7 +2536,6 @@
     <button class="page-tab active" onclick="switchPageTab('chat')" id="tabChat"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg> Chat</button>
     <!-- Closedhand Code (code-tab.js): only on the Mac running Closedhand, with the subscription. -->
     <button class="page-tab" onclick="switchPageTab('code')" id="tabCode" hidden><svg viewBox="0 0 24 24"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/></svg> Code</button>
-    <button class="page-tab" onclick="switchPageTab('computers')" id="tabComputers"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg> Sandbox</button>
     <button class="page-tab" onclick="switchPageTab('library')" id="tabLibrary"><svg viewBox="0 0 24 24"><path d="M3 17.5V6a2 2 0 012-2h4l2 2h7a2 2 0 012 2v1.5"/><path d="M6.6 9.5h13.7a1.2 1.2 0 011.15 1.52l-2 7.5A2 2 0 0117.5 20H4.6a1.6 1.6 0 01-1.55-2l1.9-7A2 2 0 016.6 9.5z"/></svg> File Search</button>
   </div>
 
@@ -3700,7 +3706,7 @@ var weatherGlyph = (function() {
     if (hasMessages) return;
     hasMessages = true;
     window._chatModeActive = true;
-    // Ensure Chat tab is active (user may be on the Sandbox tab)
+    // Ensure Chat tab is active (user may have the sandbox computer open)
     if (typeof switchPageTab === 'function') switchPageTab('chat');
     document.body.classList.add('chat-active');
 
@@ -4371,7 +4377,7 @@ var weatherGlyph = (function() {
       // opens it here (openPlace) when the address is one of its own, and
       // otherwise goes as a link goes. The sandbox computer opens beside the
       // conversation, a conversation or File Search as its tab, anything else
-      // in the dashboard panel at its tab: the dashboard has no Sandbox tab,
+      // in the dashboard panel at its tab: the dashboard has no sandbox tab,
       // and "/dashboard#sandbox" opened it at its first tab (report ea276567).
       var own = href.match(/^(https?:\/\/[^\/\s?#]+)?\/(dashboard)?(#[\w\/-]+)?$/);
       if (own && (own[2] || own[3])) {
@@ -4705,7 +4711,7 @@ var weatherGlyph = (function() {
     if (role === 'bot' && ts === undefined && typeof text === 'string') sandboxDoneWith(text);
     // One that sends them there (a sign-in, a check only they can pass)
     // opens it beside the chat, so they need not find the link (2026-12-09).
-    if (role === 'bot' && ts === undefined && typeof text === 'string' && /#sandbox\b|\bSandbox tab\b/.test(text)) openSandbox('task');
+    if (role === 'bot' && ts === undefined && typeof text === 'string' && sendsToSandbox(text)) openSandbox('task');
     var parts = role === 'bot' && typeof text === 'string' ? followOnParts(text) : [text];
     if (parts.length < 2) return addOneMessage(text, role, fileInfo, ts, text, via, visuals);
     var live = ts === undefined, first = null;
@@ -5853,9 +5859,9 @@ var weatherGlyph = (function() {
   // The sandbox computer beside the conversation, as a page opens: a sign-in
   // Closedhand asks for, or Watch on a task's line, opens it there, with the
   // conversation still in view and the box still there to write in. Before,
-  // signing in meant leaving the conversation for the home page's Sandbox
-  // tab and finding the way back (2026-12-08). Away from a conversation it is
-  // the Sandbox tab, as it was. Asked for again while it is open, it looks at
+  // signing in meant leaving the conversation for the home page and finding
+  // the way back (2026-12-08). Away from a conversation it takes the whole
+  // page, opened and closed by the same button in the header. Asked for again while it is open, it looks at
   // the sandbox computer at once, so a screen still waiting connects now.
   //
   // It slides in from the right and back out, the conversation easing over
@@ -5867,8 +5873,22 @@ var weatherGlyph = (function() {
   // brings it back whenever they want it, working or not.
   var _sandboxFor = null, _sandboxLeave = null;
   function sandboxOpen() { return document.body.classList.contains('sandbox-beside') && !document.body.classList.contains('sandbox-leaving'); }
+  // The whole page, away from a conversation. Closed, it goes back to the tab
+  // it was opened from.
+  var _tabBefore = 'chat';
+  function sandboxFull() { return document.body.classList.contains('computers-active') && !document.body.classList.contains('chat-active'); }
+  // Words in a message that send the person there: its link, or being asked to
+  // open it or sign in on it. lib/signed-out.js reads a reply the same way.
+  var SENDS_TO_SANDBOX = /\b(?:sign|log) (?:back )?in\b[^.\n]*\bsandbox (?:computer|tab)\b|\bsandbox (?:computer|tab)\b[^.\n]*\b(?:sign|log) (?:back )?in\b|\b(?:open|go to) (?:(?:the|my|closedhand['\u2019]s) )?sandbox (?:computer|tab)\b/i;
+  function sendsToSandbox(text) { return /#sandbox\b/.test(text) || SENDS_TO_SANDBOX.test(text); }
+  window.sendsToSandbox = sendsToSandbox;
   function openSandbox(why) {
-    if (!document.body.classList.contains('chat-active')) { switchPageTab('computers'); return; }
+    var on = document.body.classList;
+    if (!on.contains('chat-active')) {
+      if (!sandboxFull()) _tabBefore = on.contains('library-active') ? 'library' : on.contains('code-active') ? 'code' : 'chat';
+      switchPageTab('computers');
+      return;
+    }
     _sandboxFor = why === 'person' || _sandboxFor === 'person' ? 'person' : 'task';
     if (sandboxOpen()) { if (window.monCheckSandbox) window.monCheckSandbox(); return; }
     var back = document.body.classList.contains('sandbox-leaving');
@@ -5881,6 +5901,7 @@ var weatherGlyph = (function() {
     sandboxToggleShows();
   }
   function closeSandbox() {
+    if (sandboxFull()) { switchPageTab(_tabBefore); return; }
     if (!sandboxOpen()) return;
     _sandboxFor = null;
     document.body.classList.add('sandbox-leaving');
@@ -5891,13 +5912,13 @@ var weatherGlyph = (function() {
       sandboxStop();
     }, besideStill() ? 0 : 600);
   }
-  function toggleSandbox() { if (sandboxOpen()) closeSandbox(); else openSandbox('person'); }
+  function toggleSandbox() { if (sandboxOpen() || sandboxFull()) closeSandbox(); else openSandbox('person'); }
   // Watch on a task's line says Watching while the sandbox computer is beside
   // the chat, and closes it; Watch again once it is away.
   function sandboxToggleShows() {
     var open = sandboxOpen();
     var b = document.getElementById('sandboxToggle');
-    if (b) b.setAttribute('aria-pressed', open ? 'true' : 'false');
+    if (b) b.setAttribute('aria-pressed', open || sandboxFull() ? 'true' : 'false');
     document.querySelectorAll('.agent-live-watch').forEach(function (w) {
       w.setAttribute('aria-pressed', open ? 'true' : 'false');
       w.title = open ? 'Close sandbox computer' : 'Open sandbox computer';
@@ -6156,15 +6177,15 @@ var weatherGlyph = (function() {
     if (/^[a-z]+$/.test(String(e.data.tab || ''))) { _dashTab = e.data.tab; rememberPlace(); }
   });
   // The place in the web chat an address names, as what opens it, or null:
-  // a conversation, the sandbox computer (beside a conversation, its tab
-  // away from one), File Search or Code. The one list of places: the address at
+  // a conversation, the sandbox computer (beside a conversation, the whole
+  // page away from one), File Search or Code. The one list of places: the address at
   // load (comeBack), the address changed by hand and a reply's link to this
   // dashboard (openPlace) all open through it.
   function placeIn(hash) {
     var m = /^#project\/([0-9a-f-]{36})$/i.exec(hash);
     if (hash === '#chat') return function () { window.openConversation(null); };
     if (m) return function () { window.openConversation(m[1]); };
-    // #computers: links in messages from before the tab was named Sandbox.
+    // #computers: links in messages from before it was #sandbox.
     if (hash === '#sandbox' || hash === '#computers') return function () { openSandbox(); };
     if (hash === '#library') return function () { switchPageTab('library'); };
     if (hash === '#code') return function () { window.codeTab.show(); };
@@ -6852,7 +6873,7 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape') clos
 
 <script>
 // === Page tab switching (Chat / Computers) ===
-// The sandbox computer in view: the Sandbox tab, or beside a conversation
+// The sandbox computer in view: the whole page, or beside a conversation
 // (openSandbox). Its screen and files are kept up to date only then.
 function sandboxInView() {
   return document.body.classList.contains('computers-active') || document.body.classList.contains('sandbox-beside');
@@ -6881,7 +6902,6 @@ function sandboxStop() {
 function switchPageTab(tab) {
   document.getElementById('tabChat').classList.toggle('active', tab === 'chat');
   document.getElementById('tabCode').classList.toggle('active', tab === 'code');
-  document.getElementById('tabComputers').classList.toggle('active', tab === 'computers');
   document.getElementById('tabLibrary').classList.toggle('active', tab === 'library');
   document.getElementById('viewChat').classList.toggle('active', tab === 'chat');
   document.getElementById('viewCode').classList.toggle('active', tab === 'code');
@@ -6891,6 +6911,7 @@ function switchPageTab(tab) {
   document.body.classList.toggle('library-active', tab === 'library');
   document.body.classList.toggle('code-active', tab === 'code');
   window.codeTab.seen(tab === 'code');
+  window.sandboxToggleShows();
   if (tab === 'computers') sandboxStart();
   else if (!document.body.classList.contains('sandbox-beside')) sandboxStop();
   if (tab === 'library') {
@@ -6901,9 +6922,9 @@ function switchPageTab(tab) {
 // The address's place (#sandbox, #library) opens with the rest on load, by
 // placeIn (comeBack).
 // The sandbox computer, woken as the web chat opens, and again on coming back
-// to it after ten minutes or more, so the Sandbox tab rarely waits for it:
+// to it after ten minutes or more, so the sandbox computer is rarely waited for:
 // asleep after 15 minutes unused (desktop/workspace/host.js), it took 15 to 40
-// seconds to start once the tab was opened (2026-12-01). Waking it holds its
+// seconds to start once it was opened (2026-12-01). Waking it holds its
 // memory for those 15 minutes; on other setups this answers at once.
 (function () {
   var woken = 0;
