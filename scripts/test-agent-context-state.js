@@ -133,8 +133,8 @@ const read = (f) => require("node:fs").readFileSync(require("node:path").join(__
 const harbour = (n) => Array.from({ length: n }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: "The Harbour Street lease ".repeat(40) }));
 test("chat condenses history only before a reply's first call", () => {
   const engine = read("lib/engine.js");
-  assert.match(engine, /if \(!historyChecked && !opts\.resume\) \{\n[\s\S]*?if \(foldReady\(userId, threadId\) && await timing\.time\("condense", applyFold\(userId, threadId, conversation\)\)\) \{\n\s*messages = \[\.\.\.conversation\];/, "never midway, where reloading the history would drop the reply's tool work");
-  assert.match(engine, /messages = \[\.\.\.conversation\];\n\s*if \(firstAttachmentContent\) messages\[messages\.length - 1\]/, "the message's attachment stays");
+  assert.match(engine, /if \(!historyChecked && !opts\.resume\) \{\n[\s\S]*?if \(foldReady\(userId, threadId\) && await timing\.time\("condense", applyFold\(userId, threadId, conversation\)\)\) \{\n\s*messages = require\("\.\/looked-up"\)\.withNotes\(userId, conversation\);/, "never midway, where reloading the history would drop the reply's tool work");
+  assert.match(engine, /messages = require\("\.\/looked-up"\)\.withNotes\(userId, conversation\);\n\s*if \(firstAttachmentContent\) messages\[messages\.length - 1\]/, "the message's attachment stays");
   assert.doesNotMatch(engine, /compressToolResponses|shouldCompressTools/);
 });
 test("condensing trims the history a reply holds, so the reply that follows is kept", async () => {

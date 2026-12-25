@@ -332,7 +332,7 @@ test('a tool the conversation no longer keeps is not announced again, and announ
   assert.equal(announced.withAnnouncements(conversation, defOf, new Set()).length, conversation.length, 'none kept, none announced');
   // Both requests built from the conversation, the reply's and the one kept ready, go by the kept list.
   const src = engineSrc;
-  assert.equal((src.match(/announced\.withAnnouncements\(\[?[^,]+, defOf, loadedTools\)/g) || []).length, 2);
+  assert.equal((src.match(/announced\.withAnnouncements\((?:messages|require\("\.\/looked-up"\)\.withNotes\(userId, conversation\)), defOf, loadedTools\)/g) || []).length, 2);
   assert.doesNotMatch(src, /withAnnouncements\([^)]*defOf\)/);
   // Condensing goes by the conversation's own size, as lib/conversation.js measures it.
   assert.match(src, /const sized = \(list\) => estimateContextTokens\(list\.filter\(\(m\) => !announced\.isAnnouncement\(m\)\), sizedSystem,/);
@@ -413,8 +413,8 @@ test('the main chat is kept ready every 55 minutes until midnight, and stops onc
 });
 test('the ping is the next message\'s request: the same system prompt, tools and marked conversation, the ask after the mark', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'lib', 'engine.js'), 'utf8');
-  assert.match(src, /require\("\.\/kept-tools"\)\.save\(userId, ctx\.activeThreadId\)[\s\S]{0,400}=== "offer"\) \{[\s\S]{0,300}keep\.note\(userId/, 'after each full reply in the main chat');
-  assert.match(src, /system: \[\{ type: "text", text: require\("\.\/prompt-steady"\)\.current\(`\$\{userId\}:full`\) \|\| buildSystemPrompt\(\), cache_control: \{ type: "ephemeral" \} \}\], tools: getAllTools\(\),\n\s+messages: withTurnContext\(withFiles\(\[\.\.\.announced\.withAnnouncements\(\[\.\.\.conversation\], defOf, loadedTools\), \{ role: "user", content: keep\.ASK \}\]\), ""\)/);
+  assert.match(src, /require\("\.\/kept-tools"\)\.save\(userId, ctx\.activeThreadId\)[\s\S]{0,700}=== "offer"\) \{[\s\S]{0,300}keep\.note\(userId/, 'after each full reply in the main chat');
+  assert.match(src, /system: \[\{ type: "text", text: require\("\.\/prompt-steady"\)\.current\(`\$\{userId\}:full`\) \|\| buildSystemPrompt\(\), cache_control: \{ type: "ephemeral" \} \}\], tools: getAllTools\(\),\n\s+messages: withTurnContext\(withFiles\(\[\.\.\.announced\.withAnnouncements\(require\("\.\/looked-up"\)\.withNotes\(userId, conversation\), defOf, loadedTools\), \{ role: "user", content: keep\.ASK \}\]\), ""\)/);
   assert.match(src, /const systemPrompt = \[\{ type: "text", text: systemText, cache_control: \{ type: "ephemeral" \} \}\];/, 'set out as a reply sets out its own');
   assert.match(src, /let maxTokens = deepThink \? 16000 : \(isLight \? 256 : \(isQuick \? 2048 : 8192\)\);/, 'the same length a reply asks for');
   // The conversation's mark falls on the last reply, before the ask.

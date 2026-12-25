@@ -31,6 +31,6 @@ test("a page only read, a failed change, or none at all: no link added", () => {
 
 test("only this turn's steps: the last reply's page is not linked again", () => {
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "lib/engine.js"), "utf8");
-  assert.match(src, /const turnFrom = messages\.length;/);
+  assert.match(src, /let turnFrom = messages\.length;/);
   assert.match(src, /linkLast\(require\("\.\/page-link"\)\.withPageLink\(finalText, messages\.slice\(turnFrom\), deliverPlatform\)\)/);
 });
