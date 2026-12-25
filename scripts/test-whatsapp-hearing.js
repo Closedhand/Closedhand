@@ -26,7 +26,7 @@ test("an open connection that has heard nothing since is opened again, at most o
 
 test("whatever comes in is timed, and Closedhand writing in the self-chat expects something back", () => {
   assert.match(wa, /for \(const tag of \["CB:message", "CB:receipt", "CB:notification"\]\) sock\.ws\.on\(tag, heard\);/);
-  assert.match(wa, /if \(u\.connection === "open"\) \{\n\s*_open = true;\n\s*_catchingUp = true;\n\s*heard\(\);/, "opening counts as hearing, and starts the catch-up");
+  assert.match(wa, /if \(u\.connection === "open"\) \{\n\s*_open = true;\n\s*heard\(\);/, "opening counts as hearing");
   assert.match(wa, /noteCard\(message, last\);\n[^\n]*noteOffer\(message, last\);\n\s*afterWriting\(\);\n\s*return last;/);
   assert.match(wa, /setTimeout\(\(\) => reopenIfDeaf\(at - BEFORE_WRITING_MS, "since Closedhand wrote"\), ANSWER_MS\)/);
   assert.match(wa, /setInterval\(\(\) => reopenIfDeaf\(Date\.now\(\) - QUIET_MS, "for an hour"\), 5 \* 60 \* 1000\)\.unref\(\);/);
@@ -102,15 +102,13 @@ test("however long ago it was sent, what nothing answered is listed", () => {
 });
 
 test("a replay waits for the end of the catch-up; a live message is answered at once", () => {
-  assert.match(wa, /if \(away\) \{ _awaySaid\.set\(msg\.key\.id, \{ msg, text, kind, sentAt \}\); continue; \}\n\s*await takeTurn\(msg, text, kind, false\);/);
-  assert.match(wa, /if \(u\.receivedPendingNotifications && _sock === sock\) \{\n\s*_catchingUp = false;\n\s*answerAway\(\)/, "answered once WhatsApp says the backlog has all come");
+  assert.match(wa, /if \(away\) \{ _awaySaid\.set\(msg\.key\.id, \{ msg, text, kind, sentAt \}\); pickUpAway\(\); continue; \}\n\s*await takeTurn\(msg, text, kind, false\);/);
   assert.match(wa, /if \(away \|\| !USER_CONTENT\.some\(\(k\) => m\[k\]\)\) continue;/, "an old message of a kind it can't read gets no late notice");
 });
 
 test("a catch-up that stops before its end is opened again, so live messages are not held behind it", () => {
   assert.match(wa, /const CATCH_UP_QUIET_MS = 2 \* 60 \* 1000;/);
   assert.match(wa, /setInterval\(\(\) => \{ if \(_catchingUp\) reopenIfDeaf\(Date\.now\(\) - CATCH_UP_QUIET_MS, "for two minutes before the end of the catch-up"\); \}, 30 \* 1000\)\.unref\(\);/);
-  assert.match(wa, /if \(u\.connection === "close"\) \{\n\s*_catchingUp = false;/);
 });
 
 test("the WhatsApp library asks for every batch of the backlog, not just the first", () => {
@@ -119,4 +117,85 @@ test("the WhatsApp library asks for every batch of the backlog, not just the fir
   const [major, minor] = lock.packages["node_modules/@whiskeysockets/baileys"].version.split(".").map(Number);
   assert.ok(major > 7 || (major === 7 && minor >= 2), "Baileys 7.2.0 or later");
   assert.equal(fs.existsSync(path.join(__dirname, "..", "lib", "baileys-pairing-fix.js")), false, "the library carries the fixes once patched in by hand");
+});
+
+// The real file, with everything it calls stood in for and a connection whose
+// events are sent by hand, in any order.
+function linked({ me = "1555:7@s.whatsapp.net" } = {}) {
+  const EventEmitter = require("node:events"), real = require;
+  const socks = [], turns = [], lines = [], timers = [];
+  let clock = 1e12;
+  const anything = () => new Proxy(function () {}, { get: (t, k) => (k === "then" ? undefined : k === Symbol.toPrimitive ? () => "" : k === Symbol.iterator ? undefined : anything()), apply: () => anything(), construct: () => anything() });
+  const row = { data: { metadata: { handled: ["old"] } } };
+  const query = () => { const q = { select: () => q, eq: () => q, single: async () => row, upsert: async () => ({}), update: () => q, maybeSingle: async () => row, then: (ok) => Promise.resolve(row).then(ok) }; return q; };
+  const stand = {
+    "@whiskeysockets/baileys": { DisconnectReason: { loggedOut: 401 }, WAMessageStubType: { REVOKE: 1 }, proto: { Message: { ProtocolMessage: { Type: {} } } }, makeWASocket: () => { const s = { ev: new EventEmitter(), ws: new EventEmitter(), user: { id: me, lid: "99:7@lid" }, end: () => { s.ended = true; } }; socks.push(s); return s; } },
+    "../sealed-auth-state": { useSealedAuthState: async () => ({ state: { creds: { me: { id: me, lid: "99:7@lid" } } }, saveCreds() {} }) },
+    "../../user-store": { UserStore: class {}, supabase: { from: query, rpc: async () => ({ data: [] }) } },
+  };
+  const box = {
+    module: { exports: {} }, exports: {}, process: { env: {}, on() {} }, Buffer, URL, AbortController, __dirname: path.join(__dirname, "..", "lib", "platforms"),
+    console: { log: (l) => lines.push(String(l)), warn() {}, error() {}, info() {}, debug() {} },
+    require: (m) => stand[m] || (/^(node:)?(path|crypto|util|events)$/.test(m) ? real(m) : /^\.\.\/(whatsapp-quote|whatsapp-names|forwarded)$/.test(m) ? real(`../lib/${m.slice(3)}`) : m === "fs" ? { mkdirSync() {}, rmSync() {}, existsSync: () => false } : anything()),
+    Date: class extends Date { static now() { return clock; } },
+    setTimeout: (fn, ms) => { const t = { fn, at: clock + ms, unref() { return t; } }; timers.push(t); return t; },
+    clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
+    setInterval: () => ({ unref() {} }), clearInterval() {}, setImmediate, queueMicrotask,
+  };
+  box.global = box.globalThis = box;
+  vm.runInNewContext(wa.replace(/^#!.*/, "") + `
+    ingestMessages = async () => {};
+    takeTurn = async (msg, text, kind, away) => { _handled.add(msg.key.id); __turns.push([msg.key.id, away]); };
+    listAway = async (said) => { for (const s of said) { _handled.add(s.msg.key.id); __turns.push([s.msg.key.id, "listed"]); } };
+    updateConnMeta = async () => {}; openConversationIfNew = async () => {}; pinShortcuts = async () => {}; pairStoredIds = async () => {};
+    this.start = () => startSocket("u1");
+    this.stuck = () => _catchingUp && deaf({ open: _open, heardAt: _heardAt, since: Date.now() - CATCH_UP_QUIET_MS, reopenedAt: _reopenedAt, now: Date.now() });`,
+    Object.assign(box, { __turns: turns }));
+  const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r)); };
+  const pass = async (ms) => { await settle(); clock += ms; for (const t of timers.filter((x) => x.at <= clock)) { timers.splice(timers.indexOf(t), 1); t.fn(); } await settle(); };
+  const does = {
+    open: (s) => s.ev.emit("connection.update", { connection: "open" }),
+    marker: (s) => s.ev.emit("connection.update", { receivedPendingNotifications: true }),
+    close: (s) => s.ev.emit("connection.update", { connection: "close" }),
+  };
+  const said = (s, id, type) => s.ev.emit("messages.upsert", { type, messages: [{ key: { id, remoteJid: "1555@s.whatsapp.net", fromMe: true }, message: { conversation: `words ${id}` }, messageTimestamp: 1e9 }] });
+  return { box, turns, lines, pass, settle, connect: async () => { await box.start(); return socks.at(-1); }, does, said };
+}
+
+// Lists made inside the stood-in file are another realm's, so by their words.
+const same = (got, want, why) => assert.equal(JSON.stringify(got), JSON.stringify(want), why);
+
+test("whichever comes first, the opening, the last of the backlog or WhatsApp's marker, what was said is answered once", async () => {
+  for (const order of ["marker said open", "marker open said", "said marker open", "open said marker", "said open marker", "open marker said"]) {
+    const w = linked(), s = await w.connect();
+    for (const step of order.split(" ")) { step === "said" ? w.said(s, "m1", "append") : w.does[step](s); await w.settle(); }
+    await w.pass(3000);
+    same(w.turns, [["m1", true]], order);
+    await w.pass(10 * 60 * 1000);
+    assert.equal(w.turns.length, 1, `${order}: once`);
+    assert.equal(w.box.stuck(), false, `${order}: a connection that has caught up is left open`);
+  }
+});
+
+test("several said while away are listed together, though they come one after another behind the marker", async () => {
+  const w = linked(), s = await w.connect();
+  w.does.marker(s); w.does.open(s); await w.settle();
+  w.said(s, "a", "append"); await w.pass(500); w.said(s, "b", "append"); await w.pass(3000);
+  same(w.turns, [["a", "listed"], ["b", "listed"]]);
+  w.said(s, "c", "notify"); await w.settle();
+  same(w.turns.at(-1), ["c", false], "a live one is answered at once");
+});
+
+test("a connection lost before it could answer answers on the next, and one with no marker still reads as stuck", async () => {
+  const w = linked(), s = await w.connect();
+  w.does.marker(s); w.said(s, "m1", "append"); w.said(s, "old", "append"); await w.settle();
+  w.does.close(s); await w.pass(5000);
+  assert.equal(w.turns.length, 0, "nothing to answer on");
+  const next = await w.connect();
+  w.does.open(next); await w.settle();
+  await w.pass(3 * 60 * 1000);
+  assert.equal(w.box.stuck(), true, "no marker for three minutes");
+  assert.equal(w.turns.length, 0);
+  w.does.marker(next); await w.pass(3000);
+  same(w.turns, [["m1", true]], "and nothing answered before is answered again");
 });
