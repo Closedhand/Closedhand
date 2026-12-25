@@ -361,7 +361,7 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   OpenCode (MIT, in its own screens, "Built on OpenCode") on a project's folder the person chooses, in the
   browser or in Terminal, already using Closedhand Abliterated. It is downloaded once, when they ask, at the
   version and checksum written in that file: a newer version is tried first (its screens, its rules and the
-  coding jobs), then both are changed together. Only a page open on that Mac can open it. It is started with
+  coding jobs), then both are changed together. Only a page open on that Mac can open it, or a phone connected from one. It is started with
   the person's own Terminal settings and none of Closedhand's secrets, and a command it runs sees neither its
   password nor its key. Choosing the folder is the yes for working in it: edits and commands there go ahead, and
   only what can't be taken back, leaves the Mac, changes the Mac itself or reaches the rest of the home folder
@@ -369,6 +369,14 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   add-ons sit in OpenCode's main settings file, as a project's own answer back to those given any other way. It keeps its files in Closedhand's folder,
   apart from any OpenCode of theirs, stops when nobody has it open, and an update to Closedhand waits while
   it works. `scripts/test-closedhand-code.js` checks.
+- Closedhand Code on a phone (`webapp/code-phone.js`): Settings shows a code for OpenCode's own phone app, which
+  then works through the personal URL, encrypted from the phone to the Mac. OpenCode stays on 127.0.0.1:
+  Closedhand does the pairing in its place (a link that works once, for five minutes), keeps only a hash of each
+  phone's token, and passes that phone's requests on, waking OpenCode when it is asleep. The phone's requests share
+  addresses with the dashboard's, so the token alone tells them apart, before any other route. A phone is
+  connected from the Mac only, never from another phone, and removed from any signed-in browser, which cuts it
+  off at once. With a new OpenCode version, pairing, events and a terminal are tried through it too.
+  `scripts/test-code-phone.js` checks.
 - Other coding apps (`webapp/coding-apps.js`): under it, or alone as Coding apps where there is no Mac app,
   Settings gives an address (`/v1`, OpenAI's shape) and a key for using Closedhand Abliterated in the
   person's own OpenCode and other coding apps. The key opens only the LLM, never the dashboard or

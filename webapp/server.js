@@ -376,6 +376,17 @@ require("./coding-apps").createCodingApps({
   },
 }).mount(app, express.json);
 
+// A phone connected to Closedhand Code (code-phone.js) asks at the same
+// addresses as the dashboard, so it is told apart here, before any of them.
+const codePhones = require("./code-phone").createCodePhones({
+  file: closedhandCode.phonesFile, now: closedhandCode.now,
+  reach: () => closedhandCode.reach(() => codeIncluded()),
+  page: (res) => assets.sendPage(res, "code-phone.html"),
+});
+closedhandCode.whenUp(() => codePhones.letGo().catch(() => {}));
+app.get("/auth/connect/:code", codePhones.connect);
+app.use((req, res, next) => codePhones.pass(req, res, next).catch(next));
+
 // Middleware
 app.use(express.static(path.join(__dirname, "public"), { setHeaders: assets.cacheHeaders }));
 // A body is read before anyone is known to be signed in, so it is small: 1 MB
@@ -2350,11 +2361,13 @@ app.delete("/api/coding-apps/key", async (req, res) => {
   }
 });
 // Closedhand Code (closedhand-code.js): OpenCode, downloaded once and opened on
-// a folder of theirs. Asked from the Mac it runs on and nowhere else.
-app.get("/api/closedhand-code", (req, res) => res.json({ mac: closedhandCode.here(), here: closedhandCode.here() && addressedLocally(req), ...closedhandCode.state() }));
+// a folder of theirs. Asked from the Mac it runs on and nowhere else, but a
+// lost phone can be removed from any browser they are signed in to.
+const codeState = () => ({ ...closedhandCode.state(), phones: closedhandCode.here() ? codePhones.list() : [] });
+app.get("/api/closedhand-code", (req, res) => res.json({ mac: closedhandCode.here(), here: closedhandCode.here() && addressedLocally(req), ...codeState() }));
 const codeAction = (act) => async (req, res) => {
   if (!closedhandCode.here() || !addressedLocally(req)) return res.status(403).json({ error: "Open Closedhand Code on the Mac running Closedhand." });
-  try { res.json({ ...(await act(req.body || {})), ...closedhandCode.state() }); }
+  try { res.json({ ...(await act(req.body || {})), ...codeState() }); }
   catch (e) {
     if (!e.said) console.error("[closedhand code]", String(e.message).slice(0, 300));
     res.status(e.said ? e.status : 503).json({ error: e.said ? e.message : "Closedhand Code didn’t open. Try again." });
@@ -2367,7 +2380,21 @@ const codeIncluded = async () => {
 };
 app.post("/api/closedhand-code/download", codeAction(async () => { await codeIncluded(); closedhandCode.download(); }));
 app.post("/api/closedhand-code/open", codeAction(async ({ folder, terminal }) => { await codeIncluded(); return closedhandCode.open({ known: typeof folder === "string" ? folder : "", terminal: terminal === true }); }));
-app.delete("/api/closedhand-code", codeAction(() => closedhandCode.remove()));
+app.delete("/api/closedhand-code", codeAction(async () => { await closedhandCode.remove(); codePhones.cutAll(); }));
+app.post("/api/closedhand-code/phone", codeAction(async () => {
+  await codeIncluded();
+  if (!closedhandCode.state().ready) throw Object.assign(new Error("Set up Closedhand Code first."), { status: 409, said: true });
+  const url = await getRuntimeConf("PHONE_PERMANENT_URL");
+  if (!url) return { needsUrl: true };
+  if (phoneAccess.status().state !== "on") throw Object.assign(new Error("Your personal URL isn’t connected just now. Check it in My Account, then try again."), { status: 409, said: true });
+  const { link, until } = codePhones.pair(new URL(url).origin);
+  const qr = await require("qrcode").toString(link, { type: "svg", margin: 2, color: { dark: "#100e0dff", light: "#ffffffff" } });
+  return { pairing: { link, until, qr } };
+}));
+app.delete("/api/closedhand-code/phones/:id", async (req, res) => {
+  try { await codePhones.remove(req.params.id); res.json(codeState()); }
+  catch (e) { console.error("[closedhand code] removing a phone:", String(e.message).slice(0, 300)); res.status(503).json({ error: "Could not remove the phone just now. Try again." }); }
+});
 // The subscription in My Account, through closedhand.com (phone-registration.js
 // plus): Polar's forms to frame, cancelling or keeping it, what was paid and
 // its invoices. Behind the password gate, like Usage.
@@ -9017,6 +9044,7 @@ const vncWss = new (require("ws").WebSocketServer)({ noServer: true, perMessageD
 // with this computer's own certificate (phone-access.js), as https.
 phoneAccess.useServer(server);
 server.on("upgrade", (req, socket, head) => {
+  if (codePhones.upgrade(req, socket, head)) return;
   const url = new URL(req.url, "http://localhost");
 
   if (url.pathname === "/chat") {

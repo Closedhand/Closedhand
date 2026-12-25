@@ -2,7 +2,8 @@
 // subscription. It is OpenCode (MIT), in its own screens, set up already: the
 // person chooses a project's folder and it opens there, in the browser or in
 // Terminal, using Closedhand Abliterated through coding-apps.js. Only in the
-// Mac app, and only for a page open on that Mac: it works on their files.
+// Mac app, and only for a page open on that Mac, or a phone connected from
+// one (code-phone.js): it works on their files.
 //
 // OpenCode is downloaded once, when they ask for it, at the version and
 // checksum written here, so what runs is what was tried. It keeps its own
@@ -121,7 +122,7 @@ function createClosedhandCode({ port, chooseFolder, deps = {} }) {
   const here = () => (deps.platform || process.platform) === "darwin" && (deps.arch || process.arch) === "arm64" && !!process.env.CLOSEDHAND_DESKTOP;
   const ready = () => fs.existsSync(program());
 
-  let getting = null, had = 0, failed = "", server = null, starting = null, usedAt = 0;
+  let getting = null, had = 0, failed = "", server = null, starting = null, usedAt = 0, askedAt = 0, onUp = () => {};
 
   // ---- The download -------------------------------------------------------
   async function fetchIt() {
@@ -263,12 +264,12 @@ function createClosedhandCode({ port, chooseFolder, deps = {} }) {
   }
   function running() {
     if (server) return Promise.resolve(server);
-    starting = starting || boot().then((s) => (server = s)).finally(() => { starting = null; });
+    starting = starting || boot().then((s) => { server = s; onUp(); return s; }).finally(() => { starting = null; });
     return starting;
   }
   // A browser or Terminal that has it open keeps a line to it.
   async function idle(s) {
-    if (Date.now() - usedAt < T.idle) return;
+    if (Date.now() - Math.max(usedAt, askedAt) < T.idle) return;
     const lines = await run("/usr/sbin/lsof", ["-nP", "-a", "-p", String(s.child.pid), `-iTCP:${s.port}`, "-sTCP:ESTABLISHED", "-t"]).catch(() => "");
     if (lines.trim()) { usedAt = Date.now() - T.idle + T.look; return; }
     if (server === s) await stop();
@@ -337,6 +338,18 @@ function createClosedhandCode({ port, chooseFolder, deps = {} }) {
   }
   return {
     open, download, remove, stop, opens, here,
+    // For a phone (code-phone.js). Its asking keeps OpenCode awake, but only a
+    // job holds back an update to Closedhand.
+    phonesFile: () => at("phones.json"),
+    now: () => server && { port: server.port, password: server.password },
+    whenUp: (tell) => { onUp = tell; },
+    async reach(allowed = async () => {}) {
+      if (!ready()) throw said("Closedhand Code isn’t set up on your Mac any more.");
+      if (!server) await allowed();
+      const s = await running();
+      askedAt = Date.now();
+      return { port: s.port, password: s.password };
+    },
     // An update to Closedhand waits while a job is being worked on.
     working: () => !!server && Date.now() - usedAt < WORKING_MS,
     state: () => ({ ready: ready(), getting: getting ? Math.min(99, Math.floor(100 * had / release.bytes)) : null, failed, size: Math.round(release.bytes / 1e6),
