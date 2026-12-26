@@ -12,6 +12,8 @@ hexgrad/kokoro, kokoro.js/src/phonemize.js, also Apache License 2.0.
 Changes: CommonJS loading and escaping punctuation for this application.
 Phonemizer (xenova/phonemizer.js) is Apache License 2.0.
 OpusScript is MIT licensed; its libopus component is BSD licensed.
+Closedhand Code uses OpenCode (MIT), downloaded from its own releases when
+it is set up: https://github.com/anomalyco/opencode
 The web chat, the dashboard and closedhand.com carry their own copies of
 three.js (MIT) and canvas-confetti (ISC), in public/vendor with
 their licence texts beside them.

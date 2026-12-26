@@ -1,11 +1,12 @@
 // The web chat's Code tab: Closedhand Code (webapp/closedhand-code.js) beside
-// Chat and File Search. Their projects first; choosing one opens
+// Chat and File Search. Their projects first, each a folder; choosing one opens
 // OpenCode's own screens on it, in the page. Only on the Mac running
 // Closedhand, where those screens are, and only with the subscription.
 (function () {
   var AWAY_MS = 30 * 60 * 1000, LOOK_MS = 20 * 1000;
-  var state = null, frame = null, inView = false, busy = '', wrong = '', poll = null, look = null, away = null;
+  var state = null, frame = null, inView = false, busy = '', wrong = '', told = '', poll = null, look = null, away = null;
   var KEPT = 'code-project'; // a refresh comes back to the project that was open
+  var FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6a2 2 0 012-2h4l2 2h8a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>';
   function view() { return document.getElementById('viewCode'); }
   function way() { return document.getElementById('codeBack'); }
   function kept(folder) {
@@ -36,7 +37,7 @@
   async function open(folder, terminal) {
     if (busy) return;
     busy = terminal ? 'Opening Terminal\u2026' : folder ? 'Opening ' + folder.split('/').pop() + '\u2026' : 'Choose your project\u2019s folder in the window that opens.';
-    wrong = '';
+    wrong = told = '';
     render();
     var got = await ask('/open', { folder: folder || '', terminal: !!terminal });
     busy = '';
@@ -52,8 +53,13 @@
     render();
     if (frame && inView) frame.focus();
   }
+  async function forget(f) {
+    wrong = told = '';
+    if (await ask('/forget', { folder: f.path })) told = f.name + ' is off this list. The folder and its sessions are still there.';
+    render();
+  }
   function drop() { if (frame) frame.remove(); frame = null; }
-  function projects() { drop(); kept(''); wrong = ''; render(); ask('').then(render); }
+  function projects() { drop(); kept(''); wrong = told = ''; render(); ask('').then(render); }
   // OpenCode starts again after an update or a restart, and the page it had
   // open is no use to the new one: opened again, on the same conversation.
   async function lookAgain() {
@@ -68,7 +74,7 @@
     page.append(make('h2', 'Closedhand Code'));
     if (state.getting !== null) {
       var bar = make('div', '', 'code-bar');
-      bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Downloading OpenCode');
+      bar.setAttribute('role', 'progressbar'); bar.setAttribute('aria-label', 'Setting up Closedhand Code');
       bar.setAttribute('aria-valuenow', state.getting);
       bar.style.setProperty('--got', state.getting + '%');
       page.append(make('p', 'Setting up, ' + state.getting + '%', 'code-got'), bar);
@@ -76,28 +82,31 @@
     }
     if (!state.ready || !state.folders.length) page.append(make('p', 'Choose a project\u2019s folder and say what you want built or fixed. Closedhand Code works in that folder by itself and asks before deleting, sending or publishing anything.'));
     if (state.ready && state.folders.length) {
+      page.append(make('p', 'Each project is a folder on your Mac, with its own sessions inside.'));
       var list = make('ul', '', 'code-projects');
       state.folders.forEach(function (f) {
-        var li = make('li'), go = button('', 'code-project', function () { open(f.path); }), term = button('Open in Terminal', 'quiet-link', function () { open(f.path, true); });
+        var li = make('li'), go = button('', 'code-project', function () { open(f.path); }), term = button('Open in Terminal', 'quiet-link', function () { open(f.path, true); }), off = button('Remove', 'quiet-link', function () { forget(f); });
+        go.innerHTML = FOLDER;
         go.append(make('strong', f.name), make('span', f.where));
         term.setAttribute('aria-label', 'Open ' + f.name + ' in Terminal');
-        li.append(go, term);
+        off.setAttribute('aria-label', 'Remove ' + f.name + ' from this list');
+        li.append(go, term, off);
         list.append(li);
       });
       page.append(list);
     }
-    var said = make('p', busy || wrong || state.failed, 'code-said' + (busy || !(wrong || state.failed) ? '' : ' is-wrong'));
+    var said = make('p', busy || wrong || told || state.failed, 'code-said' + (busy || !(wrong || (!told && state.failed)) ? '' : ' is-wrong'));
     said.setAttribute('role', 'status');
     if (!state.ready) {
       page.append(button('Set up', 'cta', async function () {
         busy = 'Starting the download\u2026'; wrong = ''; render();
         await ask('/download', {});
         busy = ''; render(); follow();
-      }), said, make('p', 'Downloads OpenCode, which Closedhand Code is built on (' + state.size + ' MB).', 'code-small'));
+      }), said, make('p', 'Downloads ' + state.size + ' MB to this Mac, once.', 'code-small'));
     } else {
-      page.append(button('Choose a folder', 'cta', function () { open(''); }), said);
+      page.append(button(state.folders.length ? 'Open another folder' : 'Choose a folder', 'cta', function () { open(''); }), said);
       var foot = make('p', '', 'code-small');
-      foot.append(button(state.phones.length ? 'Your phone' : 'Connect your phone', 'quiet-link', function () { openDashSlide('#code'); }), make('span', 'Built on OpenCode'));
+      foot.append(button(state.phones.length ? 'Your phone' : 'Connect your phone', 'quiet-link', function () { openDashSlide('#code'); }));
       page.append(foot);
     }
     return page;

@@ -23,7 +23,7 @@ const OPENCODE = {
   bytes: 113797936, needs: 500e6,
 };
 const HOST = "127.0.0.1", PORT = 3344; // the same port each time, so the browser keeps how they set its screens
-const KEPT_FOLDERS = 5;
+const KEPT_FOLDERS = 30; // they take one off the list themselves
 // Nobody has it open and it has asked the LLM nothing for this long: it stops.
 const IDLE_MS = 30 * 60 * 1000, LOOK_MS = 5 * 60 * 1000;
 const WORKING_MS = 3 * 60 * 1000;
@@ -169,6 +169,17 @@ function createClosedhandCode({ port, chooseFolder, deps = {} }) {
   }
   function remember(folder) {
     fs.writeFileSync(at("folders.json"), JSON.stringify([folder, ...folders().filter((f) => f !== folder)].slice(0, KEPT_FOLDERS)), { mode: 0o600 });
+  }
+  // Off the list, and nothing else: the folder and its sessions stay, and are
+  // there again if they choose it again.
+  function forget(folder) {
+    fs.writeFileSync(at("folders.json"), JSON.stringify(folders().filter((f) => f !== folder)), { mode: 0o600 });
+  }
+  // Where a folder is, in words: "~" means nothing to most people.
+  function whereabouts(folder) {
+    const parent = path.dirname(folder);
+    if (parent === home) return "In your home folder";
+    return "In " + (within(parent, home) ? path.relative(home, parent).split(path.sep).join(" › ") : parent);
   }
   // A project's own folder: never the whole home folder or disk, which it
   // would read through, nor Closedhand's own data.
@@ -338,7 +349,7 @@ function createClosedhandCode({ port, chooseFolder, deps = {} }) {
     return true;
   }
   return {
-    open, download, remove, stop, opens, here,
+    open, forget, download, remove, stop, opens, here,
     // For a phone (code-phone.js). Its asking keeps OpenCode awake, but only a
     // job holds back an update to Closedhand.
     phonesFile: () => at("phones.json"),
@@ -354,7 +365,7 @@ function createClosedhandCode({ port, chooseFolder, deps = {} }) {
     // An update to Closedhand waits while a job is being worked on.
     working: () => !!server && Date.now() - usedAt < WORKING_MS,
     state: () => ({ ready: ready(), up: server ? server.up : null, getting: getting ? Math.min(99, Math.floor(100 * had / release.bytes)) : null, failed, size: Math.round(release.bytes / 1e6),
-      folders: folders().map((f) => ({ path: f, name: path.basename(f), where: within(path.dirname(f), home) ? path.join("~", path.relative(home, path.dirname(f))) : path.dirname(f) })) }),
+      folders: folders().map((f) => ({ path: f, name: path.basename(f), where: whereabouts(f) })) }),
   };
 }
 

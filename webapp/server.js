@@ -2384,6 +2384,7 @@ const codeIncluded = async () => {
 };
 app.post("/api/closedhand-code/download", codeAction(async () => { await codeIncluded(); closedhandCode.download(); }));
 app.post("/api/closedhand-code/open", codeAction(async ({ folder, terminal }) => { await codeIncluded(); return closedhandCode.open({ known: typeof folder === "string" ? folder : "", terminal: terminal === true }); }));
+app.post("/api/closedhand-code/forget", codeAction(async ({ folder }) => closedhandCode.forget(folder)));
 app.delete("/api/closedhand-code", codeAction(async () => { await closedhandCode.remove(); codePhones.cutAll(); }));
 app.post("/api/closedhand-code/phone", codeAction(async () => {
   await codeIncluded();

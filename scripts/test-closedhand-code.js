@@ -96,6 +96,26 @@ test("it opens in the page, signed in on the chosen folder, and again where they
   await assert.rejects(c.code.open({ known: "/etc" }), /Choose another/, "only a folder they chose themselves");
 });
 
+test("a project says in words where its folder is, and comes off the list without being touched", async (t) => {
+  const was = process.env.HOME;
+  t.after(() => { process.env.HOME = was; });
+  const home = process.env.HOME = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "their-home-")));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const c = setUp(t, { ready: true }), all = ["Shop", "Documents/Work/Garden", "Work/a", "Work/b", "Work/c", "Work/d", "Work/e"].map((f) => path.join(home, f));
+  for (const f of all) fs.mkdirSync(f, { recursive: true });
+  fs.writeFileSync(path.join(c.dir, "folders.json"), JSON.stringify([...all, "/usr/bin"]));
+  const list = () => c.code.state().folders;
+  assert.deepEqual([list()[0].where, list()[1].where, list().at(-1).where], ["In your home folder", "In Documents › Work", "In /usr"], "never a bare ~");
+  c.code.forget(all[0]);
+  assert.equal(list().length, all.length, "only that one, and none dropped for being many");
+  assert.ok(!list().some((f) => f.path === all[0]) && fs.existsSync(all[0]), "the folder itself stays");
+  c.code.forget("/not/on/it");
+  assert.equal(list().length, all.length);
+  await assert.rejects(c.code.open({ known: all[0] }), /Choose another/, "chosen again to open it again");
+  assert.match(read("webapp/server.js"), /app\.post\("\/api\/closedhand-code\/forget", codeAction\(/, "from that Mac only, like the rest");
+  assert.match(read("webapp/public/code-tab.js"), /'Each project is a folder on your Mac, with its own sessions inside\.'/);
+});
+
 test("the Code tab is there only on that Mac with the plan, and keeps its place", () => {
   const server = read("webapp/server.js"), page = read("webapp/views/index.html"), tab = read("webapp/public/code-tab.js"), css = read("webapp/public/code-tab.css");
   assert.match(server, /tab: here && await codeIncluded\(\)\.then\(\(\) => true, \(\) => false\)/);
