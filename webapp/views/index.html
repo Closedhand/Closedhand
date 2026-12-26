@@ -37,7 +37,6 @@
     --chat-text: 1rem;          /* messages and what you type */
     --chat-text-sm: 0.875rem;       /* tables, code and the live progress line */
     --chat-meta: 0.75rem;          /* times under a message */
-    --chat-nav: 0.9375rem;           /* the header's links while chatting */
     --chat-control: 2.5rem;       /* the input's square buttons */
     --chat-pad: 0.75rem 1rem;      /* inside a message */
     --chat-input-pad: 1.125rem 1.25rem 0.75rem;
@@ -49,7 +48,6 @@
       --chat-text: 0.9375rem;
       --chat-text-sm: 0.8125rem;
       --chat-meta: 0.6875rem;
-      --chat-nav: 0.8125rem;
       --chat-control: 2.125rem;
       --chat-pad: 0.625rem 0.875rem;
       --chat-input-pad: 0.875rem 1.125rem 0.625rem;
@@ -100,15 +98,22 @@
     flex-direction: column;
   }
 
-  /* Header - minimal */
+  /* One slim bar at the top of every page, the tabs in its middle, and the
+     page has all the rest of the window: two rows of it over Code and the
+     sandbox computer took a third of a laptop's screen (2026-12-26).
+     The middle holds still from page to page and gives way only when a side
+     needs the room. */
+  :root { --bar-h: 3.5rem; }
   .header {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
-    padding: 1.25rem 1.75rem;
+    gap: 0 1.25rem;
+    height: var(--bar-h);
     flex-shrink: 0;
     position: relative;
     z-index: 2;
+    container-type: inline-size;
   }
   .header-left {
     display: flex;
@@ -127,16 +132,13 @@
     color: rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0))); text-decoration: none;
     transition: all 0.2s;
   }
+  body:not(.chat-active) :is(#backToHome, #mobileActivityBtn) { display: none !important; }
   .back-arrow:hover { background: rgba(var(--fg-rgb),0.06); color: var(--muted); }
-  .header-center {
-    display: flex;
-    align-items: center;
-  }
-
-  .header-right { display: flex; align-items: center; gap: 1.75rem; }
+  .header-right { display: flex; align-items: center; justify-self: end; gap: 1.25rem; }
   /* Plain links; Dashboard is a button, drawn by interface.css. */
+  .header-right .deep { min-height: 2.125rem; padding-block: 0.3125rem; }
   .header-right a:not(.deep) {
-    font-size: 1rem;
+    font-size: 0.8125rem;
     color: rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0)));
     text-decoration: none;
     transition: color 0.2s;
@@ -157,9 +159,8 @@
     justify-content: center;
     padding: 0 1.25rem 1.25rem;
     gap: 0;
-    /* Header and tabs above take about 157px; the hero fills the rest of the
-       first screen while leaving space around the chat controls. */
-    min-height: calc(100dvh - 9.8125rem);
+    /* The hero fills the first screen under the bar. */
+    min-height: calc(100dvh - var(--bar-h));
   }
   @media (prefers-reduced-motion: reduce) {
     .hero-area *, .hero-heading, .input-box-wrap, .suggestions { animation: none !important; opacity: 1 !important; }
@@ -1148,7 +1149,6 @@
   /* Mobile */
   @media (max-width: 600px) {
     .header { padding: 0.75rem 0.875rem; gap: 0.5rem; }
-    .header-center { font-size: 0.6875rem; }
     .feat-3d { display: none !important; }
     .header-right { gap: 0.875rem; }
     .header-right a:not(.deep) { font-size: 0.8125rem; }
@@ -1197,12 +1197,8 @@
     .bridge-cta svg { width: 0.875rem; height: 0.875rem; }
     .hero-footer { flex-direction: column; gap: 0.5rem; }
     .hero-footer span { font-size: 0.75rem; }
-    /* Mobile header: hide Privacy/Terms, centre Connected as X */
     .header-right a.legal { display: none !important; }
     .header { position: relative; }
-    /* Phone header layout (grid, "Connected as" on its own row) lives in interface.css. */
-    .header-center { font-size: 0.6875rem; pointer-events: none; }
-    .header-center a, .header-center span { pointer-events: auto; }
     /* Bigger touch targets for back arrow and activity button */
     .back-arrow { min-width: 2.25rem; min-height: 2.5rem; align-items: center; justify-content: center; margin-right: -0.25rem; }
     .back-arrow svg { width: 1.375rem; height: 1.375rem; }
@@ -1358,9 +1354,9 @@
 
   /* === RAG Retrieval === */
   body.library-active .page, body.code-active .page { min-height:0; }
-  .library-view { padding:1.5rem 2rem 2rem; position:fixed; top:7.5rem; left:0; right:0; bottom:0; z-index:1; overflow:auto; }
+  .library-view { position:fixed; top:var(--workspace-top, var(--bar-h)); left:0; right:0; bottom:0; z-index:1; overflow:auto; background:var(--bg); }
   .library-view.active { display:flex !important; flex-direction:column; align-items:center; justify-content:flex-start; }
-  .rag-container { width:100%; max-width:56.25rem; flex:1; display:flex; flex-direction:column; background:rgba(var(--bg-rgb),0.92); backdrop-filter:blur(1.875rem); border:1px solid rgba(var(--fg-rgb),0.04); border-radius:1rem; padding:1.75rem 2rem 2rem; margin-top:0.5rem; box-shadow:0 0.5rem 2.5rem rgba(var(--bg-rgb),0.4); }
+  .rag-container { width:100%; max-width:56.25rem; flex:1; display:flex; flex-direction:column; }
   #ragEmpty { flex:1; display:flex; flex-direction:column; }
   .rag-empty-actions { display: flex; gap: 0.625rem; justify-content: center; flex-wrap: wrap; }
   .rag-empty-actions .rag-upload-btn[hidden] { display: none; }
@@ -1534,9 +1530,6 @@
      Closedhand asks for, or watching a task work, with the chat still in view. */
   body.chat-active.sandbox-beside .computers-view { display: flex !important; flex-direction: column; position: fixed; top: 0; right: 0; bottom: 0; width: 45vw; min-width: 20rem; padding: 0; z-index: 20; overflow-y: auto;
     background: rgba(var(--raised-rgb),0.97); border-left: 1px solid rgba(var(--fg-rgb),0.08); backdrop-filter: blur(1.25rem); }
-  body.sandbox-beside .computers-view .mon-area { display: flex; width: 100%; max-width: none; margin: 0; flex: 1; min-height: 0; opacity: 1; animation: none; }
-  body.sandbox-beside #monCloudWrap { align-self: stretch; }
-  body.sandbox-beside .computers-view .mon { height: 100%; min-height: 0; border: 0; border-radius: 0; box-shadow: none; }
   .sandbox-resize-handle { display: none; }
   .sandbox-close { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; background: none; color: rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0))); font-size: 1.25rem; cursor: pointer; }
   body.sandbox-beside .sandbox-resize-handle { display: flex; }
@@ -1628,33 +1621,53 @@
   .dash-overlay.account .dash-grab { display: none; }
   @media (max-width: 700px) { .dash-overlay.account .dash-slide { width: 100vw; height: 100%; border: 0; border-radius: 0; } }
 
-  /* Page tabs (Chat / Computers filing cabinet) */
-  .page-tabs { display:inline-flex; justify-content:center; gap:0.25rem; margin:0.375rem auto 0; position:relative; z-index:2; background:rgba(var(--fg-rgb),0.04); border-radius:0.75rem; padding:0.25rem; border:1px solid rgba(var(--fg-rgb),0.06); }
-  .page-tab { padding:0.4375rem 1.125rem; background:none; border:1px solid transparent; color:rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0))); font-size:0.8125rem; font-weight:500; cursor:pointer; font-family:inherit; transition:all 0.2s; border-radius:0.625rem; display:inline-flex; align-items:center; gap:0.375rem; min-height:2.25rem; }
+  /* The tabs: words in the bar, the one in view in the text colour over a
+     fine line on the bar's own edge. The sandbox computer is not a tab: open
+     over the whole page, its cube carries the line. */
+  .page-tabs { display:flex; align-self:stretch; gap:0.25rem; }
+  .page-tab { position:relative; display:inline-flex; align-items:center; gap:0.4375rem; padding:0 0.875rem; border:0; background:none; color:rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0))); font-family:inherit; font-weight:500; white-space:nowrap; cursor:pointer; transition:color 0.2s; }
   .page-tab:hover { color:var(--muted); }
-  .page-tab.active { color:var(--ui-text); background:rgba(var(--ok-rgb),0.1); border:1px solid rgba(var(--ok-rgb),0.2); }
+  .page-tab.active { color:var(--fg); }
+  .page-tab:focus-visible { outline:2px solid var(--accent); outline-offset:-0.5rem; border-radius:0.75rem; }
   .page-tab svg { width:0.875rem; height:0.875rem; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
-  /* On a phone the tabs sit under the header as a quiet line of words, below
-     the Dashboard button rather than a second bar beside it: no box or fill,
-     the one in view in the text colour with a fine line under it. Each keeps
-     its 2.75rem touch area as space, not as a visible box. By its id, as
-     interface.css (loaded after this) sizes .page-tab for every screen. */
-  @media (max-width: 767px) {
-    #pageTabs { gap:0.125rem; padding:0; background:none; border:0; border-radius:0; }
-    #pageTabs .page-tab { position:relative; min-height:2.75rem; padding:0 0.75rem; font-size:0.8125rem; color:rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0))); border:0; border-radius:0; }
-    #pageTabs .page-tab svg { width:0.8125rem; height:0.8125rem; }
-    #pageTabs .page-tab.active { color:var(--fg); background:none; border:0; }
-    #pageTabs .page-tab.active::after { content:""; position:absolute; left:0.75rem; right:0.75rem; bottom:0.5rem; height:1.5px; border-radius:1px; background:currentColor; opacity:0.7; }
+  .page-tab::after, .sandbox-toggle::after { content:""; position:absolute; left:0.875rem; right:0.875rem; bottom:0; height:2px; border-radius:2px 2px 0 0; background:var(--fg); opacity:0; transform:scaleX(0.4); transition:opacity 0.2s, transform 0.3s cubic-bezier(0.16,1,0.3,1); }
+  .sandbox-toggle::after { left:0.25rem; right:0.25rem; bottom:calc((2rem - var(--bar-h)) / 2); }
+  .page-tab.active::after, body.computers-active .sandbox-toggle::after { opacity:0.85; transform:none; }
+  @media (prefers-reduced-motion: reduce) { .page-tab::after, .sandbox-toggle::after { transition:none; } }
+  /* Less room, a narrow window or something open beside the conversation:
+     the legal links go, then the tabs keep their pictures alone, then the
+     fist stands for Closedhand and a dot for the tasks running. A task
+     running takes room of its own, so with one each gives way sooner. */
+  @container (max-width: 60rem) { .header-right a.legal { display:none; } }
+  @container (max-width: 70rem) { .header-right:has(.agents-working:not([hidden])) a.legal { display:none; } }
+  @container (max-width: 53rem) { .page-tab-name { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); } .page-tab svg { width:1.0625rem; height:1.0625rem; } }
+  @container (max-width: 61rem) {
+    .page-tabs:has(~ .header-right .agents-working:not([hidden])) .page-tab-name { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .page-tabs:has(~ .header-right .agents-working:not([hidden])) .page-tab svg { width:1.0625rem; height:1.0625rem; }
   }
+  @container (max-width: 51rem) {
+    .ch-brand > span, #agentCount { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+    .header-right { gap:0.625rem; }
+  }
+  /* On a phone they have a line of their own under the bar, in words. */
+  @media (max-width: 600px) {
+    .header { height:auto; }
+    .page-tabs { grid-column:1 / -1; justify-content:center; height:2.75rem; }
+    .page-tabs .page-tab-name { position:static !important; width:auto !important; height:auto !important; clip-path:none !important; }
+    .page-tab { padding:0 0.75rem; font-size:0.8125rem; }
+    .page-tab svg { width:0.8125rem !important; height:0.8125rem !important; }
+    .page-tab::after { left:0.75rem; right:0.75rem; }
+    .sandbox-toggle::after { bottom:-0.25rem; }
+    body.chat-active .page-tabs { display:none; }
+  }
+  /* Code, the sandbox computer and File Search are places to work in: a plain
+     bar with an edge, and the page below it to the window's edges. */
+  body:is(.code-active, .computers-active, .library-active) .header { background:var(--bg); box-shadow:inset 0 -1px 0 rgba(var(--fg-rgb),0.08); }
   .page-view { display:none; }
   .page-view.active { display:block; }
   /* Computers view wrapper */
   body.computers-active .page { min-height:0 !important; height:auto; }
-  .computers-view { padding:0.5rem 0 0; }
-  .computers-view.active { display:block !important; }
-  .computers-view.active .mon-area { opacity:1 !important; animation:none !important; }
-  body.chat-active .page-tabs { display:none; }
-  @media (hover: hover) and (pointer: fine) { body.chat-active .header-right a:not(.deep) { font-size: var(--chat-nav); } }
+  .computers-view.active { display:flex; flex-direction:column; position:fixed; top:var(--workspace-top, var(--bar-h)); left:0; right:0; bottom:0; z-index:1; background:var(--bg); }
   body.chat-active .computers-view { display:none !important; }
   /* The list is exactly the space between its top and the floating input's
      top edge. --list-h is measured by the page and follows the box as it
@@ -1711,30 +1724,26 @@
   }
 
   /* ===== MONITORS ===== */
-  .mon-area { width:calc(100vw - 2rem); max-width:112.5rem; margin:0 auto; display:flex; gap:0; align-items:flex-start; opacity:0; animation:heroIn 0.8s ease forwards 0.4s; position:relative; z-index:1; }
-  .mon-wrap { display:flex; flex-direction:column; align-items:center; min-width:7.5rem; }
-  /* The sandbox computer alone, the full width. */
+  /* The sandbox computer fills what it is given, edge to edge: the page
+     under the bar, or its side of a conversation. */
+  .mon-area { display:flex; flex:1; min-height:0; width:100%; position:relative; z-index:1; }
+  .mon-wrap { display:flex; flex-direction:column; min-width:7.5rem; }
   #monCloudWrap { flex:1 1 auto; width:100%; }
+  .mon { overflow:hidden; flex:1; min-height:0; width:100%; display:flex; flex-direction:column; background:rgba(var(--raised-rgb),0.92); }
 
-  /* Monitor frame */
-  /* Each computer fills the screen below the tabs (they start 190px down) and
-     stops 16px short of the bottom, so its lower edge shows. */
-  .mon { border:2px solid rgba(var(--fg-rgb),0.18); border-radius:0.75rem 0.75rem 0.25rem 0.25rem; overflow:hidden; height:calc(100dvh - 12.875rem); min-height:31.25rem; display:flex; flex-direction:column; background:rgba(var(--raised-rgb),0.92); box-shadow:0 0.5rem 2rem rgba(var(--bg-rgb),0.5); width:100%; }
-
-  /* Monitor top bar (macOS style) */
+  /* Its one line: what it is and how it is, sites to sign in to, the view. */
   .mon { container-type:inline-size; }
-  .mon-bar { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; padding:0.625rem 0.875rem; background:rgba(var(--raised-rgb),0.95); flex-shrink:0; gap:0.5rem; border-bottom:1px solid rgba(var(--fg-rgb),0.06); min-height:2.5rem; }
-  .mon-dots { display:flex; gap:0.375rem; flex-shrink:0; grid-column:1; grid-row:1; }
-  /* A window's corner dots are decoration, grey like a Mac window that is not
-     in front, so the only coloured dots on the page are status (green online)
-     and the red that means something has gone wrong. */
-  .mon-dots span { width:0.5rem; height:0.5rem; border-radius:50%; background:rgba(var(--fg-rgb),0.16); }
-  .mon-bar-title { grid-column:2; grid-row:1; min-width:0; text-align:center; color:var(--muted); display:flex; flex-direction:column; align-items:center; gap:0.25rem; }
+  .mon-bar { display:flex; align-items:center; gap:0.5rem 1.25rem; padding:0 0.75rem 0 1rem; min-height:2.75rem; background:rgba(var(--raised-rgb),0.95); flex-shrink:0; border-bottom:1px solid rgba(var(--fg-rgb),0.06); }
+  .mon-bar-title { display:flex; align-items:center; gap:0.875rem; min-width:0; color:var(--muted); white-space:nowrap; }
   .mon-title-line { display:flex; align-items:center; gap:0.5rem; font-size:0.875rem; color:var(--fg); }
   .mon-subtitle { display:flex; align-items:center; gap:0.375rem; font-size:0.75rem; line-height:1.4; color:var(--muted); }
-  .mon-bar-right { grid-column:3; grid-row:1; justify-self:end; display:flex; align-items:center; gap:0.375rem; flex-shrink:0; }
-  @container (max-width:38.75rem) {
-    #monCloud .mon-bar-right { grid-column:1 / -1; grid-row:2; }
+  .mon-bar-right { margin-left:auto; display:flex; align-items:center; gap:0.375rem; flex-shrink:0; }
+  .mon-signins:not([hidden]) + .mon-bar-right { margin-left:0; }
+  @container (max-width:47rem) {
+    #monCloud .mon-bar { flex-wrap:wrap; padding-top:0.5rem; padding-bottom:0.5rem; }
+    #monCloud .mon-signins { order:3; flex-basis:100%; }
+    #monCloud .mon-signins-short { margin-left:0; }
+    #monCloud .mon-bar-right { margin-left:auto; }
   }
   .mon-status { width:0.375rem; height:0.375rem; border-radius:50%; flex-shrink:0; }
   .mon-status.on { background:var(--ok); } .mon-status.off { background:rgba(var(--fg-rgb),0.4); }
@@ -1744,17 +1753,12 @@
   /* Monitor screen */
   .mon-screen { flex:1; overflow-y:auto; overflow-x:hidden; background:rgba(var(--raised-rgb),0.95); position:relative; padding:0; display:flex; flex-direction:column; }
 
-  /* The sandbox computer in the accent. Yellow is kept for something wrong
-     with the person's account. */
-  .mon-accent { height:0.1875rem; flex-shrink:0; }
-  #monCloud .mon-accent { background:var(--accent-strong); }
-  #monCloud { border-color:rgba(var(--accent-rgb),0.15); }
   #monCloudScreen { background:rgba(var(--raised-rgb),0.95); background:linear-gradient(180deg,rgba(var(--accent-rgb),0.03),transparent 40%),rgba(var(--raised-rgb),0.95); }
 
   /* Divider */
   /* Drag hint below monitors - only visible on computers tab */
   .mon-drag-hint { display:none; }
-  .computers-view.active .mon-drag-hint { display:flex; align-items:center; justify-content:center; gap:0.75rem; padding:0.875rem 0 0.5rem; }
+  .computers-view.active:has(#monFilesTabBtn.active) .mon-drag-hint { display:flex; align-items:center; justify-content:center; gap:0.75rem; padding:0.625rem 1rem; }
   /* The computer at the top (showDevice): whether Closedhand can reach the
      person's Mac, shaped like the sun and moon beside it, and the sheet it
      opens, which is the files menu below with words in it. */
@@ -1809,9 +1813,8 @@
   #monFileControlsRow[style*="display: none"] + .mon-files-note { display:none; }
   /* Sites to sign in to on the sandbox browser, attached to the top of it:
      what each sign-in lets Closedhand do, and a tick once it's done. */
-  .mon-signins { display:flex; align-items:center; gap:0.75rem; padding:0.375rem 0.75rem; min-height:2.5rem; background:rgba(var(--raised-rgb),0.95); border-bottom:1px solid rgba(var(--fg-rgb),0.06); flex-shrink:0; }
+  .mon-signins { display:flex; flex:1; align-items:center; gap:0.75rem; min-width:0; }
   .mon-signins[hidden] { display:none; }
-  .mon-signins-text { flex:0 1 auto; min-width:0; font-size:0.75rem; line-height:1.4; color:rgba(var(--fg-rgb), calc(0.6 + 0.24 * var(--ink-lift, 0))); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .mon-signins-status { flex:1 1 auto; min-width:0; font-size:0.75rem; color:rgba(var(--fg-rgb), calc(0.6 + 0.24 * var(--ink-lift, 0))); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .mon-signins-short { display:flex; align-items:center; gap:0.5rem; flex:none; margin-left:auto; }
   .mon-signins-label { font-size:0.75rem; color:rgba(var(--fg-rgb), calc(0.45 + 0.2475 * var(--ink-lift, 0))); }
@@ -1824,7 +1827,6 @@
   .mon-signin svg.mono { color:var(--fg); }
   .mon-signin.is-done { opacity:1; }
   .mon-signin.is-done::after { content:"\2713"; position:absolute; right:-1px; bottom:-1px; width:0.625rem; height:0.625rem; border-radius:50%; background:var(--ok); color:var(--raised); font-size:0.5rem; line-height:0.625rem; text-align:center; font-weight:700; }
-  @media (max-width: 899px) { .mon-signins { flex-wrap:wrap; } .mon-signins-text { flex-basis:100%; white-space:normal; } .mon-signins-sites { overflow-x:auto; max-width:100%; } .mon-signins-status { flex-basis:100%; white-space:normal; } .mon-signins-status:empty { display:none; } .mon-signins-short { margin-left:0; } }
   .mon-crumb-row .mon-crumb { flex:1; min-width:0; }
   .mon-search { background:rgba(var(--fg-rgb),0.05); border:1px solid rgba(var(--fg-rgb),0.06); border-radius:0.375rem; padding:0.1875rem 0.5rem; color:var(--muted); font-size:0.6875rem; font-family:inherit; width:5rem; outline:none; flex-shrink:0; transition:border-color 0.2s,width 0.2s; }
   .mon-search:focus { border-color:rgba(var(--accent-strong-rgb),0.3); width:8.125rem; }
@@ -2012,10 +2014,6 @@
   .mon-crumb-back { display:inline-flex; align-items:center; justify-content:center; width:1.375rem; height:1.375rem; border-radius:0.3125rem; cursor:pointer; color:rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0))); transition:all 0.12s; margin-right:0.25rem; flex-shrink:0; }
   .mon-crumb-back:hover { background:rgba(var(--fg-rgb),0.08); color:var(--muted); }
 
-  body.chat-active .mon-area { display:none; }
-  /* Header center: truly centered on page regardless of left/right widths */
-  .header-center { position:absolute !important; left:50% !important; transform:translateX(-50%) !important; text-align:center; pointer-events:auto; }
-
   /* Pieces only a phone shows are hidden here. */
   .mon-storage-phone, .mon-open-full, .mon-full-bar { display:none; }
 
@@ -2024,7 +2022,8 @@
      (monFullOpen). The animation's transform, the pane's container and its
      layer would otherwise hold a fixed element inside the pane, and a scroll
      lock on the body makes iPhone Safari clip it to the page's height. */
-  body.mon-full .mon-area { animation:none; opacity:1; transform:none; z-index:auto; }
+  body.mon-full .mon-area { z-index:auto; }
+  body.mon-full .computers-view { z-index:2000 !important; overflow:visible !important; }
   body.mon-full .mon-wrap { will-change:auto; }
   body.mon-full .mon { container-type:normal; overflow:visible; }
   body.mon-full #monDesktop { position:fixed !important; left:0; right:0; top:0; height:100dvh; z-index:2000; display:flex !important; flex-direction:column; width:auto !important; aspect-ratio:auto !important; background:var(--bg); }
@@ -2063,13 +2062,12 @@
 
   /* === PHONES === */
   @media (max-width:768px) {
-    .mon-area { width:auto; margin:0 1rem; flex-direction:column; }
-    .mon-wrap { min-width:0 !important; flex:none !important; width:100%; height:auto !important; }
-    .mon { height:auto; min-height:0; border-width:1px; border-radius:0.875rem; }
+    .computers-view.active { overflow-y:auto; }
+    .mon-wrap { min-width:0; }
     /* The bar holds the status and the view. */
-    .mon-bar { display:flex; align-items:center; gap:0.625rem; padding:0.625rem 0.75rem; min-height:3.25rem; }
-    .mon-dots, .mon-max-btn, #monFileControls .mon-view-toggle, .mon-term-bar, .mon-term, #monSyncTip { display:none !important; }
-    .mon-bar-title { flex:1; min-width:0; align-items:flex-start; text-align:left; }
+    .mon-bar { padding:0.625rem 1rem; min-height:3.25rem; }
+    .mon-max-btn, #monFileControls .mon-view-toggle, .mon-term-bar, .mon-term, #monSyncTip { display:none !important; }
+    .mon-bar-title { flex:1; flex-direction:column; align-items:flex-start; gap:0.25rem; }
     .mon-subtitle { font-size:0.8125rem; color:var(--fg); }
     .mon-storage-phone { display:inline; color:var(--muted); white-space:nowrap; }
     .mon-bar-right { margin-left:auto; }
@@ -2082,8 +2080,8 @@
        stray picture. */
     body:not(.mon-full) .mon-hidden:not(.large) { top:0.75rem; right:0.75rem; bottom:auto; width:50%; }
     body:not(.mon-full) .mon-hidden:not(.large) .mon-hidden-words { padding:0.375rem 0.25rem 0.125rem; line-height:1.3; }
-    .mon-signins { flex-wrap:wrap; gap:0.625rem; padding:0.75rem; }
-    .mon-signins-text, .mon-signins-status { flex-basis:100%; white-space:normal; font-size:0.8125rem; }
+    .mon-signins { flex-wrap:wrap; gap:0.625rem; }
+    .mon-signins-status { flex-basis:100%; white-space:normal; font-size:0.8125rem; }
     .mon-signins-status:empty { display:none; }
     .mon-signins-short { flex-basis:100%; margin-left:0; }
     .mon-signins-sites { flex-wrap:wrap; gap:0.5rem; }
@@ -2513,11 +2511,19 @@
         <img src="/fist.png" alt="">
         <span>Closedhand</span>
       </a>
+      <!-- A project open in Code (code-tab.js): the way back to them all. -->
+      <button type="button" class="code-back" id="codeBack" hidden>Projects</button>
       <button id="mobileActivityBtn" style="display:none;background:none;border:none;color:rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0)));cursor:pointer;padding:0.25rem;" title="Activity" onclick="toggleMobileActivity()">
         <svg width="1.125rem" height="1.125rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
       </button>
     </div>
-    <div class="header-center" id="headerCenter"></div>
+    <!-- Where they are in Closedhand, the same on every page. -->
+    <div class="page-tabs" id="pageTabs">
+      <button class="page-tab active" onclick="switchPageTab('chat')" id="tabChat" title="Chat"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg><span class="page-tab-name">Chat</span></button>
+      <!-- Closedhand Code (code-tab.js): only on the Mac running Closedhand, with the subscription. -->
+      <button class="page-tab" onclick="switchPageTab('code')" id="tabCode" title="Code" hidden><svg viewBox="0 0 24 24"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/></svg><span class="page-tab-name">Code</span></button>
+      <button class="page-tab" onclick="switchPageTab('library')" id="tabLibrary" title="Search"><svg viewBox="0 0 24 24"><path d="M3 17.5V6a2 2 0 012-2h4l2 2h7a2 2 0 012 2v1.5"/><path d="M6.6 9.5h13.7a1.2 1.2 0 011.15 1.52l-2 7.5A2 2 0 0117.5 20H4.6a1.6 1.6 0 01-1.55-2l1.9-7A2 2 0 016.6 9.5z"/></svg><span class="page-tab-name">Search</span></button>
+    </div>
     <div class="header-right">
       <button type="button" class="theme-toggle" aria-label="Light, dark or match this device" title="Light, dark or match this device"><span class="sun"><svg data-icon="sun" viewBox="0 0 480 480" aria-hidden="true"><path transform="translate(0.000000,480.000000) scale(0.100000,-0.100000)" fill="currentColor" d="M2351 4438 c-41 -22 -60 -60 -76 -152 -30 -176 -11 -466 35 -541 44 -72 136 -72 180 0 35 56 53 201 47 375 -6 175 -23 261 -59 297 -30 29 -92 40 -127 21z M954 3846 c-46 -46 -45 -84 1 -161 112 -184 355 -395 458 -395 54 0 97 43 97 97 0 103 -211 346 -395 458 -77 46 -115 47 -161 1z M3685 3845 c-184 -112 -395 -355 -395 -458 0 -54 43 -97 97 -97 103 0 346 211 458 395 46 77 47 115 1 161 -46 46 -84 45 -161 -1z M2038 3251 c-75 -24 -155 -70 -248 -142 -164 -126 -276 -298 -332 -508 -30 -113 -30 -324 0 -445 89 -357 375 -638 732 -721 103 -24 318 -24 420 0 415 97 718 448 756 875 18 208 -66 484 -190 629 -26 29 -51 61 -56 72 -17 31 -173 146 -256 188 -113 58 -156 67 -255 55 -58 -7 -111 -6 -183 3 -151 18 -319 16 -388 -6z m433 -171 c21 -11 51 -34 66 -50 14 -17 60 -51 102 -76 98 -61 152 -112 211 -202 75 -112 95 -183 95 -327 -1 -99 -5 -131 -24 -184 -111 -315 -467 -461 -766 -315 -182 90 -292 260 -303 474 -11 217 88 401 283 528 39 25 82 57 97 71 34 32 157 101 181 101 10 0 36 -9 58 -20z M505 2524 c-117 -21 -160 -61 -151 -138 10 -87 84 -115 326 -123 174 -6 319 12 375 47 72 44 72 136 0 180 -75 46 -376 65 -550 34z M3856 2525 c-44 -9 -93 -24 -111 -35 -72 -44 -72 -135 0 -180 56 -35 201 -53 375 -47 255 9 325 38 325 137 0 101 -70 129 -340 136 -123 2 -192 -1 -249 -11z M1316 1475 c-181 -109 -396 -355 -396 -453 0 -48 54 -102 102 -102 69 0 244 129 354 261 136 163 163 241 105 300 -42 41 -90 39 -165 -6z M3319 1481 c-58 -59 -31 -137 105 -300 110 -132 285 -261 354 -261 48 0 102 54 102 102 0 69 -129 244 -261 354 -163 136 -241 163 -300 105z M2352 1098 c-65 -32 -97 -181 -89 -418 9 -255 38 -325 137 -325 99 0 128 70 137 325 6 174 -12 319 -47 375 -31 50 -87 67 -138 43z"/></svg></span><span class="moon"><svg data-icon="moon" viewBox="0 0 480 480" aria-hidden="true"><path transform="translate(0.000000,480.000000) scale(0.100000,-0.100000)" fill="currentColor" d="M2610 3989 c-208 -17 -528 -84 -605 -126 -11 -7 -58 -30 -104 -53 -46 -22 -134 -75 -195 -118 -524 -363 -824 -866 -852 -1432 -7 -142 13 -342 45 -450 11 -36 28 -94 39 -130 59 -200 241 -470 424 -630 120 -105 221 -171 387 -255 139 -69 225 -101 346 -129 39 -8 90 -20 115 -27 25 -6 140 -13 255 -16 229 -6 389 9 515 47 36 11 71 20 79 20 24 0 324 122 381 155 30 18 72 40 92 49 20 10 67 40 105 67 37 27 91 65 119 83 142 94 165 246 54 356 -53 53 -109 72 -265 90 -375 43 -704 237 -900 531 -148 222 -203 531 -144 819 13 63 68 240 80 255 4 6 18 37 30 70 54 145 163 336 290 510 16 22 36 63 44 90 13 44 51 115 88 168 21 30 -3 51 -69 58 -80 9 -227 8 -354 -2z m-83 -222 c-231 -246 -413 -627 -463 -973 -25 -178 -15 -421 24 -575 16 -64 44 -149 61 -190 18 -41 39 -91 48 -112 16 -36 73 -131 125 -206 51 -74 213 -243 296 -308 115 -92 175 -130 305 -195 l108 -54 -93 -27 c-337 -96 -644 -82 -973 45 -182 71 -393 239 -508 404 -80 115 -96 143 -104 172 -3 15 -15 46 -25 70 -44 99 -78 281 -78 418 0 91 25 258 53 364 18 66 95 249 128 305 165 279 369 479 664 650 55 32 107 63 115 70 39 32 304 163 332 165 4 0 -3 -11 -15 -23z"/></svg></span><span class="device"><svg data-icon="device" viewBox="0 0 480 480" aria-hidden="true"><path transform="translate(0.000000,480.000000) scale(0.100000,-0.100000)" fill="currentColor" d="M2336 4430 c-58 -51 -71 -107 -71 -305 0 -138 3 -180 18 -222 53 -151 181 -151 234 0 26 76 26 369 0 444 -22 63 -74 113 -117 113 -18 0 -42 -11 -64 -30z M949 3851 c-34 -35 -39 -92 -13 -144 72 -144 315 -356 407 -357 61 0 107 46 107 108 -1 91 -214 334 -357 406 -52 26 -109 21 -144 -13z M2530 3518 c-30 -6 -156 -9 -280 -8 -124 0 -249 -4 -278 -9 -130 -26 -338 -151 -474 -285 -166 -164 -269 -346 -322 -569 -76 -318 -15 -662 169 -952 56 -88 314 -341 400 -391 105 -61 232 -112 363 -146 108 -27 130 -30 292 -30 162 0 184 2 292 30 131 34 258 85 363 146 86 50 344 303 400 391 247 389 268 872 54 1264 -130 238 -364 446 -607 540 -76 29 -90 31 -199 30 -65 -1 -143 -6 -173 -11z m-78 -211 c9 -28 32 -95 51 -147 82 -221 112 -428 112 -760 0 -320 -26 -510 -102 -737 l-28 -83 -88 0 c-342 0 -655 212 -777 527 -101 258 -73 548 74 770 52 80 178 205 256 255 216 138 285 175 390 208 88 29 93 27 112 -33z m648 -405 c180 -270 186 -660 14 -930 -37 -57 -115 -154 -120 -149 -1 1 10 49 26 106 16 56 34 146 41 199 14 122 14 428 -1 547 -10 81 -65 310 -90 375 -15 38 71 -60 130 -148z M520 2534 c-107 -21 -180 -75 -180 -134 0 -43 50 -95 113 -117 75 -26 368 -26 444 0 149 52 151 179 5 233 -35 12 -87 17 -202 19 -85 2 -166 1 -180 -1z M1258 1417 c-121 -69 -268 -216 -322 -324 -43 -85 0 -173 84 -173 50 0 85 17 176 86 117 88 254 270 254 336 0 62 -46 108 -107 108 -15 0 -54 -15 -85 -33z M2348 995 c-32 -18 -65 -83 -79 -161 -16 -84 -6 -326 16 -386 20 -58 74 -108 115 -108 41 0 95 50 115 108 22 60 32 302 16 386 -27 144 -98 207 -183 161z"/></svg></span></button>
       <button type="button" class="device-toggle" id="deviceToggle" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="deviceSheet"><span class="on"><svg data-icon="computer" viewBox="0 0 480 480" aria-hidden="true"><path transform="translate(0.000000,480.000000) scale(0.100000,-0.100000)" fill="currentColor" d="M3165 3823 c-736 -14 -858 -20 -1270 -67 -549 -62 -545 -61 -645 -41 -164 33 -257 11 -316 -78 -52 -78 -56 -103 -65 -412 -17 -561 -27 -1419 -18 -1478 18 -110 86 -210 177 -260 108 -58 54 -56 1390 -57 l1227 -1 70 21 c60 19 78 31 135 89 49 48 73 82 91 126 l24 60 -3 840 c-2 462 -7 874 -11 915 -18 156 -80 254 -199 312 l-66 33 -176 1 c-96 0 -251 -1 -345 -3z m-1275 -279 c391 -45 420 -46 845 -55 242 -5 521 -13 620 -17 l180 -7 -3 -790 c-2 -434 -6 -792 -9 -795 -2 -3 -512 -6 -1133 -8 l-1128 -3 -6 73 c-6 82 -21 1045 -21 1380 0 119 3 220 8 224 4 4 38 18 75 30 49 17 81 22 117 18 28 -3 232 -25 455 -50z M1795 1384 c-601 -17 -1088 -58 -1175 -98 -49 -23 -154 -109 -158 -130 -4 -18 34 -66 51 -66 6 0 28 -15 51 -33 62 -51 74 -55 187 -66 578 -57 2137 -68 3014 -20 254 13 317 22 376 53 84 43 190 117 186 129 -4 15 -160 122 -207 143 -58 27 -238 46 -655 70 -242 14 -1386 26 -1670 18z"/></svg></span><span class="off"><svg data-icon="computeroff" viewBox="0 0 480 480" aria-hidden="true"><path transform="translate(0.000000,480.000000) scale(0.100000,-0.100000)" fill="currentColor" d="M931 4116 c-9 -10 -4 -27 20 -72 18 -33 49 -93 71 -135 21 -42 49 -87 61 -100 13 -13 30 -36 39 -50 l17 -27 -54 -4 c-64 -5 -114 -36 -151 -91 -52 -78 -56 -103 -65 -412 -17 -561 -27 -1419 -18 -1478 18 -110 86 -210 177 -260 108 -59 68 -57 1242 -57 l1076 0 30 -31 29 -30 -165 8 c-257 13 -1542 9 -1805 -5 -468 -25 -747 -55 -815 -86 -49 -23 -154 -109 -158 -130 -4 -18 34 -66 51 -66 6 0 28 -15 51 -33 62 -51 74 -55 187 -66 578 -57 2137 -68 3014 -20 254 13 317 22 376 53 84 43 190 117 186 129 -4 15 -159 122 -207 144 -37 16 -211 42 -292 43 -43 0 -49 3 -87 49 -23 27 -41 51 -41 53 0 3 19 11 42 17 62 19 168 128 199 206 l24 60 -3 840 c-2 462 -7 874 -11 915 -18 156 -80 254 -199 312 l-67 33 -370 -3 c-762 -6 -985 -16 -1380 -61 -198 -22 -372 -42 -388 -44 -23 -3 -44 12 -140 104 -61 60 -115 109 -119 109 -4 0 -22 14 -40 30 -18 17 -67 48 -108 69 -41 21 -101 52 -134 69 -68 37 -61 36 -75 18z m563 -770 c136 -146 221 -238 381 -410 178 -193 480 -509 789 -826 l229 -235 -813 -3 c-447 -1 -815 0 -818 3 -10 10 -37 1579 -27 1633 4 27 13 43 28 50 24 12 4 31 231 -212z m526 183 c234 -27 317 -32 710 -40 245 -5 526 -13 625 -17 l180 -7 -3 -790 c-2 -434 -5 -791 -6 -793 -2 -1 -46 -5 -98 -9 l-94 -6 -49 59 c-27 33 -77 88 -111 124 -34 36 -122 130 -195 210 -195 211 -476 502 -792 820 -100 101 -290 284 -325 314 -20 17 -68 64 -106 103 l-68 72 33 -5 c19 -2 153 -18 299 -35z"/></svg></span></button>
@@ -2531,21 +2537,12 @@
     </div>
   </div>
 
-  <!-- Page tab switcher -->
-  <div class="page-tabs" id="pageTabs">
-    <button class="page-tab active" onclick="switchPageTab('chat')" id="tabChat"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg> Chat</button>
-    <!-- Closedhand Code (code-tab.js): only on the Mac running Closedhand, with the subscription. -->
-    <button class="page-tab" onclick="switchPageTab('code')" id="tabCode" hidden><svg viewBox="0 0 24 24"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/></svg> Code</button>
-    <button class="page-tab" onclick="switchPageTab('library')" id="tabLibrary"><svg viewBox="0 0 24 24"><path d="M3 17.5V6a2 2 0 012-2h4l2 2h7a2 2 0 012 2v1.5"/><path d="M6.6 9.5h13.7a1.2 1.2 0 011.15 1.52l-2 7.5A2 2 0 0117.5 20H4.6a1.6 1.6 0 01-1.55-2l1.9-7A2 2 0 016.6 9.5z"/></svg> File Search</button>
-  </div>
-
   <div class="page-view active" id="viewChat">
   <!-- HERO STATE: heading + brand + big input + suggestions, all centered -->
   <div class="hero-area" id="heroSection">
-    <!-- The header above the hero is not part of it, so the room above the
-         heading is kept smaller than the room below to centre the block
-         on the screen rather than in the hero. -->
-    <div class="hero-space-top" style="flex:0.35"></div>
+    <!-- Less room above the heading than below, so the block sits a little
+         over the middle of the screen, where the eye goes first. -->
+    <div class="hero-space-top" style="flex:0.6"></div>
     <h1 class="hero-heading" id="chatGreeting">How can I help?</h1>
     <!-- Phones talk first ("Talk or type"): a tap on the ring listens, the
          next sends what was said, and the reply is read aloud. The ring is
@@ -2684,9 +2681,7 @@
       <!-- Workspace Monitor -->
       <div class="mon-wrap" id="monCloudWrap">
         <div class="mon" id="monCloud">
-          <div class="mon-accent"></div>
           <div class="mon-bar">
-            <div class="mon-dots"><span class="d-r"></span><span class="d-y"></span><span class="d-g"></span></div>
             <div class="mon-bar-title">
               <span class="mon-title-line">
               <svg width="1rem" height="1rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
@@ -2698,6 +2693,7 @@
               <span class="mon-storage-phone" id="monStoragePhone"></span>
               </span>
             </div>
+            <div class="mon-signins" id="monSignins" hidden><div class="mon-signins-status" role="status"></div><div class="mon-signins-short"><span class="mon-signins-label">Stay signed in to</span><div class="mon-signins-sites"></div></div></div>
             <div class="mon-bar-right">
               <input type="file" id="monUploadInput" multiple style="display:none" onchange="monHandleUpload(this.files)">
               <!-- Main tabs + fullscreen (always visible, fixed position on right) -->
@@ -2723,7 +2719,6 @@
             <div id="monCloudFiles"></div>
           </div>
           <!-- Desktop VNC view (hidden by default, shown when Desktop toggle is clicked) -->
-          <div class="mon-signins" id="monSignins" hidden><div class="mon-signins-text"></div><div class="mon-signins-status" role="status"></div><div class="mon-signins-short"><span class="mon-signins-label">Shortcuts</span><div class="mon-signins-sites"></div></div></div>
           <div id="monDesktop" style="display:none;flex:1;position:relative;background:var(--bg);">
             <iframe id="monVncFrame" style="width:100%;height:100%;border:none;" allow="clipboard-read; clipboard-write"></iframe>
             <!-- What the hidden browser has open while Closedhand works there (monHiddenLook). -->
@@ -2806,7 +2801,7 @@
           <path d="M3 17.5V6a2 2 0 012-2h4l2 2h7a2 2 0 012 2v1.5"/><path d="M6.6 9.5h13.7a1.2 1.2 0 011.15 1.52l-2 7.5A2 2 0 0117.5 20H4.6a1.6 1.6 0 01-1.55-2l1.9-7A2 2 0 016.6 9.5z"/>
           <line x1="12" y1="12" x2="12" y2="17"/><line x1="9.5" y1="14.5" x2="14.5" y2="14.5"/>
         </svg>
-        <h3>File Search</h3>
+        <h3>Search</h3>
         <p>Find any file on your drives and computers by describing it.</p>
         <!-- Examples of what to ask, drawn as searches so they read at a glance. -->
         <ul class="rag-examples" aria-label="Example searches">
@@ -2844,7 +2839,7 @@
       <div class="rag-privacy" id="ragPrivacyPanel">
         <div class="rag-privacy-reassurance">
           <svg width="0.75rem" height="0.75rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;color:rgba(var(--accent-strong-rgb), calc(0.3 + 0.21 * var(--ink-lift, 0)));margin-top:1px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span>File Search keeps its index of the sources you add on the computer running Closedhand: nothing leaves it to be indexed. You can manage those sources here.</span>
+          <span>Search keeps its index of the sources you add on the computer running Closedhand: nothing leaves it to be indexed. You can manage those sources here.</span>
         </div>
       </div>
     </div>
@@ -3057,6 +3052,7 @@ var weatherGlyph = (function() {
     var set = function() {
       if (!dock.classList.contains('active')) return;
       var r = dock.getBoundingClientRect();
+      if (!r.height) return; // behind another tab
       var vh = (window.visualViewport && window.visualViewport.height) ? window.visualViewport.height : window.innerHeight;
       var list = document.getElementById('chatMessages');
       var top = list ? list.getBoundingClientRect().top : 0;
@@ -3070,10 +3066,8 @@ var weatherGlyph = (function() {
 
   function fitMobileHero() {
     var hero = document.getElementById('heroSection');
-    var pageTabs = document.getElementById('pageTabs');
-    if (pageTabs && pageTabs.offsetHeight) {
-      document.documentElement.style.setProperty('--workspace-top', (pageTabs.getBoundingClientRect().bottom + window.scrollY) + 'px');
-    }
+    // Where the bar ends and Code, the sandbox computer and File Search begin.
+    document.documentElement.style.setProperty('--workspace-top', document.querySelector('.header').offsetHeight + 'px');
     if (!hero) return;
     var cut = hero.querySelectorAll('.today-line .tl-cut');
     if (window.innerWidth > 600 || document.body.classList.contains('chat-active')) {
@@ -3116,7 +3110,7 @@ var weatherGlyph = (function() {
   // And so can the card under the greeting and the rows under the box, as
   // the weather, the day ahead and the conversations to pick up arrive.
   var headerObserver = new ResizeObserver(fitMobileHero);
-  [document.querySelector('.header'), document.getElementById('pageTabs'), document.querySelector('#heroSection > .hero-footer'), document.getElementById('heroProjects'), document.getElementById('continueOn')].forEach(function(el) {
+  [document.querySelector('.header'), document.querySelector('#heroSection > .hero-footer'), document.getElementById('heroProjects'), document.getElementById('continueOn')].forEach(function(el) {
     if (el) headerObserver.observe(el);
   });
   window.fitMobileHero = fitMobileHero;
@@ -3703,7 +3697,8 @@ var weatherGlyph = (function() {
 
   function enterChatMode() {
     if (_holding) { clearTimeout(_holding); _holding = null; }
-    if (hasMessages) return;
+    // Under way behind another tab: back to it.
+    if (hasMessages) { if (!document.body.classList.contains('chat-active')) switchPageTab('chat'); return; }
     hasMessages = true;
     window._chatModeActive = true;
     // Ensure Chat tab is active (user may have the sandbox computer open)
@@ -4711,7 +4706,7 @@ var weatherGlyph = (function() {
     if (role === 'bot' && ts === undefined && typeof text === 'string') sandboxDoneWith(text);
     // One that sends them there (a sign-in, a check only they can pass)
     // opens it beside the chat, so they need not find the link (2026-12-09).
-    if (role === 'bot' && ts === undefined && typeof text === 'string' && sendsToSandbox(text)) openSandbox('task');
+    if (role === 'bot' && ts === undefined && typeof text === 'string' && sendsToSandbox(text) && document.getElementById('viewChat').classList.contains('active')) openSandbox('task');
     var parts = role === 'bot' && typeof text === 'string' ? followOnParts(text) : [text];
     if (parts.length < 2) return addOneMessage(text, role, fileInfo, ts, text, via, visuals);
     var live = ts === undefined, first = null;
@@ -5803,6 +5798,7 @@ var weatherGlyph = (function() {
       btn.style.bottom = Math.max(16, window.innerHeight - top + 14) + 'px';
     };
     var update = function() {
+      if (!messagesEl.clientHeight) { btn.classList.remove('show'); return; } // behind another tab: where they were is kept
       var gap = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight;
       var inChat = document.body.classList.contains('chat-active');
       var away = inChat && gap > 120;
@@ -5812,11 +5808,12 @@ var weatherGlyph = (function() {
       if (away) place();
     };
     messagesEl.addEventListener('scroll', function () {
+      if (!messagesEl.clientHeight) return;
       _atEnd = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 64;
       update();
     }, { passive: true });
     // The chat box growing takes room from the conversation: at its end, it stays there.
-    new ResizeObserver(function () { if (_atEnd) messagesEl.scrollTop = messagesEl.scrollHeight; update(); }).observe(messagesEl);
+    new ResizeObserver(function () { if (_atEnd && messagesEl.clientHeight) messagesEl.scrollTop = messagesEl.scrollHeight; update(); }).observe(messagesEl);
     window.addEventListener('resize', update);
     new MutationObserver(function (changes) {
       // A reply landing while they read above: New message.
@@ -5909,7 +5906,7 @@ var weatherGlyph = (function() {
     sandboxToggleShows();
     _sandboxLeave = setTimeout(function () {
       document.body.classList.remove('sandbox-beside', 'sandbox-leaving');
-      sandboxStop();
+      if (!sandboxFull()) sandboxStop();
     }, besideStill() ? 0 : 600);
   }
   function toggleSandbox() { if (sandboxOpen() || sandboxFull()) closeSandbox(); else openSandbox('person'); }
@@ -6417,9 +6414,6 @@ var weatherGlyph = (function() {
             if (box) { box.value = handed.slice(0, 500); box.dispatchEvent(new Event('input', { bubbles: true })); box.focus(); }
           }
         } catch (e) {}
-        // The greeting identifies the user; account controls live in Dashboard.
-        var hc = document.getElementById('headerCenter');
-        if (hc) hc.remove();
         connectChat();
         if (typeof window.monLoadCloud === 'function') window.monLoadCloud();
         // The conversations to pick up, under the box: the chat with
@@ -6899,7 +6893,14 @@ function sandboxStop() {
     window._activityPoll = null;
   }
 }
+// A conversation under way stays as it is behind the other tabs, and Chat
+// comes back to it. What is open beside it closes, being about the chat.
 function switchPageTab(tab) {
+  var list = document.getElementById('chatMessages'), chatting = document.body.classList.contains('chat-active');
+  if (chatting && tab !== 'chat') {
+    window.closePage(); window.closeSandbox();
+    list._left = list.scrollTop;
+  }
   document.getElementById('tabChat').classList.toggle('active', tab === 'chat');
   document.getElementById('tabCode').classList.toggle('active', tab === 'code');
   document.getElementById('tabLibrary').classList.toggle('active', tab === 'library');
@@ -6910,6 +6911,9 @@ function switchPageTab(tab) {
   document.body.classList.toggle('computers-active', tab === 'computers');
   document.body.classList.toggle('library-active', tab === 'library');
   document.body.classList.toggle('code-active', tab === 'code');
+  if (window._chatModeActive) document.body.classList.toggle('chat-active', tab === 'chat');
+  // Where they were reading; at its end, the list keeps to the end by itself.
+  if (tab === 'chat' && !chatting && list._left) { list.scrollTop = list._left; list._left = 0; }
   window.codeTab.seen(tab === 'code');
   window.sandboxToggleShows();
   if (tab === 'computers') sandboxStart();
@@ -7093,7 +7097,7 @@ async function ragBrowse(origin, path, folderName, account) {
       var addLabel = isAtRoot ? 'Add all of ' + (origin === 'cloud' ? 'the sandbox computer' : label) : 'Add this whole folder';
       html += '<button type="button" class="rag-upload-btn rag-browse-add" onclick="ragConnectSource(\'' + origin + '\',\'' + jsq(path) + '\')">+ ' + escapeHtml(addLabel) + '</button>';
     } else {
-      html += '<div style="color:rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0)));font-size:0.75rem;padding:0.25rem 0.875rem 0.5rem;">Pick a folder to add. File Search can\'t take a whole computer at once.</div>';
+      html += '<div style="color:rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0)));font-size:0.75rem;padding:0.25rem 0.875rem 0.5rem;">Pick a folder to add. Search can\'t take a whole computer at once.</div>';
     }
 
     // Back button (only if not at root)
@@ -7170,7 +7174,7 @@ async function ragAddSourceWith(body) {
     ragCloseModal();
     ragLoadSources();
     ragStartPolling();
-    Delight.toast('Added to File Search.', 'success');
+    Delight.toast('Added to Search.', 'success');
   } catch (e) { ragAddRefused('That couldn\u2019t be added. Try again.'); }
 }
 function ragAddRefused(text) {
@@ -7317,12 +7321,12 @@ async function ragDeleteSource(id, btn) {
   // The question takes the place of the source's buttons, on a line of its
   // own under its name, as everywhere: in place of the × alone it squeezed
   // the name and counts into a sliver.
-  if (btn && !(await askFirst(btn.closest('.rag-source-actions') || btn, { text: 'Remove this source? File Search forgets what it read there. The files themselves are untouched.', yes: 'Remove' }))) return;
+  if (btn && !(await askFirst(btn.closest('.rag-source-actions') || btn, { text: 'Remove this source? Search forgets what it read there. The files themselves are untouched.', yes: 'Remove' }))) return;
   // Said, as every change is (delight.js): it went without a word.
   try {
     var resp = await fetch('/api/rag/sources/' + id, { method: 'DELETE' });
     ragLoadSources();
-    Delight.toast(resp.ok ? 'Removed from File Search.' : 'Couldn\u2019t remove it. Try again.', resp.ok ? 'success' : 'error');
+    Delight.toast(resp.ok ? 'Removed from Search.' : 'Couldn\u2019t remove it. Try again.', resp.ok ? 'success' : 'error');
   } catch (e) { Delight.toast('Couldn\u2019t remove it. Try again.', 'error'); }
 }
 
@@ -9388,7 +9392,6 @@ function jsq(s) {
   // has gone wrong, and a site not yet signed in to is an invitation, which
   // the strip itself makes.
   var _monSignins = null, _monSigninPoll = null;
-  var MON_SIGNIN_INTRO = 'Sign in to the websites you want Closedhand to stay signed in to.';
   // Each example shows as its mark, drawn into the page rather than fetched:
   // content blockers stop files named after social networks, and a stopped
   // file left an empty box. A site without a mark shows its name.
@@ -9410,11 +9413,9 @@ function jsq(s) {
   function monRenderSignins() {
     var bar = document.getElementById('monSignins');
     if (!bar || !_monSignins) return;
-    // The shortcuts sit at the far end and the words never change; what is
-    // said about a site goes between the two, so nothing moves under the
-    // pointer.
-    var text = bar.querySelector('.mon-signins-text'), list = bar.querySelector('.mon-signins-sites');
-    text.textContent = MON_SIGNIN_INTRO;
+    // The sites sit at the far end and what is said about one goes before
+    // them, so nothing moves under the pointer.
+    var list = bar.querySelector('.mon-signins-sites');
     list.replaceChildren();
     _monSignins.forEach(function (site) {
       var b = document.createElement('button');

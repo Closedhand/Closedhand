@@ -268,7 +268,7 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   ("not keywords") is false and must not come back.
 - "Memory" is the dashboard tab for what Closedhand keeps about the person, the name other
   assistants use for it: written as a name, like a tab. The homepage file-retrieval tab is
-  "File Search". Distinct features never share a name.
+  "Search" (File Search in code comments). Distinct features never share a name.
 - Memory vocabulary, used exactly and everywhere: "Pinned Facts" are the facts Closedhand
   pins about the user; "Context Notes" are the distilled summaries of past conversations;
   both live in "Memory". Never "saved memory", bare "notes", or invented synonyms.

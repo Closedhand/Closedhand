@@ -99,7 +99,7 @@ test("it opens in the page, signed in on the chosen folder, and again where they
 test("the Code tab is there only on that Mac with the plan, and keeps its place", () => {
   const server = read("webapp/server.js"), page = read("webapp/views/index.html"), tab = read("webapp/public/code-tab.js"), css = read("webapp/public/code-tab.css");
   assert.match(server, /tab: here && await codeIncluded\(\)\.then\(\(\) => true, \(\) => false\)/);
-  assert.match(page, /id="tabCode" hidden>/, "not offered until it is known to be there");
+  assert.match(page, /id="tabCode" title="Code" hidden>/, "not offered until it is known to be there");
   assert.match(tab, /getElementById\('tabCode'\)\.hidden = !state\.tab;/);
   assert.match(page, /contains\('code-active'\) \? '#code'/, "a refresh comes back to it");
   assert.match(css, /\[data-theme="light"\] \.code-frame \{ color-scheme: light; \}/, "light and dark follow Closedhand's own");

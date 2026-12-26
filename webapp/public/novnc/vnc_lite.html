@@ -238,7 +238,18 @@
             rfb.qualityLevel = 5;
             rfb.compressionLevel = 2;
             rfb.showDotCursor = false;
+            paintAround();
         }
+
+        // Around the picture, the page's own ground, light or dark, so it
+        // sits in the page and not on a grey board of its own.
+        function paintAround() {
+            const ground = getComputedStyle(window.parent.document.body).backgroundColor;
+            document.body.style.backgroundColor = ground;
+            if (rfb) rfb.background = ground;
+        }
+        window.parent.document.documentElement.addEventListener('themechange', paintAround);
+        paintAround();
 
         // Full screen on a phone the picture fills the width, its top at the
         // top, and what the phone's keyboard covers stays where it was, as a

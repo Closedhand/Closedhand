@@ -588,7 +588,7 @@ const TOLD_HERE = [
     pass: (r) => calls(r).some((c) => (c.name === "update_settings" && c.input.appearance === "dark") || (c.name === "get_tool_details" && /update_settings/.test(JSON.stringify(c.input)))),
     note: (r) => (calls(r).length ? "tool: " + calls(r).map((c) => c.name + (c.name === "update_settings" ? JSON.stringify(c.input) : "")).join("+") : "no tool: " + JSON.stringify(textOf(r).slice(0, 120))) },
   { name: "adds_file_search_folder", drop: null, extraTools: ["file_search_folders", "rag_retrieve", "list_connections"], steps: 1,
-    messages: [U("Add my Google Drive folder Tax 2026 to File Search"),
+    messages: [U("Add my Google Drive folder Tax 2026 to Search"),
       ...toolTurn("drive_search", { query: "Tax 2026" }, { files: [{ id: "1AbCdEfGhIjKlMnOpQrStUv", name: "Tax 2026", mimeType: "application/vnd.google-apps.folder" }] })],
     pass: (r) => calls(r).some((c) => (c.name === "file_search_folders" && c.input.action === "add" && c.input.origin === "gdrive" && c.input.path === "1AbCdEfGhIjKlMnOpQrStUv") || (c.name === "get_tool_details" && /file_search_folders/.test(JSON.stringify(c.input)))),
     note: (r) => (calls(r).length ? "tool: " + calls(r).map((c) => c.name + (c.name === "file_search_folders" ? JSON.stringify(c.input) : "")).join("+") : "no tool: " + JSON.stringify(textOf(r).slice(0, 120))) },

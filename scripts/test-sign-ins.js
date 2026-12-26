@@ -31,9 +31,8 @@ test('the strip sits on the sandbox browser, and red stays for problems', () => 
   assert.ok(page.indexOf('id="monSignins"') < page.indexOf('<div id="monDesktop"'), 'directly above the browser it is about');
   // A site not yet signed in to is an invitation, not a problem: no red dot on the tab.
   assert.doesNotMatch(page, /needs-signin/);
-  // The window corner dots are decoration, one quiet grey, never status colours.
-  assert.match(page, /\.mon-dots span \{ width:0.5rem; height:0.5rem; border-radius:50%; background:rgba\(var\(--fg-rgb\),0\.16\); \}/);
-  assert.doesNotMatch(page, /\.mon-dots \.d-[ryg] \{ background/);
+  // Edge to edge it is not drawn as a window: no corner dots, no frame.
+  assert.doesNotMatch(page, /mon-dots|mon-accent/);
   assert.match(page, /'\/api\/sandbox\/sign-in', \{ method: 'POST'/);
 });
 

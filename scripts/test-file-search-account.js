@@ -48,7 +48,7 @@ test("one source is one folder of one account's drive", () => {
   assert.match(sql, /CREATE UNIQUE INDEX IF NOT EXISTS rag_sources_user_origin_account_path ON rag_sources \(user_id, origin, COALESCE\(account, ''\), path\);/);
   const server = read("webapp/server.js");
   assert.match(server, /acct = account === prefix \? null : account;/, "the first account kept as no account, as before");
-  assert.match(server, /"That's already in File Search\."/);
+  assert.match(server, /"That's already in Search\."/);
 });
 
 test("a refused add is said where it was made, and the list offers only what opens", () => {
@@ -81,6 +81,6 @@ test("adding or removing a source is said at the foot of the screen, as every ch
   const page = read("webapp/views/index.html");
   assert.match(page, /<link rel="stylesheet" href="\/delight\.css">/);
   assert.match(page, /<script src="\/delight\.js"><\/script>/, "the web chat has the one toast too");
-  assert.match(page, /Delight\.toast\(resp\.ok \? 'Removed from File Search\.' : 'Couldn\\u2019t remove it\. Try again\.', resp\.ok \? 'success' : 'error'\);/);
-  assert.match(page, /ragStartPolling\(\);\n    Delight\.toast\('Added to File Search\.', 'success'\);/);
+  assert.match(page, /Delight\.toast\(resp\.ok \? 'Removed from Search\.' : 'Couldn\\u2019t remove it\. Try again\.', resp\.ok \? 'success' : 'error'\);/);
+  assert.match(page, /ragStartPolling\(\);\n    Delight\.toast\('Added to Search\.', 'success'\);/);
 });

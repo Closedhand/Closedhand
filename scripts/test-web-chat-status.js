@@ -133,7 +133,7 @@ test("the chat box opens for something long and sizes by hand", () => {
   assert.match(page, /return \{ min: parseFloat\(getComputedStyle\(input\)\.minHeight\) \|\| 40, max: Math\.round\(vh \* 0\.75\) \};/);
   assert.match(page, /input\.value = '';\n\s*resetInputSize\(\);/, "sending resets it");
   assert.match(page, /grip\.addEventListener\('dblclick'/);
-  assert.match(page, /new ResizeObserver\(function \(\) \{ if \(_atEnd\) messagesEl\.scrollTop = messagesEl\.scrollHeight; update\(\); \}\)\.observe\(messagesEl\);/);
+  assert.match(page, /new ResizeObserver\(function \(\) \{ if \(_atEnd && messagesEl\.clientHeight\) messagesEl\.scrollTop = messagesEl\.scrollHeight; update\(\); \}\)\.observe\(messagesEl\);/);
 });
 
 // A refresh comes back to where you were: the address keeps Chat, a project's
@@ -399,7 +399,7 @@ test("the sandbox computer opens beside the conversation, from a link or Watch",
   assert.match(page, /@media \(prefers-reduced-motion: reduce\) \{[^\n]*:root \{ --beside-t: 0s; \} \}/);
   assert.match(page, /animation: besideOut 0\.6s cubic-bezier\(0\.16,1,0\.3,1\) both;/, "it leaves in step with the conversation");
   assert.match(page, /document\.body\.style\.setProperty\('--beside-w', panelW \+ 'px'\);/);
-  assert.match(page, /body\.sandbox-beside \.computers-view \.mon-area \{ display: flex;/, "shown over the rule that hides the sandbox's screen in a conversation");
+  assert.match(page, /\.mon-area \{ display:flex; flex:1; min-height:0; width:100%;/, "it fills its side of the conversation, as it fills the page");
   // Watch shows while the task works on the sandbox computer, live or after a reload.
   assert.match(page, /<button type="button" class="deep btn-small agent-live-watch" hidden onclick="watchToggle\(\)" aria-pressed="false"[^>]*>'\n[^\n]*<\/svg><span class="watch-label">Watch<\/span><\/button>'\n\s*\+ '<button type="button" class="agent-live-stop" onclick="stopLive\(this\)" title="Stop task" aria-label="Stop task"><svg viewBox="0 0 16 16" aria-hidden="true"><rect class="stop-square" x="3\.5" y="3\.5" width="9" height="9" rx="2"\/><\/svg><\/button>';/, "a button that goes somewhere, not a text link, and Stop beside it, a square");
   // Watch says Watching while the sandbox computer is beside the chat, and closes it.
@@ -408,7 +408,7 @@ test("the sandbox computer opens beside the conversation, from a link or Watch",
   // Stop halts the task as the dashboard's Stop does.
   assert.match(page, /fetch\('\/api\/agents\/' \+ encodeURIComponent\(line\.dataset\.task\) \+ '\/stop', \{ method: 'POST' \}\)/);
   // A message sending them to the sandbox computer opens it beside the chat.
-  assert.match(page, /if \(role === 'bot' && ts === undefined && typeof text === 'string' && sendsToSandbox\(text\)\) openSandbox\('task'\);/);
+  assert.match(page, /if \(role === 'bot' && ts === undefined && typeof text === 'string' && sendsToSandbox\(text\) && document\.getElementById\('viewChat'\)\.classList\.contains\('active'\)\) openSandbox\('task'\);/);
   assert.match(page, /if \(msg\.sandbox\) \{\n\s*line\.querySelector\('\.agent-live-watch'\)\.hidden = false;\n\s*if \(window\.monCheckSandbox\) window\.monCheckSandbox\(true\);/, "a task there means it runs: a screen still waiting looks again");
   assert.match(page, /\.agent-live\.done \.agent-live-watch, \.agent-live\.done \.agent-live-stop \{ display: none; \}/);
   // Over to them (a sign-in): the stroke draws once and stands still, never
@@ -659,4 +659,36 @@ test("a task's line is named, and a reply handing over moves its steps into it",
   assert.match(page, /var handing = !!tl\._handing;\n\s*if \(!handing\) tl\.classList\.add\('fade-out'\);/);
   assert.match(page, /@keyframes tlHandOver \{ 55% \{ opacity: 0\.55; \} to \{ opacity: 0; transform: translateY\(var\(--hand-dy, 1\.5rem\)\) scale\(0\.97\); \} \}/);
   assert.match(page, /@media \(prefers-reduced-motion: reduce\) \{ \.timeline\.handing \{ animation: none; opacity: 0; \} \}/);
+});
+
+// Two rows over every page took a third of a laptop's screen, and the tabs
+// went away in a conversation, whose only way out reloaded the page.
+test("one slim bar holds the tabs on every page, and a conversation waits behind the other tabs", () => {
+  const page = fs.readFileSync(path.join(__dirname, "../webapp/views/index.html"), "utf8");
+  const header = page.slice(page.indexOf('<div class="header">'), page.indexOf('<div class="page-view active" id="viewChat">'));
+  for (const id of ["codeBack", "pageTabs", "sandboxToggle", "dashboardLink"]) assert.ok(header.includes(`id="${id}"`), id);
+  assert.ok(header.indexOf('id="pageTabs"') < header.indexOf('<div class="header-right">'), "the tabs sit in its middle");
+  const from = page.indexOf("function switchPageTab(tab) {"), src = page.slice(from, page.indexOf("\n}\n", from) + 2);
+  const make = () => { const cls = new Set(); return { cls, classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) } }; };
+  const els = {}, body = make(), calls = [];
+  const box = {
+    document: { body, getElementById: (id) => (els[id] ||= Object.assign(make(), { scrollTop: 0 })) },
+    window: { _chatModeActive: true, closePage: () => calls.push("page"), closeSandbox: () => calls.push("sandbox"), codeTab: { seen() {} }, sandboxToggleShows() {} },
+    sandboxStart() {}, sandboxStop() {},
+  };
+  require("node:vm").runInNewContext(src + "this.go = switchPageTab;", box);
+  box.go("chat");
+  assert.ok(body.cls.has("chat-active"));
+  const list = els.chatMessages;
+  list.scrollTop = 300;
+  box.go("code");
+  assert.ok(!body.cls.has("chat-active") && body.cls.has("code-active"));
+  assert.deepEqual(calls, ["page", "sandbox"], "what was open beside it closes");
+  list.scrollTop = 0; // a hidden list loses its place
+  box.go("library"); box.go("chat");
+  assert.ok(body.cls.has("chat-active") && !body.cls.has("library-active"));
+  assert.equal(list.scrollTop, 300, "back where they were reading");
+  box.window._chatModeActive = false; body.cls.delete("chat-active");
+  box.go("library"); box.go("chat");
+  assert.ok(!body.cls.has("chat-active"), "no conversation started: Chat is the home page");
 });

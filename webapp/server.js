@@ -7451,7 +7451,7 @@ app.post("/api/rag/sources", async (req, res) => {
     if (selectedFiles && selectedFiles.length > 0) insertData.selected_files = selectedFiles;
     if (acct) insertData.account = acct;
     const { data, error } = await supabase.from("rag_sources").insert(insertData).select().single();
-    if (error) return res.status(400).json({ error: /unique|duplicate/i.test(error.message) ? "That's already in File Search." : error.message });
+    if (error) return res.status(400).json({ error: /unique|duplicate/i.test(error.message) ? "That's already in Search." : error.message });
     res.json({ success: true, source: data });
     // Fire async indexing
     ragProcessor.processSource(data.id, userId, origin, folderPath, selectedFiles || null, acct).catch(e => console.error("[RAG] processSource error:", e.message));
@@ -7656,7 +7656,7 @@ app.get("/api/rag/search", async (req, res) => {
 
   try {
     const found = await _docSearch.searchDocuments(userId, query);
-    if (found.error) { console.error("RAG search error:", found.error); return res.status(503).json({ error: "File Search isn't available right now. Try again in a minute." }); }
+    if (found.error) { console.error("RAG search error:", found.error); return res.status(503).json({ error: "Search isn't available right now. Try again in a minute." }); }
     res.json({ results: await withKinds(userId, found.results), no_strong_matches: found.no_strong_matches });
   } catch (err) {
     console.error("RAG search error:", err.message);

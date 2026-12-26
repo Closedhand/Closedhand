@@ -77,7 +77,7 @@ By the time you say hello, Closedhand has already read your inbox and calendar.
 
 **Memory.** Pinned Facts about you, Context Notes from past conversations, every message of every chat and your documents, all recalled by meaning, not just keywords. Ask "what did the accountant say about the deadline" and it finds the thread though you never said "email"; ask for an invoice number and it matches the number itself. You can read, correct and delete any of it: facts and notes in Memory on the dashboard, messages in the web chat.
 
-**File Search.** Your files, PDFs, scans, pictures and recordings, found by what is in them.
+**Search.** Your files, PDFs, scans, pictures and recordings, found by what is in them.
 
 **Pulse.** When it is on, Closedhand checks your connected services and messages you when something needs your attention: a delayed flight, a reply you were waiting for, a clash in your plans.
 

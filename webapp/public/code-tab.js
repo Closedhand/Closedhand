@@ -1,5 +1,5 @@
 // The web chat's Code tab: Closedhand Code (webapp/closedhand-code.js) beside
-// Chat, Sandbox and File Search. Their projects first; choosing one opens
+// Chat and File Search. Their projects first; choosing one opens
 // OpenCode's own screens on it, in the page. Only on the Mac running
 // Closedhand, where those screens are, and only with the subscription.
 (function () {
@@ -7,6 +7,7 @@
   var state = null, frame = null, inView = false, busy = '', wrong = '', poll = null, look = null, away = null;
   var KEPT = 'code-project'; // a refresh comes back to the project that was open
   function view() { return document.getElementById('viewCode'); }
+  function way() { return document.getElementById('codeBack'); }
   function kept(folder) {
     try { if (folder === undefined) return sessionStorage.getItem(KEPT); if (folder) sessionStorage.setItem(KEPT, folder); else sessionStorage.removeItem(KEPT); } catch (e) { return null; }
   }
@@ -104,20 +105,12 @@
   function render() {
     var v = view();
     if (!state || !state.tab) return;
-    if (!frame) { v.classList.remove('has-project'); v.replaceChildren(home()); place(); return; }
+    if (!frame) { v.classList.remove('has-project'); v.replaceChildren(home()); way().hidden = true; return; }
     // The frame is never moved once it is in the page: moving it reloads it.
     if (frame.parentNode === v) return;
     v.classList.add('has-project');
-    var back = button('Projects', 'code-back', projects);
-    v.replaceChildren(back, frame);
-    place();
-  }
-  // From under the tabs to the foot of the window, whatever is above them.
-  function place() {
-    var tabs = document.getElementById('pageTabs').getBoundingClientRect();
-    if (!tabs.height) return;
-    view().style.setProperty('--code-top', Math.round(tabs.bottom) + 'px');
-    view().style.setProperty('--tabs-h', Math.round(tabs.height) + 'px');
+    v.replaceChildren(frame);
+    way().hidden = false;
   }
   async function follow() {
     clearTimeout(poll);
@@ -148,11 +141,10 @@
     clearTimeout(away); clearInterval(look);
     if (!now) { away = setTimeout(drop, AWAY_MS); return; }
     look = setInterval(lookAgain, LOOK_MS);
-    requestAnimationFrame(place);
     if (frame) { lookAgain(); return; }
     if (state && state.ready && kept()) open(kept()); else { render(); follow(); }
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden) lookAgain(); });
-  window.addEventListener('resize', function () { if (inView) place(); });
+  way().addEventListener('click', projects);
   window.codeTab = { load: load, show: show, seen: seen };
 })();

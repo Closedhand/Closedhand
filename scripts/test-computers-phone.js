@@ -20,7 +20,7 @@ test("the Computers tab is the sandbox computer alone, on every width", () => {
   assert.match(page, /\.mon-storage-phone, \.mon-open-full, \.mon-full-bar \{ display:none; \}/, "a phone's own pieces stay off a computer");
   // A phone shows the card's name and its i too: with the switch gone, nothing
   // else said which computer this is.
-  assert.match(phone, /\.mon-dots, \.mon-max-btn, #monFileControls \.mon-view-toggle, \.mon-term-bar, \.mon-term, #monSyncTip \{ display:none !important; \}/);
+  assert.match(phone, /\n    \.mon-max-btn, #monFileControls \.mon-view-toggle, \.mon-term-bar, \.mon-term, #monSyncTip \{ display:none !important; \}/);
   assert.doesNotMatch(page, /mon-info-phone/, "one i, the title's own");
   assert.doesNotMatch(page, /monExpand|mon-ghost|Mobile divider drag/, "the old phone code that never dropped anything is gone");
 });
@@ -43,7 +43,7 @@ test("the browser opens full screen without the Fullscreen API, with Keyboard an
   assert.match(page, /onclick="monLeaveFull\(\)">[\s\S]{0,400}>Exit full screen<\/button>/);
   assert.doesNotMatch(page, /onclick="monLeaveFull\(\)">[^\n]*>Close<\/button>/);
   assert.match(page, /body\.mon-full \.mon \{ container-type:normal; overflow:visible; \}/, "the pane no longer holds the fixed view");
-  assert.match(page, /body\.mon-full \.mon-area \{ animation:none; opacity:1; transform:none; z-index:auto; \}/, "nothing on the page sits above it");
+  assert.match(page, /body\.mon-full \.mon-area \{ z-index:auto; \}\n  body\.mon-full \.computers-view \{ z-index:2000 !important; overflow:visible !important; \}/, "nothing on the page sits above it");
   assert.doesNotMatch(page, /body\.mon-full \{ overflow:hidden; \}/, "a body scroll lock made iPhone Safari clip it to the page's height");
   assert.match(page, /if \(!desktop\.requestFullscreen\) \{ monFullOpen\(\); return; \}/, "a computer without the API gets the same view");
   assert.match(page, /if \(r\.ok && monPhone\(\)\) monFullOpen\(\);/, "a sign-in shortcut opens it to sign in");
@@ -317,7 +317,7 @@ test("the sandbox browser starts on Google, which a person can still change", ()
   assert.match(docker, /COPY chrome-policies\.json \/etc\/opt\/chrome\/policies\/recommended\/closedhand\.json/, "Google Chrome, on amd64");
   assert.match(docker, /COPY chrome-policies\.json \/etc\/chromium\/policies\/recommended\/closedhand\.json/, "Debian's Chromium, on arm64, which starts on DuckDuckGo");
   assert.doesNotMatch(docker, /COPY chrome-policies\.json \/etc\/[^ ]*managed/, "the search engine recommended, never enforced");
-  assert.match(page, /var MON_SIGNIN_INTRO = 'Sign in to the websites you want Closedhand to stay signed in to\.';/, "Closedhand by name, never it");
+  assert.match(page, /<span class="mon-signins-label">Stay signed in to<\/span>/, "the marks after it finish the sentence");
 });
 
 test("full screen on a phone has a phone browser's bar at the bottom, standing in for Chrome's", () => {

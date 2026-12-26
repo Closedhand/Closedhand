@@ -212,8 +212,7 @@ body.dashboard-page { display: block; background: var(--bg); color: var(--ui-tex
 .dashboard-container .mc-section-label { margin-top: 2rem; margin-bottom: 1rem; }
 .mcp-browse { display: flex; justify-content: center; flex-wrap: wrap; gap: 0.75rem 1.5rem; margin-top: 1.25rem; }
 /* Home, conversation and file browsing use the same breathing room. */
-.header { padding: 1.5rem var(--space-page); }
-.page-tabs { margin-top: 0.75rem; margin-bottom: 1.25rem; }
+.header { padding: 0 1.5rem; }
 .hero-heading { margin-bottom: 1rem; text-wrap: balance; }
 .input-textarea-wrap { padding: 1.75rem 1.75rem 1.25rem; }
 .input-toolbar { padding: 1rem 1.5rem 1.25rem; }
@@ -226,9 +225,7 @@ body.dashboard-page { display: block; background: var(--bg); color: var(--ui-tex
 :is(.feat-card-title,.feat-mini-title,.feat-heading) { margin-bottom: 1rem; text-wrap: balance; }
 :is(.feat-card-desc,.feat-mini-desc,.feat-sub) { text-wrap: pretty; }
 .chat-messages { gap: 1.25rem; }
-.library-view { top: var(--workspace-top, 7.5rem); }
-.rag-container { padding: 2.25rem; }
-.computers-view { padding-top: 1.5rem; }
+.rag-container { padding: clamp(1.5rem, 5vh, 3rem) 2.25rem 2.25rem; }
 .mon-grid { gap: 1rem; padding: 1.5rem; }
 .rag-query-box { gap: 0.75rem; margin-bottom: 1.5rem; }
 :is(.rag-source,.rag-doc,.rag-result) { padding: 1.125rem 1.25rem; margin-bottom: 0.75rem; }
@@ -251,20 +248,16 @@ body.dashboard-page { display: block; background: var(--bg); color: var(--ui-tex
   /* Type in a field is never under 16px on a phone: iOS Safari zooms the
      whole page in to focus a smaller field and never zooms back out. */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select { font-size: 1rem !important; }
-  .header { padding: 1.25rem 1.25rem 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.75rem; }
+  .header { padding: 0.75rem 1.25rem 0; grid-template-columns: minmax(0, 1fr) auto; gap: 0 0.75rem; }
   .header-left-group { grid-column: 1; grid-row: 1; }
   .header-right { grid-column: 2; grid-row: 1; }
-  /* "Connected as" on its own row, centred, the same space above it as below. */
-  .header-center { grid-column: 1 / -1; grid-row: 2; position: static !important; left: auto !important; right: auto !important; transform: none !important; justify-content: center; text-align: center; padding: 1.125rem 0 0.5rem; }
-  .header-center:empty { display: none; }
   .input-toolbar { padding: 0.75rem; }
   .input-textarea-wrap { padding: 1.5rem 1.25rem 1.25rem; }
   .hero-heading { margin-bottom: 1rem; }
   .features-page { padding: 4rem 1.25rem; }
   .feat-row, .feat-grid { gap: 1.5rem; margin-bottom: 4rem; }
   .feat-card, .feat-mini { padding: 1.75rem 1.5rem; }
-  .library-view { padding: 1.25rem 1rem; }
-  .rag-container { padding: 1.25rem 1rem; }
+  .rag-container { padding: 1.25rem; }
   .rag-empty-panel { padding: 2rem 1.25rem; }
   .mon-grid { gap: 0.75rem; padding: 1.25rem; }
   .dashboard-container .mcp-pill-inner { flex-wrap: wrap; }

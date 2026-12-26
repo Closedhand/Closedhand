@@ -80,13 +80,13 @@ test("the bot's call carries the relay secret, goes to the dashboard's own addre
   require.cache[key] = standIn;
   const was = { fetch: global.fetch, env: { ...process.env } };
   const seen = [];
-  global.fetch = async (url, opts) => { seen.push([url, opts]); return { ok: false, status: 400, json: async () => ({ error: "That's already in File Search." }) }; };
+  global.fetch = async (url, opts) => { seen.push([url, opts]); return { ok: false, status: 400, json: async () => ({ error: "That's already in Search." }) }; };
   process.env.WEBAPP_INTERNAL_URL = "http://webapp:3000/"; process.env.BRIDGE_RELAY_SECRET = "relay-secret-test";
   try {
     const r = await real.dashboardCall("POST", "/api/rag/sources", { origin: "bridge", path: "/Users/sam/Notes" });
     assert.equal(seen[0][0], "http://webapp:3000/api/rag/sources");
     assert.equal(seen[0][1].headers["x-bridge-relay"], "relay-secret-test");
-    assert.equal(r.error, "That's already in File Search.");
+    assert.equal(r.error, "That's already in Search.");
     global.fetch = async () => { throw new Error("ECONNREFUSED"); };
     assert.match((await real.dashboardCall("GET", "/api/skills")).error, /Could not reach the dashboard/);
   } finally { global.fetch = was.fetch; process.env = was.env; }
@@ -104,7 +104,7 @@ test("File Search's folders are listed, added, indexed again and removed by thei
   assert.equal((await tool("file_search_folders", { action: "remove", path: "Tax 2026" })).success, true);
   assert.deepEqual(calls.at(-1).slice(0, 2), ["DELETE", "/api/rag/sources/src-2"]);
   const none = await tool("file_search_folders", { action: "remove", path: "Holidays" });
-  assert.match(none.error, /No File Search folder/);
+  assert.match(none.error, /No Search folder/);
   assert.equal(none.folders.length, 2, "the folders there are shown, to ask which");
 });
 
