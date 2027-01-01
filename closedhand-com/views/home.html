@@ -871,7 +871,7 @@ body.chat-active .mon-area { display:none; }
   /* The questions are used up: what comes next, over the free trial's button. */
   .ask-over { display: none; margin: 1rem 0 0; text-align: center; font-size: 1rem; line-height: 1.5; text-wrap: balance; white-space: pre-line; }
   .ask.done .ask-over:not(:empty) { display: block; animation: heroIn .5s cubic-bezier(0.16,1,0.3,1); }
-  html[lang="ja"] :is(.ask-over, .trial .way-meta) { word-break: keep-all; overflow-wrap: break-word; }
+  html[lang="ja"] :is(.ask-over, .trial .way-meta, .first-steps-lead) { word-break: keep-all; overflow-wrap: break-word; }
   .ask.talking ~ .trial .ways-own, .ask.waits ~ .trial, .ask.waits .ask-over { display: none; }
   @media (prefers-reduced-motion: reduce) {
     .ask-msg.foldable,
@@ -897,6 +897,7 @@ body.chat-active .mon-area { display:none; }
   }
   .first-steps { display: flex; flex-direction: column; gap: .75rem; width: 100%; max-width: 22.5rem; margin: 0 auto; padding: .875rem .875rem .5rem; border-radius: 1rem; background: rgba(var(--deep-rgb),0.72); border: 1px solid rgba(var(--fg-rgb),0.1); opacity: 0; animation: heroIn 0.8s ease forwards 0.8s; }
   .first-steps-lead { margin: 0 0 .25rem; text-align: center; font-size: .84375rem; line-height: 1.4; color: var(--muted); text-wrap: balance; }
+  .first-steps-both { color: var(--fg); }
   .first-steps-lead strong { display: block; text-wrap: balance; margin-bottom: .125rem; font-size: 1rem; font-weight: 600; color: var(--fg); }
   /* The phone's other way: sending closedhand.com to a computer (send-link.js). */
   .send-link-quiet { align-self: center; margin: -.5rem 0 .125rem; padding: .375rem .75rem; border: 0; background: none; color: var(--muted); font: 400 var(--ui-label)/1.4 var(--font-ui); text-decoration: underline; text-underline-offset: .1875rem; text-decoration-color: rgba(var(--fg-rgb),0.3); cursor: pointer; }
@@ -1005,7 +1006,8 @@ body.chat-active .mon-area { display:none; }
          has started, the download goes to their email, to open on the
          computer; the link alone can be sent there too (send-link.js). -->
     <div class="first-steps handheld-only" id="firstSteps">
-      <p class="first-steps-lead"><strong>Start here or download on a computer</strong>On a computer, Closedhand works across your email, calendar, files and apps. Then message it from this phone in the chat apps you already use.</p>
+      <p class="first-steps-lead"><strong>Start here or download on a computer</strong>Here you can chat and make pictures. Once downloaded, Closedhand remembers, works across your email, files and apps and gets things done, even when you message from this phone.</p>
+      <p class="first-steps-lead first-steps-both">Your free trial covers both.</p>
       <button type="button" class="send-link-quiet" data-send-link><span class="send-link-words">Send yourself the link</span></button>
     </div>
 
@@ -1553,6 +1555,7 @@ body.chat-active .mon-area { display:none; }
     if (!document.documentElement.classList.contains('handheld')) return;
     document.getElementById('ask').style.setProperty('display', 'none', 'important');
     document.querySelector('#firstSteps .first-steps-lead strong').textContent = 'You’re signed up';
+    document.querySelector('#firstSteps .first-steps-both').hidden = true;
     if (window.orbPlace) window.orbPlace();
   }
   window.addEventListener('closedhand-opens', function (e) {

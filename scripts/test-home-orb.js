@@ -75,7 +75,7 @@ test('only phones and tablets get the ring, and the header is the way in on ever
 });
 
 test('a phone is told what a computer adds and sees nothing that looks like a download', () => {
-  assert.match(home, /<p class="first-steps-lead"><strong>Start here or download on a computer<\/strong>On a computer, Closedhand works across your email, calendar, files and apps\. Then message it from this phone in the chat apps you already use\.<\/p>/);
+  assert.match(home, /<p class="first-steps-lead"><strong>Start here or download on a computer<\/strong>Here you can chat and make pictures\. Once downloaded, Closedhand remembers, works across your email, files and apps and gets things done, even when you message from this phone\.<\/p>/);
   assert.match(home, /<div class="ways trial" id="trial">\n\s*<p class="way-actions">\n\s*<a class="dl" id="trialLink" href="\/start">Start 7 day free trial<\/a>/, 'one way in, the same on a phone and a computer');
   assert.equal((home.match(/href="\/start/g) || []).length, 1, 'and only one');
   assert.match(home, /\.first-steps-lead \{ margin: 0 0 \.25rem; text-align: center;/, "the lead sits in the middle of the screen");

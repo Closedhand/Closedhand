@@ -124,8 +124,8 @@
     const windows = /Windows NT/.test(navigator.userAgent), app = !handheld && (windows || /Macintosh/.test(navigator.userAgent));
     show('held');
     $('title').textContent = 'Your free trial has started';
-    $('lede').textContent = handheld ? 'You can chat here now. For your email, files and apps, set Closedhand up on your computer.'
-      : app ? 'Closedhand is downloading. You can chat here while it does.' : 'You can chat here now. For your email, files and apps, set Closedhand up on this computer.';
+    $('lede').textContent = app ? 'Closedhand is downloading. You can chat here while it does.'
+      : 'You can chat here now. Once downloaded, Closedhand remembers, works across your email, files and apps and gets things done.';
     $('held-title').textContent = handheld ? 'Set up Closedhand on your computer' : app ? 'Closedhand is downloading' : 'Set up Closedhand on this computer';
     $('held-how').textContent = (handheld ? 'Open our email there for the download, or send yourself the link. ' : '') + 'Remember to sign in during setup with the same account you signed up with.';
     $('held-address').hidden = $('held-address-note').hidden = $('again').hidden = $('held-signed-in').hidden = true;

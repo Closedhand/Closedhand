@@ -141,7 +141,7 @@
     $('got').classList.toggle('coming', coming);
     $('got-title').textContent = coming ? (trial ? 'Starting your free trial…' : 'Starting your subscription…') : state.begun ? (trial ? 'Your free trial has started' : 'Your subscription has started') : state.loading ? 'Closedhand is downloading' : 'Set up Closedhand on ' + (handheld ? 'your' : 'this') + ' computer';
     $('got-lede').hidden = coming;
-    $('got-lede').textContent = state.loading ? (state.begun ? 'Closedhand is downloading. You can chat here while it does.' : 'You can chat here while it does.') : sent ? 'You can chat here now. For your email, files and apps, set Closedhand up on your computer.' : state.begun && !handheld ? 'You can chat here now. For your email, files and apps, set Closedhand up on this computer.' : 'It works across your email, calendar, files and anything else you connect.';
+    $('got-lede').textContent = state.loading ? (state.begun ? 'Closedhand is downloading. You can chat here while it does.' : 'You can chat here while it does.') : sent || (state.begun && !handheld) ? 'You can chat here now. Once downloaded, Closedhand remembers, works across your email, files and apps and gets things done.' : 'It works across your email, calendar, files and anything else you connect.';
     $('got-steps').textContent = '';
     steps.forEach(function (words) { var li = document.createElement('li'); li.textContent = words; $('got-steps').appendChild(li); });
     $('got-fine').textContent = state.loading && PC ? window.closedhandWindows.note[1] : '';
