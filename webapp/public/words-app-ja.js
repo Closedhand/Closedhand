@@ -482,9 +482,9 @@
   "Subscribe for {llm}, Closedhand's own email address and private image generation.": 'サブスクリプションで、{llm}、Closedhand専用のメールアドレス、プライベートな画像生成を使えます。',
   'Subscribe for {llm} and private image generation.': 'サブスクリプションで、{llm}とプライベートな画像生成を使えます。',
   'Start 7 day free trial': '7日間の無料トライアルを始める',
-  'Cancel at any time with no charge.': '期間中はいつでも無料で解約できます。',
-  'After the trial, {price} a month.': 'トライアル後は月額{price}です。',
-  'After the trial, a monthly price.': 'トライアル後は月額料金がかかります。',
+  'No charge if you cancel within 7 days.': '7日以内の解約なら無料です。',
+  'Then {price} a month, cancel any time.': 'その後は月額{price}、いつでも解約できます。',
+  'Then a monthly price, cancel any time.': 'その後は月額料金がかかり、いつでも解約できます。',
   'Subscribe now and nothing is charged until your free trial ends.': '今サブスクリプションを開始しても、無料トライアルが終わるまで請求はありません。',
   'Subscribe now and nothing is charged until your free trial ends on {day}.': '今サブスクリプションを開始しても、無料トライアルが{day}に終わるまで請求はありません。',
   'Subscribe before your free trial ends and you get {more} more days, with nothing charged until those end too.':

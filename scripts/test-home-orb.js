@@ -457,7 +457,7 @@ test('the account number box says what the number is, on every page that has it'
 test('signing up is the free trial, asks for the Terms first, and never opens Closedhand partway through setup', () => {
   const start = read('closedhand-com/views/start.html'), js = read('closedhand-com/public/start.js');
   // One way in: signing in, then the card; only the chat's way to a computer stops here.
-  assert.match(start, /<h1 class="title" id="title">Start your free trial<\/h1>\n\s*<p class="lede ch-lede" id="lede">Sign in, then add a card\. Cancel at any time with no charge\.<\/p>/);
+  assert.match(start, /<h1 class="title" id="title">Start your free trial<\/h1>\n\s*<p class="lede ch-lede" id="lede">Sign in, then add a card\. No charge if you cancel within 7 days\.<\/p>/);
   assert.doesNotMatch(start + js, /No card needed|trial=1/);
   assert.match(js, /if \(signedIn && data\.held\) return computer \? held\(data\.held, data\.heldEmailed\) : pay\(\);/);
   assert.match(js, /if \(data\.setUp\) return location\.replace\('\/open'\);\n\s+return pay\(\);/);

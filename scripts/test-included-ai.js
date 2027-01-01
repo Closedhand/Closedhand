@@ -827,7 +827,7 @@ test("the Pricing page: approved words, the price and LLM where the person is, o
   const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   const page = read("closedhand-com/views/pricing.html");
   assert.match(read("closedhand-com/server.js"), /app\.get\('\/pricing', page\('pricing\.html'\)\);/);
-  assert.match(page, /<h1>Closedhand pricing<\/h1>\n\s*<p class="lead ch-lede">Start with a <span data-days>7<\/span> day free trial, then <span data-price>\$20<\/span> a&nbsp;month\. Cancel at any time with no charge\.<\/p>/);
+  assert.match(page, /<h1>Closedhand pricing<\/h1>\n\s*<p class="lead ch-lede">Start with a <span data-days>7<\/span> day free trial, with no charge if you cancel before it ends\. Then <span data-price>\$20<\/span> a&nbsp;month, cancel any time\.<\/p>/);
   assert.equal((page.match(/<a class="mm-own" data-free-way href="\/#ways">Or download free and use your own LLM<\/a>/g) || []).length, 1, "the free way, one small line at the foot");
   assert.match(page, /No credit to top up and no bill that grows with every message\./);
   assert.doesNotMatch(page, /carries over|carry over|NEAR|OpenRouter/, "no carry-over and no company on the page");
@@ -931,15 +931,15 @@ test("the free days are one number: the setting, the card trial and every senten
   const plus = read("closedhand-com/lib/plus.js");
   assert.match(plus, /return every === 1 && await freeMonth\(ownerId\) \? includedAi\.trialDays : 0;/, "a subscription's free days are the same number");
   assert.match(plus, /trial_interval: 'day', trial_interval_count: trial/);
-  const said = ["README.md", "AGENTS.md", "lib/engine.js", "lib/included-ai.js", "webapp/included-ai.js", "webapp/views/dashboard.html", "closedhand-com/views/terms.html", "closedhand-com/views/privacy.html", "closedhand-com/views/pricing.html", "closedhand-com/public/account.js", "closedhand-com/public/ask.js",
+  const said = ["README.md", "AGENTS.md", "lib/engine.js", "lib/included-ai.js", "webapp/included-ai.js", "webapp/views/dashboard.html", "closedhand-com/views/terms.html", "closedhand-com/views/privacy.html", "closedhand-com/views/pricing.html", "closedhand-com/views/home.html", "closedhand-com/views/start.html", "closedhand-com/public/start.js", "webapp/views/setup.html", "closedhand-com/public/account.js", "closedhand-com/public/ask.js",
     "closedhand-com/public/pricing.js", "closedhand-com/lib/plus.js", "closedhand-com/lib/capacity.js", "closedhand-com/lib/misuse.js"];
   // "free 14 days", "14 free days", "first 14 days", "14 days free": any number but the setting's is stale.
-  const stale = /(?:free|first) (\d+) days|(\d+) (?:free days|days free|day free trial)/gi;
+  const stale = /(?:free|first|cancel within) (\d+) days|(\d+) (?:free days|days free|day free trial)/gi;
   for (const file of said) {
     for (const m of read(file).matchAll(stale)) assert.equal(Number(m[1] || m[2]), days, `${file}: "${m[0]}"`);
   }
   assert.match(read("closedhand-com/views/terms.html"), /Each person gets one 7 day free trial of Closedhand, while we offer it/, "the free trial is of Closedhand, never of the LLM alone");
-  assert.match(read("closedhand-com/views/pricing.html"), /a <span data-days>7<\/span> day free trial, then <span data-price>\$20<\/span> a&nbsp;month\./, "what the page shows before the price is fetched");
+  assert.match(read("closedhand-com/views/pricing.html"), /a <span data-days>7<\/span> day free trial, with no charge if you cancel before it ends\. Then <span data-price>\$20<\/span> a&nbsp;month/, "what the page shows before the price is fetched");
   assert.match(read("closedhand-com/public/pricing.js"), /\(d\.days \|\| 7\) \+ ' day free trial'/);
 });
 

@@ -1240,7 +1240,7 @@
     var trial = state.freeTrialToCome, price = state.subscriptionPrice;
     $("#model-none-had").hidden = trial;
     $("#model-none-get").textContent = trial ? "Start 7 day free trial" : "Subscribe";
-    $("#model-none-price").textContent = trial ? "Cancel at any time with no charge." + (price ? " After the trial, " + price + " a month." : "") : price ? price + " a month. Cancel at any time." : "Cancel at any time.";
+    $("#model-none-price").textContent = trial ? "No charge if you cancel within 7 days." + (price ? " Then " + price + " a month, cancel any time." : "") : price ? price + " a month. Cancel at any time." : "Cancel at any time.";
     $("#model-included").hidden = !included();
     $("#model-own-account").hidden = included() || none;
     // Chosen your own instead, the way back while it is still on offer.

@@ -85,8 +85,8 @@
   // Models that come with the subscription
   'Start 7 day free trial': '7日間の無料トライアルを始める',
   'Subscribe': 'サブスクリプションを開始',
-  'Cancel at any time with no charge.': '期間中はいつでも無料で解約できます。',
-  'After the trial, {price} a month.': 'トライアル後は月額{price}です。',
+  'No charge if you cancel within 7 days.': '7日以内の解約なら無料です。',
+  'Then {price} a month, cancel any time.': 'その後は月額{price}、いつでも解約できます。',
   'Cancel at any time.': 'いつでも解約できます。',
   '{price} a month.': '月額{price}です。',
   'Ready.': '準備完了です。',

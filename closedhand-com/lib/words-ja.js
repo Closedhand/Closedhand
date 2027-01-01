@@ -98,7 +98,7 @@ module.exports = {
   'By default the LLM is <1>Closedhand Abliterated</1>, which switches between unrestricted models to fit each job, running in a TEE so nobody but you can read anything that goes in or comes out. <2>Closedhand Abliterated</2> comes with the Closedhand subscription, which starts with a 7 day free trial. For those who prefer to bring their own LLM key instead, Closedhand works with any model of your choosing.':
     '標準のLLMは<1>Closedhand Abliterated</1>です。制限のないモデルを内容に合わせて使い分け、TEEの中で動くため、入力も出力も、読めるのはあなただけです。<2>Closedhand Abliterated</2>はClosedhandのサブスクリプションに含まれ、最初の7日間は無料トライアルです。ご自分のLLMキーを使いたい場合は、お好きなモデルを選べます。',
   'Start 7 day free trial': '7日間の無料トライアルを始める',
-  'Cancel at any time with no charge. After the trial, <1>$20</1> a month.': '期間中はいつでも¦無料で解約できます。¦トライアル後は¦月額<1>$20</1>です。',
+  'No charge if you cancel within 7 days. Then <1>$20</1> a month, cancel any time.': '7日以内の解約なら¦無料です。¦その後は月額<1>$20</1>、¦いつでも解約できます。',
   'Or download free and use your own LLM': 'または無料でダウンロードして、¦ご自分のLLMを使う',
   'Your personal URL': 'あなた専用の¦URL',
   'Setup gives you one, so you can use Closedhand from your phone or any browser, behind your dashboard password.':
@@ -108,7 +108,7 @@ module.exports = {
 
   // Sign up (/start)
   'Start your free trial | Closedhand': '無料トライアルを始める | Closedhand',
-  'Sign in, then add a card. Cancel at any time with no charge.': 'ログインして、¦カードを登録します。¦期間中はいつでも¦無料で解約できます。',
+  'Sign in, then add a card. No charge if you cancel within 7 days.': 'ログインして、¦カードを登録します。¦7日以内の解約なら¦無料です。',
   'Continue to payment': 'お支払いに進む',
   'Open in your browser': 'ブラウザで開いてください',
   "Google can't sign you in from inside another app.": 'ほかのアプリの中からは、Googleでログインできません。',
@@ -190,8 +190,8 @@ module.exports = {
     'Closedhandは無料です。サブスクリプションでは、あなただけが読める無検閲のLLM、Closedhand専用のメールアドレス、プライベートな画像生成が使えます。最初の7日間は無料トライアルです。',
   'Closedhand pricing': 'Closedhandの料金',
   'Pricing | Closedhand': '料金 | Closedhand',
-  'Start with a <1>7</1> day free trial, then <2>$20</2> a month. Cancel at any time with no charge.':
-    '<1>7</1>日間の無料トライアルのあと、¦月額<2>$20</2>です。¦期間中はいつでも無料で解約できます。',
+  'Start with a <1>7</1> day free trial, with no charge if you cancel before it ends. Then <2>$20</2> a month, cancel any time.':
+    '<1>7</1>日間の無料トライアルから¦始まり、¦期間中に解約すれば無料です。¦その後は¦月額<2>$20</2>、¦いつでも解約できます。',
   'Subscribe for <1>$20</1> a month': '月額<1>$20</1>で開始',
   'Subscribe': 'サブスクリプションを開始',
   'What the subscription gives you': 'サブスクリプションで使えるもの',
@@ -211,8 +211,8 @@ module.exports = {
   '<1>$20</1> a month': '月額<1>$20</1>',
   'Every 6 months': '6か月ごと',
   'Every 12 months': '12か月ごと',
-  'No credit to top up and no bill that grows with every message. Your <1>7</1> day free trial comes first, and you can cancel at any time with no charge. You choose how often to pay in My Account.':
-    'チャージも、メッセージごとに増える請求もありません。まず<1>7</1>日間の無料トライアルがあり、期間中はいつでも無料で解約できます。お支払いの間隔はマイアカウントで選べます。',
+  'No credit to top up and no bill that grows with every message. Your <1>7</1> day free trial comes first, with no charge if you cancel before it ends. You choose how often to pay in My Account.':
+    'チャージも、メッセージごとに増える請求もありません。まず<1>7</1>日間の無料トライアルがあり、期間中に解約すれば無料です。お支払いの間隔はマイアカウントで選べます。',
   'How to start': '始め方',
   'Download Closedhand': 'Closedhandをダウンロード',
   'Your Closedhand assistant runs on your own computer and keeps your mail, files and conversations there.': 'Closedhandはあなた自身のパソコンで動き、メール、ファイル、会話もそこに保存します。',
@@ -241,7 +241,7 @@ module.exports = {
   'Can I cancel?': '解約できますか？',
   'Any time, in My Account. Your subscription runs to the end of what you paid for, then stops.': 'マイアカウントでいつでも解約できます。お支払い済みの期間が終わるまで使え、そのあと止まります。',
   'Start your <1>7</1> day free trial': 'まずは<1>7</1>日間の¦無料トライアルから',
-  'Your Closedhand assistant, with an LLM nobody but you can read. Cancel at any time with no charge.': 'あなただけが読めるLLMと、あなたのClosedhandを。期間中はいつでも無料で解約できます。',
+  'Your Closedhand assistant, with an LLM nobody but you can read. No charge if you cancel within <1>7</1> days.': 'あなただけが読めるLLMと、あなたのClosedhandを。<1>7</1>日以内の解約なら無料です。',
 
   // A page that isn't there
   'Not found | Closedhand': '見つかりません | Closedhand',

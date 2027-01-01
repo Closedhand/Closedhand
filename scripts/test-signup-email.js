@@ -64,8 +64,8 @@ test('with a free trial that takes a card, each email has one button: the trial 
       assert.doesNotMatch(m.text + m.html, /undefined|\{\w+\}/, lang);
     }
   }
-  assert.match(signupEmail({ ...to, card: true, subscribe: link, price: '$20' }).text, /^Welcome to Closedhand, and thank you for joining us\.\n\nStart your free trial and chat straight away\. Cancel at any time with no charge\. After the trial, \$20 a month\.\n/);
-  assert.match(signupEmail({ ...to, lang: 'ja', card: true, subscribe: link, price: '¥3,000' }).text, /解約できます。トライアル後は月額¥3,000です。\n/);
+  assert.match(signupEmail({ ...to, card: true, subscribe: link, price: '$20' }).text, /^Welcome to Closedhand, and thank you for joining us\.\n\nStart your free trial and chat straight away\. No charge if you cancel within 7 days\. Then \$20 a month, cancel any time\.\n/);
+  assert.match(signupEmail({ ...to, lang: 'ja', card: true, subscribe: link, price: '¥3,000' }).text, /7日以内の解約なら無料です。その後は月額¥3,000、いつでも解約できます。\n/);
 });
 
 test('the New Year gift comes first in the reminder of those who have it, and is nowhere else', () => {

@@ -100,7 +100,7 @@
     const offer = () => data.anonymous ? $('plus-about').replaceChildren('Pay ahead for ', about, ' in crypto, so you need no LLM provider of your own. With an account number, you pay in crypto only, never by card, so nothing ties your account to your name.')
       : $('plus-about').replaceChildren('Subscribe for ', about, (email ? ", Closedhand's own email address and private image generation." : ' and private image generation.')
       // Never had the free days: the subscription starts with a free trial (Polar's).
-      + (p.free_month ? ' Cancel at any time with no charge. After the trial, ' + (prices.plus || 'a monthly price') + ' a month.' : '')
+      + (p.free_month ? ' No charge if you cancel within 7 days. Then ' + (prices.plus ? prices.plus + ' a month' : 'a monthly price') + ', cancel any time.' : '')
       // In the free days that needed no card: subscribing now adds more, once, and charges nothing
       // until they end (the day said only in their last three days).
       + (p.free_until ? (p.more_days ? ' Subscribe before your free trial ends' : ' Subscribe now and nothing is charged until your free trial ends') + (Date.parse(p.free_until) - Date.now() <= 3 * 86400000 ? ' on ' + day(p.free_until) : '')

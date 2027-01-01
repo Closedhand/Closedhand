@@ -263,7 +263,7 @@
   function terms() {
     var o = state.offer || {}, free = o.days > 0;
     return o.waiting ? { press: 'Start your free trial here', fine: 'You’re subscribed already. Nothing is charged until your trial ends.' }
-      : free ? { press: 'Start ' + o.days + ' day free trial', fine: 'Cancel at any time with no charge.' + (o.price ? ' After the trial, ' + o.price + ' a month.' : '') }
+      : free ? { press: 'Start ' + o.days + ' day free trial', fine: 'No charge if you cancel within ' + o.days + ' days.' + (o.price ? ' Then ' + o.price + ' a month, cancel any time.' : '') }
         : { press: o.price ? 'Subscribe for ' + o.price + ' a month' : 'Subscribe', fine: 'Cancel any time.' };
   }
   // The Unlock screen: one main way, the subscription, which is the chat here

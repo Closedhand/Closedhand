@@ -97,7 +97,7 @@
   function asks(v, days, price) {
     v.go.disabled = false;
     v.go.textContent = days ? 'Remove blur with free trial' : 'Remove blur with a subscription';
-    v.fine.textContent = days ? 'Cancel within ' + days + ' days with no charge.' + (price ? '\n' + 'After the trial, ' + price + ' a month.' : '') : (price ? price + ' a month. ' : '') + 'Cancel any time.';
+    v.fine.textContent = days ? 'No charge if you cancel within ' + days + ' days.' + (price ? '\n' + 'Then ' + price + ' a month, cancel any time.' : '') : (price ? price + ' a month. ' : '') + 'Cancel any time.';
   }
   function whole(kept, key) {
     var c = window.crypto.subtle, P = window.AskPrivate;

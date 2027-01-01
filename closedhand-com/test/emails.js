@@ -190,7 +190,7 @@ test('signing up waits an hour for the card: then one email with the trial, or t
     await both(); assert.deepEqual(await kinds('kai@example.com'), []);
     await passes(kaiId, 'mail_at'); await both();
     assert.deepEqual(await kinds('kai@example.com'), ['trial'], 'once');
-    assert.match(mailed.at(-1).text, /月額¥3,000です。/); assert.ok(mailed.at(-1).headers['List-Unsubscribe']);
+    assert.match(mailed.at(-1).text, /月額¥3,000、いつでも解約できます。/); assert.ok(mailed.at(-1).headers['List-Unsubscribe']);
     assert.deepEqual([(await held(kaiId)).emailed_at, !!(await held(kaiId)).remind_at], [null, true], 'the download has not been sent, and the reminder is set');
     // Its button: the trial begins with the card, and goes back to the chat only where they are signed in.
     const press = new URL(/https:\/\/closedhand\.com\/subscribe\?for=\S+/.exec(mailed.at(-1).text)[0]);
