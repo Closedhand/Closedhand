@@ -81,6 +81,27 @@ function row(refresh) {
     assert.strictEqual(sent.searchParams.get("token_access_type"), "offline");
   });
 
+  await t("two asking for an app's own sign-in at once share one renewal, and its open connection is given it", async () => {
+    const at = require.resolve("../lib/db"), was = require.cache[at], saved = [];
+    const kept = { id: "r1", name: "GitHub", server_url: "https://api.githubcopilot.com/mcp/", auth_type: "oauth", oauth_client_id: "public-app", auth_token: "old", oauth_refresh_token: "ghr-1", oauth_token_expiry: Date.now() - 1000 };
+    const query = { select: () => query, update: (p) => (saved.push(p), query), eq: () => query, then: (ok) => ok({ data: [kept], error: null }) };
+    require.cache[at] = { id: at, filename: at, loaded: true, exports: { supabase: { from: () => query } } };
+    const fresh = mcp.freshSignIn; let renewals = 0;
+    const seal = mcp.sealRow; mcp.sealRow = (row) => row;
+    mcp.freshSignIn = async (row, save) => { renewals++; await new Promise((r) => setTimeout(r, 20)); await save({ auth_token: "new", oauth_refresh_token: "ghr-2" }); return "new"; };
+    delete require.cache[require.resolve("../lib/user-mcp")];
+    try {
+      const { apiSignIn } = require("../lib/user-mcp");
+      assert.deepStrictEqual(await Promise.all([apiSignIn("u1", "github"), apiSignIn("u1", "github")]), ["new", "new"]);
+      assert.strictEqual(renewals, 1);
+      assert.strictEqual(await apiSignIn("u1", "github"), "new"); assert.strictEqual(renewals, 2, "and is asked again after");
+      assert.strictEqual(await apiSignIn("u1", "notebook"), null);
+    } finally {
+      mcp.sealRow = seal;
+      mcp.freshSignIn = fresh; if (was) require.cache[at] = was; else delete require.cache[at];
+      delete require.cache[require.resolve("../lib/user-mcp")];
+    }
+  });
   await t("a sign-in by code renews with no secret, and one refused with a 200 ends as needing signing in", async () => {
     const http = require("http");
     let answer, asked = [];

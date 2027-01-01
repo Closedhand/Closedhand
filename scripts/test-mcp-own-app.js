@@ -308,7 +308,7 @@ test('GitHub signs in by code: the code, the wait, then the connection, with its
   const {call,asked}=codeSignIn({answers:[CODE,{error:'authorization_pending'},new Error('offline'),{access_token:'gho-1',refresh_token:'ghr-1',expires_in:28800,scope:'repo,gist'}],
     finish:(owner,row)=>new Promise(done=>{rows.push({owner,row});land=()=>done({saved:{id:'row-1',name:'GitHub'}});})});
   assert.deepEqual(await call('start'),{code:'ABCD-1234',url:CODE.verification_uri});
-  assert.deepEqual(asked[0],{url:'https://github.com/login/device/code',form:{client_id:'public-app',scope:'repo gist'},accept:'application/json'});
+  assert.deepEqual(asked[0],{url:'https://github.com/login/device/code',form:{client_id:'public-app',scope:'repo gist workflow'},accept:'application/json'});
   assert.equal((await call('start')).code,'ABCD-1234');
   assert.equal(asked.length,1,'asked again, the same code: one already typed in still works');
   assert.deepEqual(await call('check'),{code:200,pending:true});await beat();

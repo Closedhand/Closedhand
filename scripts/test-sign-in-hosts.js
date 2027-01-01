@@ -27,7 +27,6 @@ test("and to nowhere else", () => {
     // A service connected through an MCP server whose API was never seen to
     // take that sign-in, or through a key, has no sign-in here.
     ["notion", "https://api.notion.com/v1/pages"],
-    ["github", "https://api.github.com/user/repos"],
     ["whatsapp", "https://graph.facebook.com.kestrel.example/"],
     ["lunchflow", "https://anything.example/"],
     ["kestrel", "https://api.kestrel.example/"],
@@ -57,7 +56,12 @@ test("both tools that send a sign-in check before anything is sent", () => {
 test("Xero's connection sign-in reaches Xero's own API and nowhere else", () => {
   assert.equal(signInMayGo("xero", "https://api.xero.com/api.xro/2.0/Invoices/abc"), true);
   for (const url of ["https://xero.com/", "https://api.xero.com.kestrel.example/", "http://api.xero.com/api.xro/2.0/Invoices"]) assert.equal(signInMayGo("xero", url), false, url);
-  assert.deepEqual(require("../lib/sign-in-hosts").MCP_SIGN_INS, { xero: "api.xero.com", slack: "mcp.slack.com" });
+  assert.deepEqual(require("../lib/sign-in-hosts").MCP_SIGN_INS, { xero: "api.xero.com", slack: "mcp.slack.com", github: "api.githubcopilot.com" });
+});
+
+test("GitHub's connection sign-in reaches GitHub's own API and nowhere else", () => {
+  assert.equal(signInMayGo("github", "https://api.github.com/repos/kestrel/garden/releases"), true);
+  for (const url of ["https://github.com/kestrel/garden", "https://uploads.github.com/x", "https://api.github.com.kestrel.example/", "http://api.github.com/user"]) assert.equal(signInMayGo("github", url), false, url);
 });
 
 test("Slack's connection sign-in reaches Slack's Web API and its file uploads, and nowhere else", () => {

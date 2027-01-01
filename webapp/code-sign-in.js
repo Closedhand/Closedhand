@@ -18,6 +18,9 @@ const APPS = {
     device: "https://github.com/login/device/code",
     token: "https://github.com/login/oauth/access_token",
     page: "https://github.com/login/device",
+    // Beyond what the MCP server lists: without it GitHub turns away a push
+    // that touches a repository's own workflows (code-github.js).
+    also: ["workflow"],
     // GitHub leaves an organisation's private repositories out until they are
     // asked for on the same page.
     note: "For an organisation’s repositories, press “Grant” or “Request” beside its name there.",
@@ -53,7 +56,7 @@ function register(app, { userId, permissions, finish, fetchFn = fetch }) {
       // strands a code already typed in.
       const key = owner + " " + originOf(serverUrl), now = waiting.get(key);
       if (now && !now.approved && now.expiresAt > Date.now() + 60000) return res.json({ code: now.code, url: now.url });
-      const scope = (await permissions(serverUrl)).join(" ");
+      const scope = [...new Set([...(await permissions(serverUrl)), ...(company.also || [])])].join(" ");
       const data = await post(company.device, { client_id: company.appId(), ...(scope ? { scope } : {}) });
       if (!data.device_code || !data.user_code) throw new Error(data.error || "no code returned");
       const url = originOf(data.verification_uri) === originOf(company.page) ? data.verification_uri : company.page;

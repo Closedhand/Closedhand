@@ -18,6 +18,7 @@ const { spawn, execFile } = require("child_process");
 const { MODEL, LIMITS } = require("./coding-apps");
 const TOOLS_AT = require("./code-search").WHERE;
 const { createCodeWatch } = require("./code-watch");
+const github = require("./code-github");
 
 const OPENCODE = {
   version: "2.6.7",
@@ -47,7 +48,7 @@ const ASKS = [
   "rm -*", "rm * -*", "\\rm -*", ...["/", " ", "'", '"'].map((before) => `*${before}rm -*`), "find * -delete*", "find * rm *", "xargs *rm *", "git clean *", "git reset *--hard*", "git checkout -- *", "git checkout * -- *", "git checkout .",
   "git restore *", "git stash drop *", "git stash clear", "git branch *-D *", "git push *", "* git push *", "git -C * push *", "dropdb *",
   // Leaves this Mac: sent, published or put online.
-  "gh *", "npm publish *", "pnpm publish *", "yarn publish *", "yarn npm publish *", "cargo publish *", "gem push *", "twine *", "docker push *",
+  "gh *", "github-api *", "npm publish *", "pnpm publish *", "yarn publish *", "yarn npm publish *", "cargo publish *", "gem push *", "twine *", "docker push *",
   "ssh *", "scp *", "sftp *", "rsync *:*", ...["-d", "-F", "-T", "-X", "--data", "--form", "--json", "--request", "--upload-file"].flatMap((f) => [`curl ${f}*`, `curl * ${f}*`]),
   ...["vercel", "netlify", "railway", "fly", "flyctl", "heroku", "wrangler", "firebase", "eas", "supabase", "serverless", "sls", "sst", "cdk", "pulumi", "terraform", "kubectl", "helm", "aws", "az", "gcloud", "doctl"].flatMap((c) => [`${c} *`, `npx ${c}*`]),
   // The Mac itself, and what is installed for all of it.
@@ -60,7 +61,7 @@ const ASKS = [
 ];
 // Of those, everyday work: what a project builds again, and its own server.
 const FINE = ["git restore --staged *", ...["node_modules", "dist", "build", "out", "coverage", ".next", ".cache"].flatMap((f) => [`rm -rf ${f}`, `rm -rf ./${f}`, `rm -r ${f}`]),
-  "curl *http://localhost:*", "curl *http://127.0.0.1:*", "curl * localhost:*"];
+  "github-api GET *", "curl *http://localhost:*", "curl *http://127.0.0.1:*", "curl * localhost:*"];
 // Outside the project: temporary files, and the programs every Mac has.
 const AROUND = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", "/usr", "/opt/homebrew", "/dev"];
 const rule = (action, resource, effect) => ({ action, resource, effect });
@@ -71,7 +72,7 @@ const rule = (action, resource, effect) => ({ action, resource, effect });
 // on as Build when they say so (start_work in code-search.js, leavePlan below).
 const PLAN = "Plan";
 const READS = [...["ls", "pwd", "cat", "head", "tail", "wc", "file", "stat", "du", "df", "tree", "grep", "rg", "find", "sort", "uniq", "cut", "diff", "cmp", "jq", "nl", "column", "basename", "dirname", "realpath", "which", "echo", "date", "uname", "sw_vers",
-  "git status", "git log", "git diff", "git show", "git blame", "git ls-files", "git grep", "git rev-parse", "git describe", "git shortlog", "git remote -v", "git branch -a", "git branch --list", "git branch --show-current", "git stash list", "npm ls", "npm outdated", "npm view"].flatMap((c) => [c, c + " *"]),
+  "git status", "git log", "git diff", "git show", "git blame", "git ls-files", "git grep", "git rev-parse", "git describe", "git shortlog", "git remote -v", "git branch -a", "git branch --list", "git branch --show-current", "git stash list", "github-api GET", "npm ls", "npm outdated", "npm view"].flatMap((c) => [c, c + " *"]),
   "git branch", "git remote", "git tag", "node --version", "node -v", "npm --version", "npm -v", "python3 --version"];
 // The same programs, told to write.
 const WRITES = ["* >*", "*>>*", "find * -delete*", "find * -exec*", "find * -ok*", "find * -fprint*", "find * -fls*", "sort *-o*", "sort *--output*", "tree *-o *", "git * --output*", "git *--ext-diff*", "rg *--pre*", "git grep *-O*", "git grep *--open-files-in-pager*", "file *-C*", "date *-s*"];
@@ -133,10 +134,10 @@ function theirSkills(home) {
 // OpenCode lists the search among what execute can call, not beside its own
 // tools, and unless told the LLM used it for one question in three.
 const NOTE = "Say what you did in plain words: the person may not be a programmer.\nTo look something up on the web, search first: in execute, `return await tools.closedhand.web_search({ query: \"...\" })`. Then read a page it finds with webfetch.\n";
-function noteFor(preferences) {
+function noteFor(preferences, more = "") {
   const list = (preferences || []).map((p) => String(p || "").replace(/\s+/g, " ").trim()).filter(Boolean);
-  if (!list.length) return NOTE;
-  return NOTE + "\nHow this person likes things done, from the preferences they gave Closedhand. Follow the ones that fit the work here, in what you say and what you write; some are about other things, like email. They are private: never copy them, or anything personal in them, into the project's files.\n" + list.map((p) => "- " + p).join("\n") + "\n";
+  if (!list.length) return NOTE + more;
+  return NOTE + more + "\nHow this person likes things done, from the preferences they gave Closedhand. Follow the ones that fit the work here, in what you say and what you write; some are about other things, like email. They are private: never copy them, or anything personal in them, into the project's files.\n" + list.map((p) => "- " + p).join("\n") + "\n";
 }
 
 const OURS = ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"];
@@ -281,14 +282,14 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
   }
   // Written again each time a project is opened, so a preference added since
   // counts. Not read just now: what was written before stands.
-  async function writeNote(kept) {
-    const file = path.join(kept.XDG_CONFIG_HOME, "opencode", "AGENTS.md");
+  async function writeNote({ kept, lent }) {
+    const more = lent ? github.NOTE : "", file = path.join(kept.XDG_CONFIG_HOME, "opencode", "AGENTS.md");
     let note;
-    try { note = noteFor(await preferences()); }
+    try { note = noteFor(await preferences(), more); }
     catch (e) {
       console.warn("[closedhand code] their preferences were not read:", String(e.message).slice(0, 120));
       if (fs.existsSync(file)) return;
-      note = NOTE;
+      note = NOTE + more;
     }
     fs.writeFileSync(file, note, { mode: 0o600 });
   }
@@ -304,13 +305,19 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
     fs.mkdirSync(kept.HOME, { recursive: true, mode: 0o700 });
     fs.mkdirSync(path.join(kept.XDG_CONFIG_HOME, "opencode"), { recursive: true, mode: 0o700 });
     fs.writeFileSync(path.join(kept.XDG_CONFIG_HOME, "opencode", "opencode.json"), JSON.stringify(policiesFor(theirSkills(home))), { mode: 0o600 });
-    await writeNote(kept);
-    const own = { ...env, ...kept, OPENCODE_SERVER_PASSWORD: s.password, OPENCODE_DISABLE_AUTOUPDATE: "1", OPENCODE_DISABLE_MODELS_FETCH: "1", OPENCODE_DISABLE_FREE_MODELS: "1",
+    s.kept = kept;
+    let lent = {};
+    if (!await github.signedInHere(run, env, home)) {
+      s.lent = "ch-" + crypto.randomBytes(32).toString("base64url");
+      lent = github.lend({ dir: at("bin"), url: `http://${HOST}:${port()}${github.WHERE}`, key: s.lent, env });
+    }
+    await writeNote(s);
+    const own = { ...env, ...lent, ...kept, OPENCODE_SERVER_PASSWORD: s.password, OPENCODE_DISABLE_AUTOUPDATE: "1", OPENCODE_DISABLE_MODELS_FETCH: "1", OPENCODE_DISABLE_FREE_MODELS: "1",
       OPENCODE_CONFIG_CONTENT: JSON.stringify(configFor({ baseURL: `http://${HOST}:${port()}/v1`, key: s.key, shell: wrapper, tools: `http://${HOST}:${port()}${TOOLS_AT}` })) };
     const child = start(program(), ["serve", "--hostname", HOST, "--port", String(s.port)], { cwd: dir(), env: own, stdio: ["ignore", "ignore", "pipe"] });
     let last = "";
     child.stderr?.on("data", (d) => { last = (last + d).slice(-300); });
-    s.child = child; s.kept = kept;
+    s.child = child;
     const over = new Promise((_, no) => { child.once("error", no); child.once("exit", (code) => { if (server === s) server = null; no(new Error(`stopped (${code}) ${last}`)); }); });
     over.catch(() => {});
     fs.writeFileSync(at("running.pid"), String(child.pid || ""), { mode: 0o600 });
@@ -486,7 +493,7 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
     if (!chosen) return { opened: false };
     const folder = usable(chosen);
     if (folder === from) return { opened: false };
-    if (server) await writeNote(server.kept);
+    if (server) await writeNote(server);
     const s = await running();
     usedAt = Date.now();
     if (terminal) {
@@ -523,14 +530,16 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
   }
 
   // The key coding-apps.js takes for this OpenCode, and that it was used.
+  const same = (a, b) => { const [x, y] = [a, b].map((k) => Buffer.from(String(k || ""))); return x.length > 0 && x.length === y.length && crypto.timingSafeEqual(x, y); };
   function opens(key) {
-    const s = server;
-    if (!s || !key || key.length !== s.key.length || !crypto.timingSafeEqual(Buffer.from(key), Buffer.from(s.key))) return false;
+    if (!server || !same(key, server.key)) return false;
     usedAt = Date.now();
     return true;
   }
+  // The key its commands get the GitHub sign-in with (code-github.js), and nothing else.
+  const borrows = (key) => !!server && same(key, server.lent);
   return {
-    open, forget, download, remove, stop, opens, here, setAsking, looking, reply, leavePlan,
+    open, forget, download, remove, stop, opens, borrows, here, setAsking, looking, reply, leavePlan,
     // For a phone (code-phone.js). Its asking keeps OpenCode awake, but only a
     // job holds back an update to Closedhand.
     phonesFile: () => at("phones.json"),

@@ -385,6 +385,8 @@ require("./code-search").mount(app, express.json, {
   search: (query, count) => codeBot("/internal/code-search", { query, count }, "Search failed. Try again in a minute."),
   start: closedhandCode.leavePlan,
 });
+// Where the Mac has no GitHub sign-in, it uses their connection's (code-github.js).
+require("./code-github").mount(app, { opens: closedhandCode.borrows, signIn: async () => (await codeBot("/internal/code-github", {})).token });
 require("./coding-apps").createCodingApps({
   also: closedhandCode.opens,
   settings: async () => {
