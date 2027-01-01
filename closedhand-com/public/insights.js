@@ -289,7 +289,7 @@
       (p.first_month_stopped ? `, stopped ${when(p.first_month_stopped)}` : ended ? ', ended' : '');
   }
   function plusLine(p) {
-    if (!p.plus_status) return 'None';
+    if (!p.plus_status) return p.ahead_until ? 'None' : 'No card yet';
     return `${p.plus_status}` + (p.plus_every > 1 ? `, every ${p.plus_every} months` : '') + (p.plus_since ? ` since ${when(p.plus_since)}` : '') +
       (p.plus_until ? `, ${p.plus_cancels ? 'ends' : 'renews'} ${when(p.plus_until)}` : '') +
       (p.plus_extended ? ', carried on past fair use this month' : '');
@@ -402,7 +402,7 @@
     if (p.maintainer) return "Uncensored LLM free as Closedhand's creator";
     if (p.ahead_until) return 'Paid ahead to ' + day(p.ahead_until);
     if (p.plus_status) return { active: 'Subscribed', trialing: 'Subscribed, first days free', past_due: 'Payment late' }[p.plus_status] || 'Subscription ' + p.plus_status;
-    return onFreeDays(p) ? 'Free trial to ' + new Date(p.first_month_until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+    return (onFreeDays(p) ? 'Free trial to ' + new Date(p.first_month_until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' · ' : '') + 'No card yet';
   }
   // Someone who deleted their account: their row opens on how far they got,
   // what they said and every step they took.

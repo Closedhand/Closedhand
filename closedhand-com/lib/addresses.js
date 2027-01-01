@@ -335,7 +335,7 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
     const email = who.email && field(who.email, 254, /[^A-Za-z0-9.!#$%&'*+/=?^_`{|}~@-]/g);
     const name = who.provider === 'anonymous' ? 'account number, no email' : `${email || 'no email'} (${by})`;
     // Laid out as a phone sign-up's is (/api/phone-signup).
-    await notices.queue(`Closedhand: new sign-up on a computer, ${name}. Closedhand is downloaded. Personal URL: ${row.hostname}. ${n} signed up on a computer.`)
+    await notices.queue(`Closedhand: new sign-up on a computer, ${name}. ${await notices.cardNote(ownerId)}Closedhand is downloaded. Personal URL: ${row.hostname}. ${n} signed up on a computer.`)
       .catch(e => console.error('[operator] notice:', e.message));
   };
   const limit = Number.parseInt(env.ADDRESS_LIMIT || '100', 10);
@@ -615,7 +615,7 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
       const who = notices && await notices.who(owner);
       // Everyone with a personal URL held and no computer yet.
       const n = (await db.query('SELECT count(DISTINCT h.owner_id)::int AS n FROM held_names h WHERE NOT EXISTS (SELECT 1 FROM addresses a WHERE a.owner_id = h.owner_id)')).rows[0].n;
-      await notices?.queue(`Closedhand: new sign-up on a phone, ${who.name}. Closedhand is not downloaded yet. Personal URL: ${hostname}. ${n} signed up on a phone and still to download.`)
+      await notices?.queue(`Closedhand: new sign-up on a phone, ${who.name}. ${await notices.cardNote(owner)}Closedhand is not downloaded yet. Personal URL: ${hostname}. ${n} signed up on a phone and still to download.`)
         .catch(e => console.error('[operator] notice:', e.message));
     }
     // Asked for again while the last one is still on its way: that one is it.

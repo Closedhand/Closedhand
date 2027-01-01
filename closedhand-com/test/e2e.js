@@ -324,7 +324,7 @@ test('personal URL: request, confirm, type the code, take a pass to the relay, c
   assert.equal(new Date(updated + ' UTC').toISOString().slice(0, 10), require('../lib/addresses').TERMS_VERSION, 'the version is the Terms\' last update');
   assert.equal((await json('POST', '/api/phone-enrollment/claim', { code: approved.code }, copy.auth)).status, 409, 'a code works once');
   const signUps = async () => (await db.query("SELECT text FROM operator_notices WHERE text LIKE 'Closedhand: new sign-up on a computer%'")).rows.map(r => r.text);
-  assert.deepEqual(await signUps(), ['Closedhand: new sign-up on a computer, alex@example.com (Microsoft). Closedhand is downloaded. Personal URL: alex.closedhand.ai. 1 signed up on a computer.'], 'the maintainer hears who signed up');
+  assert.deepEqual(await signUps(), ['Closedhand: new sign-up on a computer, alex@example.com (Microsoft). No card yet. Closedhand is downloaded. Personal URL: alex.closedhand.ai. 1 signed up on a computer.'], 'the maintainer hears who signed up');
   // Somebody else asking for the same name is refused before any code.
   const otherTicket = await ask(newCopy(), 'alex');
   const taken = await json('POST', '/api/phone-enrollment/approve', { ticket: otherTicket }, signedIn(rival.cookie));
@@ -426,7 +426,7 @@ test('signing up on a phone holds a personal URL, emails the download, and setup
     assert.deepEqual([seen.held, seen.heldEmailed, seen.address, seen.url], [done.address, true, null, null], 'held, and not set up yet');
     assert.ok((await db.query("SELECT terms_accepted_at FROM owners WHERE email = 'nia@example.com'")).rows[0].terms_accepted_at);
     assert.equal(await grants(), grantsBefore, 'the free days wait for the computer');
-    assert.match((await db.query("SELECT text FROM operator_notices WHERE text LIKE '%nia@example.com%'")).rows[0].text.replace(done.address, 'URL'), /^Closedhand: new sign-up on a phone, nia@example\.com \(Google\)\. Closedhand is not downloaded yet\. Personal URL: URL\. [1-9]\d* signed up on a phone and still to download\.$/);
+    assert.match((await db.query("SELECT text FROM operator_notices WHERE text LIKE '%nia@example.com%'")).rows[0].text.replace(done.address, 'URL'), /^Closedhand: new sign-up on a phone, nia@example\.com \(Google\)\. No card yet\. Closedhand is not downloaded yet\. Personal URL: URL\. [1-9]\d* signed up on a phone and still to download\.$/);
 
     // Opened again: the same personal URL, and no second email unless asked, three a day.
     assert.deepEqual(await (await json('POST', '/api/phone-signup', { acceptedTerms: true }, cookie)).json(), { address: done.address, email: 'nia@example.com', provider: 'google' });

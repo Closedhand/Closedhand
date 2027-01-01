@@ -106,7 +106,14 @@ function create({ db, env = process.env, request = fetch }) {
     return { name: name + (row.hostname ? ', ' + row.hostname : ''), handle: row.hostname || row.email || null };
   }
 
-  return { queue, queueSome, collect, emailStale, who };
+  // "No card yet. " for someone who has never subscribed or paid ahead, said
+  // in the news of their sign-up: silence read as either.
+  async function cardNote(ownerId) {
+    const paid = (await db.query('SELECT 1 FROM plus_subscriptions WHERE owner_id = $1 UNION ALL SELECT 1 FROM ahead_plans WHERE owner_id = $1 LIMIT 1', [ownerId])).rowCount;
+    return paid ? '' : 'No card yet. ';
+  }
+
+  return { queue, queueSome, collect, emailStale, who, cardNote };
 }
 
 module.exports = { create, quote, field, HIDDEN, hasHidden };
