@@ -201,7 +201,7 @@
     // Come from Sign in, which found no account: said here, and whoever has
     // Closedhand already goes back there to use the account it was set up with.
     const newcomer = signedIn && !!who.newcomer;
-    $('lede').textContent = (signedIn ? 'Next, add a card.' : 'Sign in, then add a card.') + ' No charge if you cancel within 7 days.';
+    $('lede').replaceChildren(...[signedIn ? 'Next, add a card.' : 'Sign in, then add a card.', ' ', 'No charge if you cancel within 7 days.'].map(t => t === ' ' ? t : Object.assign(document.createElement('span'), { textContent: t })));
     $('no-account').hidden = !newcomer;
     if (newcomer) $('no-account').textContent = 'No Closedhand account uses this ' + providerName(who.provider) + ' sign-in yet, so sign up here.';
     $('other-account').href = newcomer ? '/open?choose=1' : '/start?choose=1';

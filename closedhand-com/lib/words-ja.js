@@ -108,7 +108,7 @@ module.exports = {
 
   // Sign up (/start)
   'Start your free trial | Closedhand': '無料トライアルを始める | Closedhand',
-  'Sign in, then add a card. No charge if you cancel within 7 days.': 'ログインして、¦カードを登録します。¦7日以内の解約なら¦無料です。',
+  '<1>Sign in, then add a card.</1> <2>No charge if you cancel within 7 days.</2>': '<1>ログインして、¦カードを登録します。</1><2>7日以内の解約なら¦無料です。</2>',
   'Continue to payment': 'お支払いに進む',
   'Open in your browser': 'ブラウザで開いてください',
   "Google can't sign you in from inside another app.": 'ほかのアプリの中からは、Googleでログインできません。',
@@ -191,7 +191,7 @@ module.exports = {
   'Closedhand pricing': 'Closedhandの料金',
   'Pricing | Closedhand': '料金 | Closedhand',
   'Start with a <1>7</1> day free trial, with no charge if you cancel before it ends. Then <2>$20</2> a month, cancel any time.':
-    '<1>7</1>日間の無料トライアルから¦始まり、¦期間中に解約すれば無料です。¦その後は¦月額<2>$20</2>、¦いつでも解約できます。',
+    'まず<1>7</1>日間の無料トライアル。¦期間中に解約すれば無料です。¦その後は月額<2>$20</2>、¦いつでも解約できます。',
   'Subscribe for <1>$20</1> a month': '月額<1>$20</1>で開始',
   'Subscribe': 'サブスクリプションを開始',
   'What the subscription gives you': 'サブスクリプションで使えるもの',
