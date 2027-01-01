@@ -21,7 +21,7 @@ const NOT_CONNECTED = "GitHub is not connected to Closedhand. The person connect
 // Only a clear no counts. /usr/bin/git on a Mac with no developer tools puts
 // up an installer, so it is not run there.
 const ASKING = `g=$(command -v git) || exit 3
-if [ "$g" = /usr/bin/git ] && ! /usr/bin/xcode-select -p >/dev/null 2>&1; then exit 3; fi
+if [ "$g" = /usr/bin/git ] && [ -x /usr/bin/xcode-select ] && ! /usr/bin/xcode-select -p >/dev/null 2>&1; then exit 3; fi
 printf 'protocol=https\\nhost=github.com\\n\\n' | git credential fill 2>/dev/null | grep -q '^password=.'`;
 async function signedInHere(run, env, cwd) {
   try { await run("/bin/sh", ["-c", ASKING], { env: { ...env, ...QUIET }, cwd, timeout: 8000 }); return true; }
