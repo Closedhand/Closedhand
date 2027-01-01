@@ -2,6 +2,7 @@
 // keeps a receipt that can check this report's outcome and nothing else.
 const crypto = require('node:crypto');
 const { quote, field } = require('./operator-notices');
+const { connection } = require('./included-ai');
 
 const SELF_HOST_REPORTER_ID = '00000000-0000-0000-0000-00000000ffff';
 const hexKey = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
@@ -19,10 +20,7 @@ const KEEP_SCREENSHOTS_DAYS = 30;
 
 // One IPv6 connection hands out a whole /64 of addresses, so a /64 counts as
 // one sender.
-function sender(ip) {
-  const text = String(ip || '?').replace(/^::ffff:/, '');
-  return text.includes(':') ? text.split(':').slice(0, 4).join(':') + '::/64' : text;
-}
+const sender = ip => connection(ip) || '?';
 
 // A retried send carries the same key, so it lands on the same report.
 function submissionId(key) {

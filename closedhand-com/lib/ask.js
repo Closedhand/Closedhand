@@ -15,6 +15,7 @@
 const crypto = require('node:crypto');
 const defaultNear = require('./near-private');
 const { sender } = require('./bugs');
+const { network } = require('./included-ai');
 
 const HEX_KEY = /^[0-9a-f]{64}$/;
 // A field is hex of [key (32)][nonce (24)][text][tag (16)]: a question of up
@@ -280,7 +281,11 @@ function create({ db, env = process.env, includedAi, near = defaultNear, now = (
     const had = counts.get(who) || 0;
     if (had >= perVisitor) return { status: 429, body: { error: 'limit', left: 0 } };
     if (day.asks >= perDay) return { status: 503, body: { error: 'busy' } };
-    counts.set(who, had + 1); total.asks++;
+    // One customer of an internet provider can hold many connections (a /48),
+    // and by using each could take the whole day's messages.
+    const wide = 'network:' + network(ip), many = counts.get(wide) || 0;
+    if (many >= perVisitor * 10) return { status: 429, body: { error: 'limit', left: 0 } };
+    counts.set(wide, many + 1); counts.set(who, had + 1); total.asks++;
     // The first question without thinking, so its first word comes at once;
     // a follow-up thinks first (THINKING_TOKENS).
     return put(asked, { instruction: INSTRUCTION, tokens: MAX_TOKENS, thinks: asked.messages.length > 1 }, {
@@ -292,6 +297,7 @@ function create({ db, env = process.env, includedAi, near = defaultNear, now = (
           if (times >= perVisitor) return count('asks');
           counts.set(blank, times + 1);
         }
+        counts.set(wide, Math.max(0, (counts.get(wide) || 1) - 1));
         counts.set(who, Math.max(0, (counts.get(who) || 1) - 1)); total.asks = Math.max(0, total.asks - 1);
       },
       counted: async () => { await count('asks'); if (!had) await count('askers'); if (had + 1 === perVisitor) await count('capped'); return perVisitor - had - 1; },

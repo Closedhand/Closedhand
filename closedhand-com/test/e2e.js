@@ -1295,8 +1295,8 @@ test('claiming a personal URL hands that computer its own AI key, kept here only
     // the key held, which goes.
     const fetched = await (await call('GET', '/api/phone-enrollment/included-ai?keyless=1', undefined, copy.auth)).json();
     assert.match(fetched.key, /^sk-[a-f0-9]{32}$/);
-    assert.equal(keys.size, 1, 'the held key is replaced, never added to');
-    assert.ok(!keys.has(row.key_id));
+    assert.equal([...keys.values()].filter(k => k.limit > 0.001).length, 1, 'the held key is replaced, never added to');
+    assert.ok(keys.get(row.key_id).limit < 0.001, 'and takes nothing more');
     row.key_id = (await db.query('SELECT key_id FROM included_ai_keys WHERE owner_id = $1', [row.owner_id])).rows[0].key_id;
     assert.ok(keys.has(row.key_id));
     assert.equal(asked.notices, undefined, 'nothing waiting for the maintainer yet');
@@ -1404,7 +1404,7 @@ test('the subscription: checkout, a signed webhook, the computer collects its ke
 
     // The same link from the welcome email, with Closedhand set up and free days
     // running: charged when they end, and back to a page that needs no signing in.
-    const joy = (await db.query("INSERT INTO owners (provider, subject, email) VALUES ('google', 'g-joy', 'joy@example.com') RETURNING id")).rows[0].id;
+    const joy = (await db.query("INSERT INTO owners (provider, subject, email, email_verified) VALUES ('google', 'g-joy', 'joy@example.com', true) RETURNING id")).rows[0].id;
     await db.query("INSERT INTO addresses (id, owner_id, secret_hash, hostname, state, activated_at) VALUES (gen_random_uuid(), $1, $2, 'joy-here.closedhand.ai', 'active', now())", [joy, crypto.randomBytes(32).toString('hex')]);
     await db.query("INSERT INTO included_ai_keys (owner_id, key_id, granted_usd, ends_at) VALUES ($1, gen_random_uuid(), 10, now() + interval '5 days')", [joy]);
     const signed = crypto.createHmac('sha256', env.TOKEN_ENCRYPTION_KEY).update('subscribe-link:' + joy).digest('base64url');
@@ -1464,7 +1464,7 @@ test('the subscription: checkout, a signed webhook, the computer collects its ke
     // and keeping it, and what was paid with its invoice.
     assert.equal((await call('POST', '/api/phone-enrollment/plus/checkout', { kind: 'plus' }, copy.auth)).status, 409, 'already subscribed');
     assert.deepEqual(await (await call('POST', '/api/phone-enrollment/plus/card', {}, copy.auth)).json(), { token: 'polar_cst_fixture', web: 'https://sandbox.polar.sh' });
-    assert.deepEqual(polar.at(-1).body, { external_customer_id: ownerId });
+    assert.deepEqual(polar.at(-1).body, { customer_id: 'cus_rowan' }, 'the customer its subscription is on');
     const cancelled = await (await call('POST', '/api/phone-enrollment/plus/cancel', { cancel: true }, copy.auth)).json();
     assert.deepEqual([polar.at(-1).method, polar.at(-1).url.endsWith('/v1/subscriptions/sub_rowan'), polar.at(-1).body], ['PATCH', true, { cancel_at_period_end: true }]);
     assert.equal(cancelled.plus.ends_at, '2026-12-01T00:00:00.000Z', 'on to the end of the paid month');

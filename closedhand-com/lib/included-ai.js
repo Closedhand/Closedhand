@@ -141,6 +141,61 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
       await db.query('INSERT INTO retired_ai_keys (key_id) VALUES ($1) ON CONFLICT DO NOTHING', [id]).catch(() => {});
     }
   }
+  // One change to an account's key at a time: two at once read the same key,
+  // and a month begun beside a replacement took the old key's use for the new
+  // one's.
+  const queues = new Map();
+  const alone = fn => (ownerId, ...rest) => {
+    const turn = (queues.get(ownerId) || Promise.resolve()).then(() => fn(ownerId, ...rest));
+    const done = turn.catch(() => {}).then(() => { if (queues.get(ownerId) === done) queues.delete(ownerId); });
+    queues.set(ownerId, done);
+    return turn;
+  };
+
+  // A key just replaced takes no new requests, and stays an hour: what was
+  // still running on it is billed as it ends, and comes off the new key
+  // (settleReplaced). Deleted at once, that use was never counted, and
+  // replacing keys again and again made the fair use endless.
+  const SETTLES_MS = 3600 * 1000;
+  async function replaced(ownerId, id, old) {
+    if (!old) return discard(id);
+    try {
+      await db.query('INSERT INTO retired_ai_keys (key_id, owner_id, used_usd) VALUES ($1, $2, $3) ON CONFLICT (key_id) DO UPDATE SET owner_id = $2, used_usd = $3', [id, ownerId, Number(old.usage) || 0]);
+      await keys.setLimit(id, Number(old.usage) || 0);
+    } catch (error) {
+      console.error('[included ai] a replaced key could not be stopped:', error.message);
+      await discard(id);
+    }
+  }
+  // What the account's replaced keys have been billed since, off the key it holds now.
+  async function settleReplaced(ownerId) {
+    const rows = (await db.query('SELECT key_id, used_usd FROM retired_ai_keys WHERE owner_id = $1', [ownerId])).rows;
+    if (!rows.length) return;
+    const fresh = new Map((await keys.allKeys()).map(k => [k.id, k]));
+    for (const row of rows) {
+      const was = fresh.get(row.key_id), more = was ? Number(was.usage) - Number(row.used_usd) : 0;
+      if (!(more > 0.0001)) continue;
+      const held = (await db.query('SELECT key_id, base_for FROM included_ai_keys WHERE owner_id = $1', [ownerId])).rows[0];
+      const key = held && fresh.get(held.key_id);
+      if (!key) continue;
+      const limit = Number(key.limit) - more;
+      await keys.setLimit(held.key_id, Math.max(Number(key.usage) || 0, limit));
+      key.limit = limit;
+      if (held.base_for) await db.query('UPDATE included_ai_keys SET base_usd = COALESCE(base_usd, 0) - $2 WHERE owner_id = $1', [ownerId, more]);
+      await db.query('UPDATE retired_ai_keys SET used_usd = $2 WHERE key_id = $1', [row.key_id, Number(was.usage)]);
+    }
+  }
+  // A new key for an account that holds one, at most ten times a day, and twice
+  // with nothing left on it: requests sent together can pass a key's limit
+  // before the first is billed, and each new key would let them again.
+  const swappable = async (ownerId, left) => {
+    const most = left > 0.01 ? 10 : 2;
+    const ok = (await db.query(`UPDATE included_ai_keys SET swaps = CASE WHEN swapped_on = current_date THEN swaps + 1 ELSE 1 END, swapped_on = current_date
+      WHERE owner_id = $1 AND (swapped_on IS DISTINCT FROM current_date OR swaps < $2) RETURNING 1`, [ownerId, most])).rowCount > 0;
+    if (!ok) console.log('[included ai] no new key: this account has had its ' + most + ' today');
+    return ok;
+  };
+
   // Each key its own name: NEAR refuses a second key with a name already in
   // use (409), and claiming again makes the new key before the held one goes.
   const makeKey = (ownerId, usd) => keys.makeKey('Closedhand ' + ownerId + ' ' + crypto.randomBytes(4).toString('hex'), usd);
@@ -152,6 +207,7 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
   // The maintainer's key, made now: a month of fair use. Claiming again makes
   // a new one that carries on from the key held, as a subscriber's does.
   async function keyForMaintainer(ownerId) {
+    await settleReplaced(ownerId);
     const held = (await db.query('SELECT * FROM included_ai_keys WHERE owner_id = $1', [ownerId])).rows[0];
     const oldId = held && held.key_id;
     const old = held && held.maintainer ? await keys.keyNow(oldId, { fresh: true }) : null;
@@ -165,7 +221,7 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
       : await db.query('INSERT INTO included_ai_keys (owner_id, key_id, granted_usd, base_usd, base_for, maintainer) VALUES ($1, $2, 0, 0, $3, true) ON CONFLICT (owner_id) DO NOTHING RETURNING owner_id',
         [ownerId, made.id, since]);
     if (!saved.rowCount) { await discard(made.id); return null; }
-    if (oldId) await discard(oldId);
+    if (oldId) await replaced(ownerId, oldId, old);
     return { key: made.key, models: roles() };
   }
 
@@ -245,6 +301,7 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
     if (!enabled()) return null;
     try {
       if (await maintainer(ownerId)) return await keyForMaintainer(ownerId);
+      await settleReplaced(ownerId);
       const held = (await db.query('SELECT * FROM included_ai_keys WHERE owner_id = $1', [ownerId])).rows[0];
       const sub = await subscription(ownerId);
       if (held) {
@@ -259,6 +316,7 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
         const month = old && held.base_for ? Number(old.limit) - (Number(held.base_usd) || 0) : sub ? (onFreeDays(sub, held) ? Number(held.granted_usd) : allowanceFor(sub)) + (Number(held.carry_usd) || 0) : 0;
         const left = old ? Math.max(0, Number(old.limit) - Number(old.usage)) : (sub ? month : 0);
         if (!sub && !(left > 0.01)) return null;
+        if (!await swappable(ownerId, left)) return null;
         const made = await makeKey(ownerId, left);
         const base = sub ? cents(left - month) : held.base_usd;
         // Only the claim that still finds the key it read replaces it: two
@@ -267,7 +325,7 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
           'UPDATE included_ai_keys SET key_id = $2, base_usd = $3, sealed = NULL, updated_at = now() WHERE owner_id = $1 AND key_id = $4 RETURNING owner_id',
           [ownerId, made.id, base, oldId]);
         if (!swapped.rowCount) { await discard(made.id); return null; }
-        await discard(oldId);
+        await replaced(ownerId, oldId, old);
         return { key: made.key, models: roles() };
       }
       if (sub && !sub.waiting) return await keyForSubscriber(ownerId, sub);
@@ -419,10 +477,18 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
   // this month of fair use began: a monthly subscription's paid month, the
   // month of a longer one's period, or of a plan by the day it began. Null
   // when neither.
+  // unpaid: Polar moves to the new month before it charges for it, so that
+  // month waits for the payment, a minute or so after. Six hours on with no
+  // refusal (past_due), it was paid and word of it was lost.
+  const PAID_WITHIN = 6 * 3600 * 1000;
+  const unpaid = sub => {
+    const from = sub.status === 'active' && sub.current_period_start ? new Date(sub.current_period_start).getTime() : NaN;
+    return Date.now() - from < PAID_WITHIN && !(sub.paid_at && new Date(sub.paid_at).getTime() >= from - 3600 * 1000);
+  };
   async function subscription(ownerId) {
     const sub = (await db.query(
-      "SELECT status, current_period_start, current_period_end, every_months, extended_for, waiting_setup FROM plus_subscriptions WHERE owner_id = $1 AND status IN ('active', 'trialing', 'past_due')", [ownerId])).rows[0];
-    if (sub) return { status: sub.status, current_period_start: fairUseMonth(sub)?.from || null, extended_for: sub.extended_for, waiting: sub.waiting_setup };
+      "SELECT status, current_period_start, current_period_end, every_months, extended_for, waiting_setup, paid_at FROM plus_subscriptions WHERE owner_id = $1 AND status IN ('active', 'trialing', 'past_due')", [ownerId])).rows[0];
+    if (sub) return { status: sub.status, current_period_start: fairUseMonth(sub)?.from || null, extended_for: sub.extended_for, waiting: sub.waiting_setup, unpaid: unpaid(sub) };
     const plan = (await db.query('SELECT starts_at, extended_for FROM ahead_plans WHERE owner_id = $1 AND starts_at <= now() AND ends_at > now() AND ended_at IS NULL', [ownerId])).rows[0];
     return plan ? { status: 'active', current_period_start: monthIn(plan.starts_at).from, extended_for: plan.extended_for, ahead: true } : null;
   }
@@ -488,6 +554,9 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
     if (sub.status === 'trialing') {
       await db.query('INSERT INTO starter_grants (person_hash, granted_usd, extra_at) VALUES ($1, $2, now()) ON CONFLICT (person_hash) DO NOTHING', [await personOf(ownerId), trialUsd])
         .catch(e => console.error('[included ai] free days not noted:', e.message));
+      // Never refused one, as each has a card: many in a day is told, to look at.
+      const today = Number((await db.query("SELECT count(*) AS n FROM starter_grants WHERE granted_at >= now() - interval '1 day'")).rows[0].n);
+      if (perDay > 0 && today >= perDay) await tell('trials-in-a-day', new Date().toISOString().slice(0, 10), `Closedhand: ${today} people have started the free trial in the last 24 hours. Each can use up to $${trialUsd} of the uncensored LLM before they pay, so look at Insights if that is more than you expect.`);
     }
     return { key: made.key, models: roles() };
   }
@@ -507,7 +576,7 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
     const sealed = (await db.query('SELECT sealed FROM included_ai_keys WHERE owner_id = $1', [ownerId])).rows[0]?.sealed;
     if (sealed) return as(decryptString(sealed, "the chat's key"));
     if (!making.has(ownerId)) making.set(ownerId, (async () => {
-      const given = await forOwner(ownerId);
+      const given = await changes.forOwner(ownerId);
       if (!given) throw new Error('no key for the chat just now');
       await db.query('UPDATE included_ai_keys SET sealed = $2 WHERE owner_id = $1', [ownerId, encryptString(given.key)]);
       return given.key;
@@ -559,7 +628,8 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
     const used = Number(key.usage || 0);
     const unused = held.stopped_at ? Number(held.left_usd) || 0 : Math.max(0, Number(key.limit) - used);
     const base = cents(used), carry = cents(Math.min(fairUse, unused));
-    await db.query('UPDATE included_ai_keys SET base_usd = $2, base_for = $3, carry_usd = $4, left_usd = NULL WHERE owner_id = $1', [ownerId, base, month, carry]);
+    const begun = await db.query('UPDATE included_ai_keys SET base_usd = $2, base_for = $3, carry_usd = $4, left_usd = NULL WHERE owner_id = $1 AND key_id = $5', [ownerId, base, month, carry, held.key_id]);
+    if (!begun.rowCount) throw new Error('the key was replaced meanwhile');
     return { base, carry };
   }
 
@@ -571,7 +641,8 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
   // against it, and the whole fair use is there from the moment they pay. A
   // charge Polar is still retrying a card for, the first or a renewal, gives
   // no new month: the last one's limit stands until it is paid. False when the
-  // account holds no key yet (its computer collects one).
+  // account holds no key yet (its computer collects one), 'later' while a new
+  // month waits for its payment.
   async function subscribe(ownerId) {
     if (!enabled()) return false;
     // The maintainer's months are their own, whatever Polar says.
@@ -591,6 +662,7 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
     let base = Number(held.base_usd) || 0, carry = Number(held.carry_usd) || 0;
     if (!held.base_for || new Date(held.base_for).getTime() !== monthOf(sub)) {
       if (sub.status === 'past_due') return true;
+      if (sub.unpaid) return 'later';
       ({ base, carry } = await beginMonth(ownerId, held, key, new Date(monthOf(sub))));
     }
     // Polar moves to the new month before it charges for it, so the month can
@@ -636,15 +708,19 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
           AND NOT EXISTS (SELECT 1 FROM plus_subscriptions s WHERE s.owner_id = k.owner_id AND s.status IN ('active', 'trialing', 'past_due'))
           AND NOT EXISTS (SELECT 1 FROM ahead_plans p WHERE p.owner_id = k.owner_id AND p.ended_at IS NULL AND p.ends_at > now())
         ORDER BY k.ends_at LIMIT 200`)).rows;
-    for (const { owner_id: ownerId } of ended) await end(ownerId).catch(e => console.error('[included ai] free days not stopped:', e.message));
+    for (const { owner_id: ownerId } of ended) await changes.end(ownerId).catch(e => console.error('[included ai] free days not stopped:', e.message));
     // Free days held back for a personal URL that has connected since, when
     // adding them then didn't go through.
     const due = (await db.query(
       `SELECT k.owner_id FROM included_ai_keys k JOIN addresses a ON a.owner_id = k.owner_id
         WHERE k.connect_usd > 0 AND k.stopped_at IS NULL AND k.ends_at > now() AND a.activated_at IS NOT NULL LIMIT 200`)).rows;
-    for (const { owner_id: ownerId } of due) await connected(ownerId);
+    for (const { owner_id: ownerId } of due) await changes.connected(ownerId);
     // Keys replaced or left by a deleted account, deleted at the provider.
-    const retired = (await db.query('SELECT key_id FROM retired_ai_keys ORDER BY tries, retired_at LIMIT 200')).rows;
+    // One just replaced is settled first, and stays its hour.
+    for (const { owner_id: ownerId } of (await db.query('SELECT DISTINCT owner_id FROM retired_ai_keys WHERE owner_id IS NOT NULL LIMIT 200')).rows) {
+      await changes.settleReplaced(ownerId).catch(e => console.error('[included ai] a replaced key is not settled yet:', e.message));
+    }
+    const retired = (await db.query('SELECT key_id FROM retired_ai_keys WHERE owner_id IS NULL OR retired_at < $1 ORDER BY tries, retired_at LIMIT 200', [new Date(Date.now() - SETTLES_MS)])).rows;
     for (const { key_id: id } of retired) {
       try {
         await keys.drop(id);
@@ -740,6 +816,8 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
   async function forget(ownerId) {
     const held = (await db.query('SELECT * FROM included_ai_keys WHERE owner_id = $1', [ownerId])).rows[0];
     if (!held || !enabled()) return;
+    await settleReplaced(ownerId).catch(e => console.error('[included ai] a replaced key is not settled:', e.message));
+    for (const { key_id: id } of (await db.query('SELECT key_id, used_usd FROM retired_ai_keys WHERE owner_id = $1', [ownerId])).rows) await discard(id);
     if (!held.maintainer && !held.base_for && Number(held.granted_usd) > 0 && !held.stopped_at && held.ends_at && new Date(held.ends_at) > new Date()) {
       try {
         const key = await keys.keyNow(held.key_id, { fresh: true });
@@ -774,7 +852,9 @@ function create({ db, env = process.env, request = fetch, notices = null }) {
     return enabled() ? roles() : null;
   }
 
-  return { forOwner, personOf, needsNoCard, startDays, extraDays, connected, placeOf, hadFreeMonth, freeUntil, moreDays, noMore, maintainerUsd, forget, offered, current, enabled, collect, subscribe, subscription, paying, carryOn, end, sweep, settle, allKeys, spentThisMonth, spendSplit, credit, forOperator, forAsking, forChat, usage, fairUse, trialUsd, trialDays, unconnectedUsd, label: keys ? keys.label : null, topUp: keys ? keys.topUp : null };
+  // Everything that changes an account's key, one at a time for each account.
+  const changes = Object.fromEntries(Object.entries({ forOwner, connected, collect, subscribe, carryOn, end, forget, settleReplaced }).map(([name, fn]) => [name, alone(fn)]));
+  return { ...changes, personOf, needsNoCard, startDays, extraDays, placeOf, hadFreeMonth, freeUntil, moreDays, noMore, maintainerUsd, offered, current, enabled, subscription, paying, sweep, settle, allKeys, spentThisMonth, spendSplit, credit, forOperator, forAsking, forChat, usage, fairUse, trialUsd, trialDays, unconnectedUsd, label: keys ? keys.label : null, topUp: keys ? keys.topUp : null };
 }
 
 module.exports = { create, connection, network, fairUseUsd };

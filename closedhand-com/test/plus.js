@@ -103,7 +103,7 @@ let people = 0;
 const connect = id => db.query("INSERT INTO addresses (id, owner_id, secret_hash, hostname, state, activated_at) VALUES (gen_random_uuid(), $1, $2, $3, 'active', now())", [id, crypto.randomBytes(32).toString('hex'), 'plus-' + id.slice(0, 8) + '.closedhand.ai']);
 // Closedhand set up already, unless early.
 async function person({ freeKey = null, early = false } = {}, w) {
-  const id = (await db.query("INSERT INTO owners (provider, subject, email) VALUES ('google', $1, $2) RETURNING id", ['g-plus-' + (++people), `person${people}@example.com`])).rows[0].id;
+  const id = (await db.query("INSERT INTO owners (provider, subject, email, email_verified) VALUES ('google', $1, $2, true) RETURNING id", ['g-plus-' + (++people), `person${people}@example.com`])).rows[0].id;
   if (!early) await connect(id);
   if (freeKey) {
     const key = crypto.randomUUID();
@@ -123,6 +123,8 @@ const subscription = (type, ownerId, { id = 'sub_' + ownerId.slice(0, 8), status
   data: { id, status, product_id: product, customer_id: 'cus_' + ownerId.slice(0, 8), customer: { id: 'cus_' + ownerId.slice(0, 8), external_id: ownerId },
     current_period_start: start, current_period_end: end, cancel_at_period_end: cancel, modified_at: at, metadata: {} },
 });
+// The payment for the month running now.
+const charged = ownerId => ({ type: 'order.paid', data: { id: 'ord_m' + (++events), product_id: PLUS, subscription_id: 'sub_' + ownerId.slice(0, 8), customer: { external_id: ownerId }, metadata: { owner_id: ownerId } } });
 const paid = (ownerId, product = EXTEND) => ({ type: 'order.paid', data: { id: 'ord_1', product_id: product, customer: { external_id: ownerId }, metadata: { owner_id: ownerId } } });
 async function settled(ownerId) {
   for (let i = 0; i < 100; i++) {
@@ -249,7 +251,7 @@ test('each renewal on the day they subscribed starts a new paid month of fair us
   const p = await person({ freeKey: {} }, w);
   // Months around today, so the hourly sweep never reads the one paid for as lapsed.
   const day = (n) => new Date(Date.now() + n * 86400000).toISOString();
-  const start = day(-15), renewed = day(15), next = day(45);
+  const start = day(-29), renewed = day(1 / 48), next = day(30);
   await w.plus.handle(subscription('subscription.active', p.id, { start, end: renewed }));
   await settled(p.id);
   assert.equal((await heldKey(w, p.id)).limit, 30, 'no reset as a calendar month begins: the month is theirs, with the 10 the free days left');
@@ -264,7 +266,11 @@ test('each renewal on the day they subscribed starts a new paid month of fair us
   assert.equal((await w.plus.state(p.id)).extended, true);
   // Polar renews on the day they subscribed: a whole new fair use from what is used now; carrying on stays with the month it was bought in.
   (await heldKey(w, p.id)).usage = 31;
+  await db.query('UPDATE plus_subscriptions SET paid_at = $2 WHERE owner_id = $1', [p.id, start]);
   await w.plus.handle(subscription('subscription.updated', p.id, { start: renewed, end: next }));
+  await new Promise(r => setTimeout(r, 100));
+  assert.equal((await heldKey(w, p.id)).limit, 50, 'not before it is paid');
+  await w.plus.handle(charged(p.id));
   await settled(p.id);
   assert.equal((await heldKey(w, p.id)).limit, 70, 'what was used before stays used; the 19 left over carries in');
   assert.equal((await w.plus.state(p.id)).extended, false);
@@ -409,13 +415,16 @@ test('claiming again never starts a subscriber\'s fair use again; the next paid 
   const again = await w.includedAi.forOwner(p.id, { ip: '198.51.100.20' });
   assert.ok(again.key && again.key !== first.key);
   assert.equal((await heldKey(w, p.id)).limit, 5, 'what the old key used stays used');
-  assert.equal(w.keys.has(before), false, 'the old key is deleted at NEAR');
-  assert.deepEqual(await retired(), [], 'and nothing waits');
-  assert.deepEqual(await w.includedAi.usage(p.id), { limit: 20, used: 15 }, 'the same paid month, counted the same');
-  // Renewed: the new key's month is whole, with the 5 the last one left.
+  assert.equal(w.keys.get(before).limit, 15, 'the old key takes nothing more');
+  assert.deepEqual((await retired()).map(r => r.key_id), [before], 'and is settled, then deleted, within the hour');
+  w.keys.get(before).usage = 17;
+  await w.includedAi.sweep();
+  assert.deepEqual([(await heldKey(w, p.id)).limit, await w.includedAi.usage(p.id)], [3, { limit: 20, used: 17 }], 'a request billed late counts');
+  assert.deepEqual(await w.includedAi.usage(p.id), { limit: 20, used: 17 }, 'the same paid month, counted the same');
+  // Renewed: the new key's month is whole, with the 3 the last one left.
   await w.plus.handle(subscription('subscription.updated', p.id, { start: '2026-12-01T00:00:00Z', end: '2027-01-01T00:00:00Z' }));
   await settled(p.id);
-  assert.equal((await heldKey(w, p.id)).limit, 25);
+  assert.equal((await heldKey(w, p.id)).limit, 23);
 });
 
 test('claims at once hand out one key, and no other key stays live', quiet(async () => {
@@ -428,10 +437,12 @@ test('claims at once hand out one key, and no other key stays live', quiet(async
   const got = (await Promise.all(Array.from({ length: 6 }, (_, i) => w.includedAi.forOwner(p.id, { ip: '198.51.100.' + (30 + i) })))).filter(Boolean);
   assert.ok(got.length >= 1);
   const held = (await db.query('SELECT key_id FROM included_ai_keys WHERE owner_id = $1', [p.id])).rows[0].key_id;
-  assert.deepEqual([...w.keys.keys()], [held], 'only the key held stays live: every other one made is deleted');
+  assert.ok([...w.keys].every(([id, k]) => id === held || k.limit < 0.001), 'only the key held can be used');
   assert.ok(got.some(g => g.key === w.keys.get(held).key));
   assert.equal(w.keys.get(held).limit, 20, 'with no more to use than before');
-  assert.deepEqual(await retired(), []);
+  await db.query("UPDATE retired_ai_keys SET retired_at = now() - interval '2 hours'");
+  await w.includedAi.sweep();
+  assert.deepEqual([[...w.keys.keys()], await retired()], [[held], []], 'and the rest are deleted');
 }));
 
 test('a key whose account goes is deleted at NEAR, however it goes and even when that fails at first', quiet(async () => {
@@ -699,7 +710,10 @@ test('subscribing during the free days keeps them as they were until they end, t
   const trying = await w.plus.state(p.id);
   assert.deepEqual([trying.active, trying.trial, trying.free_until], [true, true, undefined]);
   assert.deepEqual(await w.plus.freeDaysLeft(p.id), {}, 'subscribed: nothing more to offer');
-  await w.plus.handle(subscription('subscription.updated', p.id, { status: 'active', start: ends.toISOString(), end: new Date(ends.getTime() + 30 * 86400000).toISOString() }));
+  await w.plus.handle(subscription('subscription.updated', p.id, { status: 'active', start: new Date().toISOString(), end: new Date(Date.now() + 30 * 86400000).toISOString() }));
+  await new Promise(r => setTimeout(r, 100));
+  assert.equal((await heldKey(w, p.id)).limit, 10, 'not before the payment');
+  await w.plus.handle(charged(p.id));
   await settled(p.id);
   assert.equal((await heldKey(w, p.id)).limit, 30, 'the first payment: the 3 used, a month of fair use, and the 7 the free days left');
 
@@ -740,7 +754,7 @@ test('subscribing during the free days adds 7 more, once per person, and a gift 
   await w.includedAi.forOwner(p.id, { ip: '198.51.100.9' });
   assert.deepEqual([(await heldKey(w, p.id)).limit, (await w.includedAi.usage(p.id))], [15, { limit: 20, used: 5 }]);
   // Then the paid months begin as for anyone, with what was left.
-  await w.plus.handle(subscription('subscription.updated', p.id, { status: 'active', start: end, end: new Date(Date.now() + 44 * DAY).toISOString() })); await settled(p.id);
+  await w.plus.handle(subscription('subscription.updated', p.id, { status: 'active', start: new Date().toISOString(), end: new Date(Date.now() + 30 * DAY).toISOString() })); await w.plus.handle(charged(p.id)); await settled(p.id);
   assert.equal((await heldKey(w, p.id)).limit, 35, 'a month of 20 and the 15 left');
   assert.equal((await plan(p.id)).free_days, undefined, 'nothing about free days once they are over');
 
@@ -917,4 +931,31 @@ test('subscribed from the email, then begun in the chat: the 7 days run from the
   assert.equal((await ask(n.id))[0], 400);
   assert.equal((await ask(n.id, { agreed: true }))[0], 200);
   assert.equal(w.calls.filter(c => c.url.endsWith('/v1/checkouts/')).at(-1).body.allow_trial, false);
+}));
+
+// Polar joins a checkout to whichever customer has the email typed there.
+test('a payment goes to the account its checkout was made for, and two accounts on one customer never see each other\'s card or invoices', quiet(async () => {
+  const w = world(), other = await person({}, w), p = await person({}, w);
+  await w.plus.handle(subscription('subscription.active', other.id)); await settled(other.id);
+  const joined = subscription('subscription.active', p.id);
+  Object.assign(joined.data, { customer_id: 'cus_' + other.id.slice(0, 8), customer: { id: 'cus_' + other.id.slice(0, 8), external_id: other.id }, metadata: { owner_id: p.id } });
+  assert.equal(await w.plus.handle(joined), 'subscription active'); await settled(p.id);
+  assert.deepEqual([(await w.plus.state(p.id)).active, (await w.plus.row(other.id)).polar_subscription_id], [true, 'sub_' + other.id.slice(0, 8)]);
+  await assert.rejects(w.plus.cardSession(other.id), /two accounts/);
+  await assert.rejects(w.plus.portal({ id: p.id }), /two accounts/);
+  // For an account since deleted, it is never given to whoever the customer was.
+  joined.data.metadata.owner_id = crypto.randomUUID(); joined.data.id = 'sub_gone';
+  assert.equal(await w.plus.handle(joined), 'no account, stopped');
+}));
+
+// The link in the emails takes a payment with no signing in, so it goes only
+// to an email its sign-in proved.
+test('an email nobody proved is theirs never carries the link that pays for the account', quiet(async () => {
+  const w = world({ more: { INCLUDED_AI_CARD_FROM: '2026-01-01T00:00:00Z' } });
+  const made = async (provider, subject, proved) => (await db.query('INSERT INTO owners (provider, subject, email, email_verified) VALUES ($1, $2, $3, $4) RETURNING id', [provider, subject, 'link' + (++people) + '@example.com', proved])).rows[0].id;
+  const work = await made('microsoft', crypto.randomUUID() + ':' + crypto.randomUUID(), false);
+  const home = await made('microsoft', '9188040d-6c67-4c5b-b112-36a304b66dad:' + crypto.randomUUID(), false);
+  const google = await made('google', 'g-link-' + people, true);
+  assert.equal(await w.plus.emailLink(work), 'https://closedhand.com/start');
+  for (const id of [home, google]) assert.match(await w.plus.emailLink(id), new RegExp('subscribe\\?for=' + id));
 }));

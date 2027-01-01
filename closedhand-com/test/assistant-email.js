@@ -284,6 +284,21 @@ test("mail to an address that belongs to nobody is dropped uncounted, and never 
   assert.equal(await global(), before);
 });
 
+// Large mail sent to a single address stops at that address's own day: what is
+// turned away never counts towards the month's reserve, which pauses everyone.
+test("one address's large mail is turned away past its day's size, without using up everyone's reserve", async () => {
+  const account = (await db.query('SELECT id FROM mail_relay_accounts ORDER BY created_at DESC LIMIT 1')).rows[0].id;
+  const mail = async (direction, n) => (await db.query('SELECT * FROM reserve_mail_relay_usage($1, $2, $3, 1, 40000000)', [`big-${direction}-${n}`, account, direction])).rows[0].allowed;
+  const global = async () => Number((await db.query("SELECT COALESCE(sum(estimated_usd), 0) AS n FROM mail_relay_usage WHERE owner_key = 'global'")).rows[0].n);
+  let taken = 0;
+  for (let i = 0; i < 8; i++) if (await mail('in', i)) taken++;
+  const after = await global();
+  assert.ok(taken === 4 || taken === 5, 'up to 200 MB');
+  assert.equal(await mail('in', 'more'), false);
+  assert.equal(await global(), after, 'what is turned away is not counted for everyone');
+  assert.equal(await mail('out', 1), true, 'and it can still send');
+});
+
 // The relay's requests a minute are counted by connection (an IPv6 /64), and
 // a computer whose address is confirmed never waits on everyone else's share.
 test('the email relay counts requests by connection, and a confirmed computer never waits on everyone else', async () => {

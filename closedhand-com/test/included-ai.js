@@ -16,7 +16,7 @@ const MODEL = 'deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated';
 // their keys (included_ai_keys), the free days given (starter_grants) and
 // the sign-in at NEAR (near_session).
 function database() {
-  const rows = [], grants = [], owners = new Map(), retired = new Set(), alerts = new Set();
+  const rows = [], grants = [], owners = new Map(), retired = new Map(), alerts = new Set();
   const sessions = [];
   const result = list => ({ rows: list, rowCount: list.length });
   return {
@@ -55,7 +55,7 @@ function database() {
         sessions[0].warned_for = args[0];
         return result([{ id: 1 }]);
       }
-      if (sql.startsWith('SELECT * FROM included_ai_keys') || /^SELECT key_id(, stopped_at)? FROM included_ai_keys/.test(sql)) return result(rows.filter(r => (Array.isArray(args[0]) ? args[0].includes(r.owner_id) : r.owner_id === args[0])));
+      if (sql.startsWith('SELECT * FROM included_ai_keys') || /^SELECT key_id(, stopped_at|, base_for)? FROM included_ai_keys/.test(sql)) return result(rows.filter(r => (Array.isArray(args[0]) ? args[0].includes(r.owner_id) : r.owner_id === args[0])));
       if (sql.startsWith('INSERT INTO included_ai_keys')) {
         if (rows.some(r => r.owner_id === args[0])) return result([]);
         // The maintainer's key: no end, its months from the first.
@@ -66,20 +66,26 @@ function database() {
       if (sql.startsWith('UPDATE included_ai_keys SET maintainer = true')) { Object.assign(rows.find(r => r.owner_id === args[0]), { maintainer: true, stopped_at: null }); return result([]); }
       if (sql.startsWith('UPDATE included_ai_keys SET maintainer = false')) { rows.find(r => r.owner_id === args[0]).maintainer = false; return result([]); }
       // A month that has just begun (beginMonth).
-      if (sql.startsWith('UPDATE included_ai_keys SET base_usd = $2, base_for = $3, carry_usd = $4')) { Object.assign(rows.find(r => r.owner_id === args[0]), { base_usd: args[1], base_for: args[2], carry_usd: args[3], left_usd: null }); return result([]); }
+      if (sql.startsWith('UPDATE included_ai_keys SET base_usd = $2, base_for = $3, carry_usd = $4')) { const r = rows.find(r => r.owner_id === args[0] && r.key_id === args[4]); if (r) Object.assign(r, { base_usd: args[1], base_for: args[2], carry_usd: args[3], left_usd: null }); return result(r ? [r] : []); }
+      // Keys replaced a day, and what a replaced one is billed later (060).
+      if (sql.startsWith('UPDATE included_ai_keys SET swaps')) { const r = rows.find(r => r.owner_id === args[0] && (r.swaps || 0) < args[1]); if (r) r.swaps = (r.swaps || 0) + 1; return result(r ? [r] : []); }
+      if (sql.startsWith('UPDATE included_ai_keys SET base_usd = COALESCE(base_usd, 0) - $2')) { const r = rows.find(r => r.owner_id === args[0]); r.base_usd = (r.base_usd || 0) - args[1]; return result([]); }
+      if (sql.startsWith('SELECT key_id, used_usd FROM retired_ai_keys')) return result([...retired].filter(([, v]) => v.owner_id === args[0]).map(([key_id, v]) => ({ key_id, ...v })));
+      if (sql.startsWith('SELECT DISTINCT owner_id FROM retired_ai_keys')) return result([...new Set([...retired.values()].map(v => v.owner_id).filter(Boolean))].map(owner_id => ({ owner_id })));
+      if (sql.startsWith('UPDATE retired_ai_keys SET used_usd')) { retired.get(args[0]).used_usd = args[1]; return result([]); }
       // Replaced only while it still holds the key that was read; the old
       // key waits to be deleted, as 018_key_upkeep.sql's trigger does.
       if (sql.startsWith('UPDATE included_ai_keys SET key_id')) {
         const row = rows.find(r => r.owner_id === args[0] && r.key_id === args[3]);
         if (!row) return result([]);
-        retired.add(row.key_id);
+        retired.set(row.key_id, { at: Date.now() });
         Object.assign(row, { key_id: args[1], base_usd: args[2] }, sql.includes('maintainer = true') ? { base_for: args[4], carry_usd: args[5], maintainer: true, stopped_at: null } : {});
         return result([{ owner_id: args[0] }]);
       }
       if (sql.startsWith('SELECT key_id, base_usd, connect_usd FROM included_ai_keys')) return result(rows.filter(r => r.owner_id === args[0]));
-      if (sql.startsWith('INSERT INTO retired_ai_keys')) { retired.add(args[0]); return result([]); }
+      if (sql.startsWith('INSERT INTO retired_ai_keys')) { retired.set(args[0], { at: Date.now(), owner_id: args[1], used_usd: args[2] }); return result([]); }
       if (sql.startsWith('DELETE FROM retired_ai_keys')) { retired.delete(args[0]); return result([]); }
-      if (sql.startsWith('SELECT key_id FROM retired_ai_keys')) return result([...retired].map(key_id => ({ key_id })));
+      if (sql.startsWith('SELECT key_id FROM retired_ai_keys')) return result([...retired].filter(([, v]) => !v.owner_id || v.at < args[0]).map(([key_id]) => ({ key_id })));
       if (sql.startsWith('UPDATE retired_ai_keys')) return result([]);
       if (sql.startsWith('UPDATE included_ai_keys SET stopped_at = now()')) { const r = rows.find(r => r.owner_id === args[0]); r.stopped_at = new Date(); r.connect_usd = null; if (args[1] != null) r.left_usd = args[1]; return result([]); }
       if (sql.includes('FROM included_ai_keys k')) return result(rows.filter(r => !r.stopped_at && r.ends_at && r.ends_at <= new Date()).map(r => ({ owner_id: r.owner_id })));
@@ -264,8 +270,8 @@ test('claiming again gets a new key with what was left and the same end; the old
   first.usage = 6.25;
   const again = await ai.forOwner(id, from());
   assert.ok(again.key);
-  assert.ok(!near.keys.has(firstId), 'the old key is deleted');
-  const [, second] = [...near.keys][0];
+  assert.equal(near.keys.get(firstId).limit, 6.25, 'the old key takes nothing more');
+  const [, second] = [...near.keys][1];
   assert.equal(second.limit, 3.75, 'it carries what was left, read afresh');
   assert.equal(db.rows.length, 1);
   const ends = db.rows[0].ends_at;
@@ -274,6 +280,34 @@ test('claiming again gets a new key with what was left and the same end; the old
   db.rows[0].ends_at = new Date(Date.now() - 1000);
   assert.equal(await ai.forOwner(id, from()), null);
 });
+
+// Requests still running on a key as it is replaced are billed once they end:
+// that comes off the new key, so replacing keys never makes the use endless.
+test('what a replaced key is billed afterwards comes off the new one, and an account gets only so many new keys a day', quiet(async () => {
+  const near = nearAi(), db = database(), ai = create({ db, env: env(), request: near.request }), id = owner(db);
+  await ai.forOwner(id, from());
+  const first = [...near.keys.values()][0], firstId = [...near.keys.keys()][0];
+  first.usage = 2;
+  await ai.forOwner(id, from());
+  const held = () => near.keys.get(db.rows[0].key_id);
+  assert.equal(held().limit, 8);
+  first.usage = 5;
+  await ai.sweep();
+  assert.equal(held().limit, 5, 'the 3 billed late');
+  await ai.sweep();
+  assert.equal(held().limit, 5, 'once');
+  assert.ok(near.keys.has(firstId), 'kept its hour');
+  first.usage = 6;
+  await ai.forOwner(id, from());
+  assert.equal(held().limit, 4, 'settled before the next key is made');
+  for (const r of db.retired.values()) r.at -= 2 * 3600 * 1000;
+  db.retired.forEach(r => { r.at = new Date(r.at); });
+  await ai.sweep();
+  assert.deepEqual([...near.keys.keys()], [db.rows[0].key_id], 'then deleted');
+  let made = 0;
+  for (let i = 0; i < 15; i++) if (await ai.forOwner(id, from())) made++;
+  assert.equal(made, 8, 'ten a day with the two above');
+}));
 
 test('how many people start is never a reason to refuse one', quiet(async () => {
   const near = nearAi(), db = database();
@@ -499,8 +533,8 @@ test('the maintainer\'s account gets a month of fair use, never free days, never
   assert.equal(near.keys.get(firstId).limit, 15, 'neither the sweep, nor a subscription ending or starting, changes it');
   const again = await ai.forOwner(keeper, from());
   assert.ok(again.key && again.key !== given.key);
-  assert.ok(!near.keys.has(firstId), 'the old key is deleted');
-  assert.equal([...near.keys.values()][0].limit, 9, 'claiming again carries what was left');
+  assert.equal(near.keys.get(firstId).limit, 6, 'the old key takes nothing more');
+  assert.equal([...near.keys.values()][1].limit, 9, 'claiming again carries what was left');
   assert.deepEqual(await create({ db, env: env({ OPERATOR_EMAILS: 'keeper@example.com' }), request: near.request }).usage(keeper), { limit: 15, used: 6 }, 'the same month, counted the same');
   const now = create({ db, env: env({ OPERATOR_EMAILS: 'Keeper@Example.com' }), request: near.request });
   assert.equal(await now.collect(keeper), null, 'its computer already has it');

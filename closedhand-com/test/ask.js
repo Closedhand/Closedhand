@@ -197,6 +197,17 @@ test('a visitor has a few questions a day; others still have theirs, and the day
   assert.equal((await one('203.0.113.1')).status, 200);
 });
 
+// An internet provider can hand one customer a whole /48 of connections.
+test('one customer with many connections cannot use up the day for everyone', async () => {
+  const { ask } = await setup({ env: { ASK_PER_VISITOR_DAY: '1' } });
+  const key = await ask.key(), from = async ip => (await ask.ask((await fromPage(key, ['A question from a fixture'])).body, ip)).status;
+  assert.equal(await from('2001:db8:7::1'), 200);
+  assert.equal(await from('2001:db8:7:0:5::1'), 429, 'one connection, however its address is written');
+  for (let i = 1; i < 10; i++) assert.equal(await from(`2001:db8:7:${i}::1`), 200);
+  assert.equal(await from('2001:db8:7:99::1'), 429, 'ten visitors\' worth, then no more');
+  assert.equal(await from('2001:db8:8:1::1'), 200, 'others still have theirs');
+});
+
 test('a request that is not a short encrypted conversation is turned away before anything is sent', async () => {
   const { ask, h } = await setup();
   const key = await ask.key(), good = (await fromPage(key, ['A question'])).body;

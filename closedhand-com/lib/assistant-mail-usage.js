@@ -9,7 +9,8 @@ async function reserve(db, event, account, direction, deliveries, bytes) {
   return rows[0];
 }
 // No monthly allowance; a day's stays as a guard against runaway mail, in
-// UTC days (reserve_mail_relay_usage, migration 028, counts against these).
+// UTC days (reserve_mail_relay_usage, migration 061, counts against these,
+// and holds the day's size too).
 const DAILY = { sent: 1000, received: 2000 };
 // By the owner's email, or by the account where it has none (migration 028).
 function ownerKey(account) {

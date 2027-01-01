@@ -16,7 +16,7 @@ const crypto = require('crypto');
 const { equal } = require('./session');
 const { fairUseMonth } = require('./months');
 const { planFor } = require('./plan');
-const { isAnonymous } = require('./owners');
+const { isAnonymous, PERSONAL_ACCOUNTS_TENANT } = require('./owners');
 
 const LIVE = ['active', 'trialing', 'past_due'];
 // Most of a month's fair use: the account page offers carrying on from here.
@@ -279,6 +279,16 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     if (until) return Math.max(1, Math.ceil((until.getTime() - Date.now()) / 86400000)) + await includedAi.moreDays(ownerId);
     return every === 1 && await freeMonth(ownerId) ? includedAi.trialDays : 0;
   }
+  // Polar joins a checkout to whichever customer already has the email typed
+  // there, so two accounts can sit on one customer, whose forms would show each
+  // the other's card.
+  const sharedCustomer = async (ownerId, customer) => (await db.query('SELECT 1 FROM plus_subscriptions WHERE polar_customer_id = $1 AND owner_id <> $2', [customer, ownerId])).rowCount > 0;
+  // A short session for the account's customer at Polar.
+  async function sessionFor(ownerId, extra = {}) {
+    const customer = (await row(ownerId))?.polar_customer_id;
+    if (customer && await sharedCustomer(ownerId, customer)) throw new Error('this customer at Polar is on two accounts');
+    return api('/v1/customer-sessions/', 'POST', { ...(customer ? { customer_id: customer } : { external_customer_id: ownerId }), ...extra });
+  }
   async function checkoutFor(owner, product, back, origin, trial = 0, extra = {}) {
     const made = await api('/v1/checkouts/', 'POST', {
       products: [product],
@@ -301,14 +311,19 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
   // in. All it opens is a payment for that account: once it has a
   // subscription, the link only leads to signing in.
   const mark = ownerId => crypto.createHmac('sha256', String(env.TOKEN_ENCRYPTION_KEY || '')).update('subscribe-link:' + ownerId).digest('base64url');
-  const emailLink = async ownerId => (await freeMonth(ownerId) ? `${baseUrl}/subscribe?for=${ownerId}.${mark(ownerId)}` : null);
+  // An email the sign-in never proved is theirs (a work directory says what it
+  // likes; Microsoft checks a personal account's) gets the page to sign up on
+  // instead: the link could have someone else pay for the account.
+  const proved = async ownerId => (await db.query("SELECT 1 FROM owners WHERE id = $1 AND (email_verified OR provider = 'microsoft' AND subject LIKE $2)", [ownerId, PERSONAL_ACCOUNTS_TENANT + ':%'])).rowCount > 0;
+  const linkFor = async ownerId => (await proved(ownerId) ? `${baseUrl}/subscribe?for=${ownerId}.${mark(ownerId)}` : baseUrl + '/start');
+  const emailLink = async ownerId => (await freeMonth(ownerId) ? linkFor(ownerId) : null);
   // Its free trial running now, and not waiting for setup to begin.
   const onTrial = async ownerId => { const sub = await row(ownerId); return sub?.status === 'trialing' && !sub.waiting_setup; };
   // For the welcome after setup: the day the free days end and the same link,
   // while subscribing would still add more.
   async function freeDaysLeft(ownerId) {
     const ends = enabled() && !(await row(ownerId)) && await includedAi.moreDays(ownerId) ? await includedAi.freeUntil(ownerId) : null;
-    return ends ? { ends, subscribe: `${baseUrl}/subscribe?for=${ownerId}.${mark(ownerId)}` } : {};
+    return ends ? { ends, subscribe: await linkFor(ownerId) } : {};
   }
   function linkedOwner(value) {
     const [, id, signature] = /^([0-9a-f-]{36})\.([\w-]{43})$/.exec(String(value || '')) || [];
@@ -381,7 +396,7 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
   async function cardSession(ownerId) {
     const sub = await row(ownerId);
     if (!sub || !LIVE.includes(sub.status)) return null;
-    const made = await api('/v1/customer-sessions/', 'POST', { external_customer_id: ownerId });
+    const made = await sessionFor(ownerId);
     if (typeof made?.token !== 'string') throw new Error('Polar did not return a session');
     return { token: made.token, web: WEB };
   }
@@ -391,7 +406,7 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
   async function cardOnFile(ownerId) {
     const sub = await row(ownerId);
     if (!sub || !LIVE.includes(sub.status)) return null;
-    const made = await api('/v1/customer-sessions/', 'POST', { external_customer_id: ownerId });
+    const made = await sessionFor(ownerId);
     if (typeof made?.token !== 'string') return null;
     const portal = async (path) => {
       const response = await request(API + path, { headers: { Authorization: 'Bearer ' + made.token, Accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
@@ -420,13 +435,15 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
   }
   // The customer Polar knows this account as, from its subscription, or null.
   const customerOf = async ownerId => (await row(ownerId))?.polar_customer_id || null;
+  // An order of this account's, and not another's on the same customer.
+  const isTheirs = (order, ownerId) => !order.metadata?.owner_id || order.metadata.owner_id === ownerId;
   // What this account paid for, newest first: when, which and how much, by
   // card and in crypto.
   async function payments(ownerId) {
     const customer = await customerOf(ownerId);
     const list = customer ? await api('/v1/orders/?customer_id=' + encodeURIComponent(customer) + '&sorting=-created_at&limit=24') : null;
     const card = (list?.items || [])
-      .filter(o => typeof o.id === 'string' && ours(o.product_id) && ['paid', 'refunded', 'partially_refunded'].includes(o.status))
+      .filter(o => typeof o.id === 'string' && isTheirs(o, ownerId) && ours(o.product_id) && ['paid', 'refunded', 'partially_refunded'].includes(o.status))
       .map(o => ({ id: o.id, at: o.created_at, what: o.product_id === extendProduct ? 'extend' : 'plus',
         ...(everyOf(o.product_id) > 1 ? { months: everyOf(o.product_id) } : {}), amount: money(o.total_amount, o.currency), refunded: o.status === 'refunded' }));
     const coins = ahead ? await ahead.cryptoPayments(ownerId) : [];
@@ -441,7 +458,7 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     const path = '/v1/orders/' + encodeURIComponent(orderId);
     let order;
     try { order = await api(path); } catch (e) { if (e.status === 404) return null; throw e; }
-    if (order?.customer_id !== customer) return null;
+    if (order?.customer_id !== customer || !isTheirs(order, ownerId)) return null;
     let made = order.is_invoice_generated === true;
     if (!made) {
       try { await api(path + '/invoice', 'POST'); made = true; }
@@ -459,7 +476,7 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
   // Polar's customer portal, where the person changes their card, sees their
   // invoices or cancels.
   async function portal(owner) {
-    const made = await api('/v1/customer-sessions/', 'POST', { external_customer_id: owner.id, return_url: baseUrl + '/account' });
+    const made = await sessionFor(owner.id, { return_url: baseUrl + '/account' });
     if (typeof made?.customer_portal_url !== 'string') throw new Error('Polar did not return a portal');
     return made.customer_portal_url;
   }
@@ -474,7 +491,10 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     if (!sub) return;
     // Waiting for setup, it has nothing to set yet (early, above).
     if (LIVE.includes(sub.status)) {
-      if (!sub.waiting_setup && !(await includedAi.subscribe(ownerId))
+      const set = sub.waiting_setup || await includedAi.subscribe(ownerId);
+      // A new month waiting for its payment: again as that arrives, or hourly.
+      if (set === 'later') return;
+      if (!set
         // No computer to collect a key yet: the chat here has one.
         && !(await db.query('SELECT 1 FROM addresses WHERE owner_id = $1', [ownerId])).rowCount) await includedAi.forChat(ownerId);
     }
@@ -484,12 +504,15 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
   }
   const syncLater = ownerId => { sync(ownerId).catch(e => console.error('[plus] key not set yet:', e.message)); };
 
-  // Which account an event is about: the ID it was sold under, or the
-  // checkout's metadata. Only accounts that still exist.
+  // Which account an event is about: the one closedhand.com made the checkout
+  // for, then the one that holds its subscription, and only then Polar's
+  // customer, which can be another account's with the same email. Only
+  // accounts that still exist.
   async function ownerOf(data) {
-    const id = data?.customer?.external_id || data?.metadata?.owner_id;
-    if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) return null;
-    return (await db.query('SELECT id FROM owners WHERE id = $1', [id])).rows[0]?.id || null;
+    const known = async id => (typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id) ? (await db.query('SELECT id FROM owners WHERE id = $1', [id])).rows[0]?.id || null : null);
+    if (data?.metadata?.owner_id) return known(data.metadata.owner_id);
+    const held = data?.subscription_id && (await db.query('SELECT owner_id FROM plus_subscriptions WHERE polar_subscription_id = $1', [String(data.subscription_id)])).rows[0];
+    return held ? held.owner_id : known(data?.customer?.external_id);
   }
 
   // One webhook event. Returns what was done, for the log.
@@ -519,14 +542,17 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
       // A newer event wins; an older one for the same subscription, or an
       // ended old subscription after a new one began, changes nothing.
       const saved = await db.query(
-        `INSERT INTO plus_subscriptions (owner_id, polar_customer_id, polar_subscription_id, status, current_period_end, cancel_at_period_end, started_at, key_synced, event_at, updated_at, current_period_start, every_months, waiting_setup)
+        `INSERT INTO plus_subscriptions (owner_id, polar_customer_id, polar_subscription_id, status, current_period_end, cancel_at_period_end, started_at, key_synced, event_at, updated_at, current_period_start, every_months, waiting_setup, paid_at)
          VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $4 = ANY($8::text[]) THEN now() END, false, $7, now(), $9, $10,
-           $4 = 'trialing' AND NOT $12 AND ($11 OR NOT EXISTS (SELECT 1 FROM addresses WHERE owner_id = $1)))
+           $4 = 'trialing' AND NOT $12 AND ($11 OR NOT EXISTS (SELECT 1 FROM addresses WHERE owner_id = $1)),
+           CASE WHEN $4 = 'active' THEN now() END)
          ON CONFLICT (owner_id) DO UPDATE SET polar_customer_id = EXCLUDED.polar_customer_id, polar_subscription_id = EXCLUDED.polar_subscription_id,
            status = EXCLUDED.status, current_period_start = EXCLUDED.current_period_start, current_period_end = EXCLUDED.current_period_end, cancel_at_period_end = EXCLUDED.cancel_at_period_end,
            every_months = EXCLUDED.every_months,
            waiting_setup = CASE WHEN plus_subscriptions.polar_subscription_id = EXCLUDED.polar_subscription_id AND plus_subscriptions.status = ANY($8::text[])
              THEN plus_subscriptions.waiting_setup ELSE EXCLUDED.waiting_setup END,
+           -- One that begins active was paid at its checkout; after that, order.paid says.
+           paid_at = CASE WHEN plus_subscriptions.polar_subscription_id = EXCLUDED.polar_subscription_id THEN plus_subscriptions.paid_at ELSE EXCLUDED.paid_at END,
            started_at = COALESCE(plus_subscriptions.started_at, EXCLUDED.started_at), key_synced = false, event_at = EXCLUDED.event_at, updated_at = now()
          WHERE (plus_subscriptions.polar_subscription_id = EXCLUDED.polar_subscription_id
                 AND (plus_subscriptions.event_at IS NULL OR EXCLUDED.event_at IS NULL OR EXCLUDED.event_at >= plus_subscriptions.event_at))
@@ -559,6 +585,8 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
           await refund(data, ownerId ? 'duplicate' : 'other');
           return ownerId ? 'a second subscription, given back' : 'no account, given back';
         }
+        // The month this pays for can begin (included-ai.js unpaid).
+        if (data.subscription_id && (await db.query('UPDATE plus_subscriptions SET paid_at = now(), key_synced = false, updated_at = now() WHERE owner_id = $1 AND polar_subscription_id = $2 RETURNING 1', [ownerId, data.subscription_id])).rowCount) syncLater(ownerId);
         return 'paid';
       }
       // Carrying on is for the month of fair use running now.
@@ -734,7 +762,7 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
       res.set('Cache-Control', 'no-store');
       try {
         // From the sign-up email, whoever is signed in here.
-        const linked = linkedOwner(req.query.for), ownerId = linked || sessions.owner(req);
+        const named = linkedOwner(req.query.for), linked = named && await proved(named) ? named : null, ownerId = linked || sessions.owner(req);
         // Signed in with no Closedhand account behind it (none=…): signing up
         // for the free trial, one tick away.
         if (!ownerId) return res.redirect(302, req.query.none ? '/start' : '/account?then=subscribe');
