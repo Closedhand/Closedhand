@@ -171,6 +171,8 @@ require("./lib/embed-route").register(ctx.expressApp);
 require("./lib/rerank-route").register(ctx.expressApp);
 // Closedhand Code searches the web as the chat does (lib/code-search-route.js).
 require("./lib/code-search-route").register(ctx.expressApp);
+// And tells them in their chat app when a job ends or needs them (lib/code-told.js).
+require("./lib/code-told").register(ctx.expressApp);
 // Image generation on this computer, turned on from Settings (lib/image-generation.js).
 require("./lib/image-generation").register(ctx.expressApp);
 

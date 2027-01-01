@@ -36,6 +36,14 @@
     return null;
   }
 
+  // Whether the project is what they are looking at, said as it changes: a job
+  // that ends behind another tab or window is told of in their chat app.
+  var page = Array.from(crypto.getRandomValues(new Uint8Array(8)), function (n) { return n.toString(16).padStart(2, '0'); }).join(''), front = null;
+  function looking() {
+    var now = frame ? inView && !document.hidden && document.hasFocus() : null;
+    if (now !== front) { front = now; fetch('/api/closedhand-code/looking', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: page, front: now }) }).catch(function () {}); }
+  }
+
   // ---- A project, open --------------------------------------------------------
   async function open(folder, terminal) {
     if (busy) return;
@@ -85,8 +93,9 @@
     frame.src = got.page;
     frame.up = got.up;
     kept(got.folder);
+    looking();
   }
-  function drop() { if (frame) frame.remove(); frame = null; }
+  function drop() { if (frame) frame.remove(); frame = null; looking(); }
   function projects() { drop(); kept(''); wrong = told = ''; render(); ask('').then(render); }
   // OpenCode starts again after an update or a restart, and the page it had
   // open is no use to the new one: opened again, on the same conversation.
@@ -198,13 +207,20 @@
   function seen(now) {
     if (now === inView) return;
     inView = now;
+    looking();
     clearTimeout(away); clearInterval(look);
     if (!now) { away = setTimeout(drop, AWAY_MS); return; }
     look = setInterval(lookAgain, LOOK_MS);
     if (frame) { lookAgain(); return; }
     if (state && state.ready && kept()) open(kept()); else { render(); follow(); }
   }
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) lookAgain(); });
+  document.addEventListener('visibilitychange', function () { looking(); if (!document.hidden) lookAgain(); });
+  window.addEventListener('focus', looking);
+  window.addEventListener('pagehide', function () {
+    if (front !== null) navigator.sendBeacon('/api/closedhand-code/looking', new Blob([JSON.stringify({ page: page, front: null })], { type: 'application/json' }));
+    front = null;
+  });
+  window.addEventListener('pageshow', looking);
   way().addEventListener('click', projects);
   mover().addEventListener('click', change);
   asking().addEventListener('beforetoggle', function (e) {
@@ -214,6 +230,6 @@
   asking().children[0].addEventListener('click', function () { choose(false); });
   asking().children[1].addEventListener('click', function () { choose(true); });
   // A click in the project is in OpenCode's page, which this one never hears.
-  window.addEventListener('blur', function () { if (asking().matches(':popover-open')) asking().hidePopover(); });
+  window.addEventListener('blur', function () { if (asking().matches(':popover-open')) asking().hidePopover(); setTimeout(looking); });
   window.codeTab = { load: load, show: show, seen: seen };
 })();

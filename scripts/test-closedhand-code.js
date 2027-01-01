@@ -312,6 +312,7 @@ test("it searches the web with Closedhand's own search, which only its own key o
   assert.deepEqual(config.mcp.closedhand, { type: "remote", url: "http://127.0.0.1:3000" + WHERE, headers: { Authorization: "Bearer k" }, oauth: false });
   let steps, asked = [];
   mount({ all: (where, ...rest) => { assert.equal(where, WHERE); steps = rest; } }, () => (q, r, next) => next(), { opens: (k) => k === "k",
+    start: async (session) => { if (session !== "ses_1") throw new Error("They have not said to go ahead."); return "Carry the plan out."; },
     search: async (query, count) => { asked.push([query, count]); if (query === "broken") throw new Error("Search failed: resting"); return query === "none" ? { results: [] } : { results: [{ title: "Kettles", url: "https://example.test/k", snippet: "Boils at 100." }] }; } });
   const send = async (body, { key = "k", method = "POST" } = {}) => {
     const res = { code: 200, set: () => res, status: (c) => ((res.code = c), res), json: (b) => ((res.body = b), res), end: () => res };
@@ -322,12 +323,14 @@ test("it searches the web with Closedhand's own search, which only its own key o
   assert.equal((await send({}, { method: "GET" })).code, 405);
   assert.equal((await send({ method: "notifications/initialized" })).code, 202);
   assert.equal((await send({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } })).body.result.protocolVersion, "2025-06-18");
-  assert.deepEqual((await send({ id: 2, method: "tools/list" })).body.result.tools.map((x) => x.name), ["web_search"]);
+  assert.deepEqual((await send({ id: 2, method: "tools/list" })).body.result.tools.map((x) => x.name), ["web_search", "start_work"]);
   const call = async (args, name = "web_search") => (await send({ id: 3, method: "tools/call", params: { name, arguments: args } })).body;
   assert.equal((await call({ query: "kettle", count: 3 })).result.content[0].text, "[1] Kettles\nhttps://example.test/k\nBoils at 100.");
   assert.deepEqual(asked, [["kettle", 3]]);
   assert.match((await call({ query: "none" })).result.content[0].text, /Nothing was found/);
   assert.deepEqual([(await call({ query: "broken" })).result.isError, (await call({})).result.isError, (await call({}, "shell")).error.code], [true, true, -32601]);
+  const begin = async (session) => (await send({ id: 4, method: "tools/call", params: { name: "start_work", arguments: {}, _meta: { "ai.opencode/sessionID": session } } })).body.result;
+  assert.deepEqual([await begin("ses_1"), (await begin("ses_2")).isError], [{ content: [{ type: "text", text: "Carry the plan out." }] }, true]);
   const server = read("webapp/server.js");
   assert.match(server, /\/internal\/code-search/);
   assert.match(read("index.js"), /require\("\.\/lib\/code-search-route"\)\.register\(ctx\.expressApp\);/);
@@ -374,7 +377,7 @@ test("never asking is the person's choice: what waits goes ahead at once, and it
   const { page } = await c.code.open(), at = new URL(page).origin, pass = "Basic " + Buffer.from("opencode:" + c.started().OPENCODE_SERVER_PASSWORD).toString("base64");
   const call = async (where, body) => (await fetch(at + where, { method: body ? "POST" : "GET", headers: { authorization: pass }, body: body && JSON.stringify(body) })).json();
   const until = async (ok) => { for (let i = 0; i < 80; i++) { const o = await call("/test/open"); if (ok(o)) return o; await new Promise((r) => setTimeout(r, 50)); } return call("/test/open"); };
-  assert.equal((await call("/test/ask", { directory: c.project, action: "shell" })).told, 0);
+  await call("/test/ask", { directory: c.project, action: "shell" });
   await new Promise((r) => setTimeout(r, 200));
   assert.equal((await call("/test/open")).per_1.answer, undefined, "asking, it waits for them");
   await c.code.setAsking(true);
@@ -386,8 +389,7 @@ test("never asking is the person's choice: what waits goes ahead at once, and it
   assert.deepEqual(o.per_2.answer, { decision: "once" });
   assert.equal(o.per_3.answer.decision, "reject", "going round in circles is told to try another way");
   await c.code.setAsking(false);
-  await new Promise((r) => setTimeout(r, 100));
-  assert.equal((await call("/test/ask", { directory: c.project, action: "shell" })).told, 0);
+  await call("/test/ask", { directory: c.project, action: "shell" });
   await new Promise((r) => setTimeout(r, 200));
   assert.equal((await call("/test/open")).per_4.answer, undefined);
 });
@@ -417,4 +419,24 @@ test("never asking keeps no OpenCode running: its own line to it is nobody havin
   await new Promise((r) => child.once("exit", r));
   assert.ok(socket, "it was listening");
   assert.equal(d.now(), null);
+});
+
+test("Plan only reads, and OpenCode's own is kept for the sessions in it", () => {
+  const { agents } = configFor({ baseURL: "x", key: "k", shell: "/bin/zsh", tools: "t" }), { permissions, system } = agents.Plan;
+  // OpenCode reads the rules in order and the last that fits wins.
+  const may = (action, what) => permissions.filter((p) => p.action === action && new RegExp("^" + p.resource.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$", "s").test(what)).pop()?.effect;
+  for (const c of ["ls", "ls -la src", "git status", "git log --oneline -5", "grep -rn basket src", "find . -name a.js"]) assert.equal(may("shell", c), "allow", c);
+  for (const c of ["rm a", "touch a", "npm install", "git push", "git branch new-one", "git stash", "echo hi > a", "find . -delete", "find . -exec rm {} +", "sort -o a b", "git diff --output=a", "node a.js"]) assert.equal(may("shell", c), "deny", c);
+  assert.deepEqual([may("edit", "a.js"), may("subagent", "general"), may("subagent", "explore")], ["deny", "deny", "allow"]);
+  assert.deepEqual(agents.explore.permissions.slice(0, 2).map((p) => p.action + p.effect), ["editdeny", "shelldeny"], "its helper can do no more");
+  assert.match(system, /its header exactly "Plan"[\s\S]*tools\.closedhand\.start_work\(\{\}\)/);
+  assert.deepEqual(agents.plan, { hidden: true });
+});
+
+test("the chat's answers come through the bot alone, and a page says only whether it is in front", () => {
+  const server = read("webapp/server.js");
+  assert.match(server, /\["POST", \/\^\\\/api\\\/closedhand-code\\\/reply\$\/\]/);
+  assert.match(server, /app\.post\("\/api\/closedhand-code\/reply", async \(req, res\) => \{\n\s*if \(!closedhandCode\.here\(\) \|\| !askedByChat\(req\)\) return res\.status\(403\)/);
+  assert.match(server, /app\.post\("\/api\/closedhand-code\/looking", codeAction\(/);
+  assert.match(read("index.js"), /require\("\.\/lib\/code-told"\)\.register\(ctx\.expressApp\);/);
 });

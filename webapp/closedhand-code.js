@@ -17,6 +17,7 @@ const path = require("path");
 const { spawn, execFile } = require("child_process");
 const { MODEL, LIMITS } = require("./coding-apps");
 const TOOLS_AT = require("./code-search").WHERE;
+const { createCodeWatch } = require("./code-watch");
 
 const OPENCODE = {
   version: "2.6.7",
@@ -62,8 +63,28 @@ const FINE = ["git restore --staged *", ...["node_modules", "dist", "build", "ou
   "curl *http://localhost:*", "curl *http://127.0.0.1:*", "curl * localhost:*"];
 // Outside the project: temporary files, and the programs every Mac has.
 const AROUND = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", "/usr", "/opt/homebrew", "/dev"];
+const rule = (action, resource, effect) => ({ action, resource, effect });
+
+// Plan, beside Build where they type. OpenCode's own told the person to change
+// over to Build themselves once they liked the plan, and its commands could
+// still change things. This one only reads, asks whether to go ahead, and goes
+// on as Build when they say so (start_work in code-search.js, leavePlan below).
+const PLAN = "Plan";
+const READS = [...["ls", "pwd", "cat", "head", "tail", "wc", "file", "stat", "du", "df", "tree", "grep", "rg", "find", "sort", "uniq", "cut", "diff", "cmp", "jq", "nl", "column", "basename", "dirname", "realpath", "which", "echo", "date", "uname", "sw_vers",
+  "git status", "git log", "git diff", "git show", "git blame", "git ls-files", "git grep", "git rev-parse", "git describe", "git shortlog", "git remote -v", "git branch -a", "git branch --list", "git branch --show-current", "git stash list", "npm ls", "npm outdated", "npm view"].flatMap((c) => [c, c + " *"]),
+  "git branch", "git remote", "git tag", "node --version", "node -v", "npm --version", "npm -v", "python3 --version"];
+// The same programs, told to write.
+const WRITES = ["* >*", "*>>*", "find * -delete*", "find * -exec*", "find * -ok*", "find * -fprint*", "find * -fls*", "sort *-o*", "sort *--output*", "tree *-o *", "git * --output*", "git *--ext-diff*", "rg *--pre*", "git grep *-O*", "git grep *--open-files-in-pager*", "file *-C*", "date *-s*"];
+const ONLY_READS = [rule("edit", "*", "deny"), rule("shell", "*", "deny"), ...READS.map((c) => rule("shell", c, "allow")), ...WRITES.map((c) => rule("shell", c, "deny"))];
+const PLANNING = `You are the coding agent in Closedhand Code, in Plan: work out how to do what the person asks and show them, before anything changes.
+
+Nothing can be changed here. Files can't be edited, and only commands that read go through, so don't try others. Look through the project as far as the job needs. When a choice is the person's and changes the plan, ask it with the question tool.
+
+Then write the plan in your reply: what will change and where, in the order you'll do it, and how you'll check that it works. The person may not be a programmer, so use plain words, and keep it as short as the job allows. A question that needs nothing changed just gets its answer, without a plan.
+
+After a plan, ask whether to go ahead with the question tool: one question, its header exactly "Plan", with exactly two options in the person's language, "Go ahead" first and "Not yet" second. When they say to go ahead, there or in a message of their own, call start_work: in execute, \`return await tools.closedhand.start_work({})\`. From then on you can change files and run commands: do the whole plan without asking again. If they want something different, change the plan and ask again.
+`;
 function configFor({ baseURL, key, shell, tools }) {
-  const rule = (action, resource, effect) => ({ action, resource, effect });
   return {
     $schema: "https://opencode.ai/config.json",
     model: "closedhand/" + MODEL, small_model: "closedhand/" + MODEL,
@@ -73,6 +94,11 @@ function configFor({ baseURL, key, shell, tools }) {
     mcp: { closedhand: { type: "remote", url: tools, headers: { Authorization: "Bearer " + key }, oauth: false } },
     permissions: [rule("shell", "*", "allow"), ...ASKS.map((c) => rule("shell", c, "ask")), ...FINE.map((c) => rule("shell", c, "allow")),
       rule("external_directory", "*", "ask"), ...AROUND.map((d) => rule("external_directory", d + "/*", "allow"))],
+    // OpenCode's own stays for the sessions that are in it. A plan's only
+    // helper is the one that looks things up, which now can do no more.
+    agents: { plan: { hidden: true }, explore: { permissions: ONLY_READS },
+      [PLAN]: { mode: "primary", description: "Shows you the plan and waits for your go-ahead before changing anything.", system: PLANNING,
+        permissions: [...ONLY_READS, rule("subagent", "*", "deny"), rule("subagent", "explore", "allow")] } },
   };
 }
 // Closedhand Abliterated is the only LLM it uses, whatever keys the person has
@@ -123,7 +149,9 @@ function shellScript(shell, theirs) {
 }
 
 // deps, for a test: spawn, run, fetch, opencode, dir, data, port, platform, arch, times.
-function createClosedhandCode({ port, chooseFolder, preferences = async () => [], deps = {} }) {
+// tell, over, covered: telling them in their chat app (code-watch.js). phoneAt():
+// when a phone of theirs last asked for anything.
+function createClosedhandCode({ port, chooseFolder, preferences = async () => [], tell = async () => false, over, covered, phoneAt = () => 0, deps = {} }) {
   const release = deps.opencode || OPENCODE;
   const start = deps.spawn || spawn, get = (...a) => (deps.fetch || fetch)(...a);
   const run = deps.run || ((cmd, args, options) => new Promise((resolve, reject) => execFile(cmd, args, { encoding: "utf8", timeout: 60000, ...options }, (e, out) => (e ? reject(e) : resolve(out)))));
@@ -301,7 +329,7 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
   }
   function running() {
     if (server) return Promise.resolve(server);
-    starting = starting || boot().then((s) => { server = s; if (neverAsks()) listen(s); onUp(); return s; }).finally(() => { starting = null; });
+    starting = starting || boot().then((s) => { server = s; listen(s); onUp(); return s; }).finally(() => { starting = null; });
     return starting;
   }
   // ---- Never asking ----------------------------------------------------------
@@ -311,11 +339,11 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
   // for them. Answered here instead, as it is asked, so it holds everywhere
   // and turning it on or off takes effect in the middle of a job.
   const neverAsks = () => fs.existsSync(at("never-asks"));
-  let line = null; // the request OpenCode tells of its questions over
   async function setAsking(never) {
     if (!ready()) throw said("Closedhand Code isn’t set up yet.");
-    if (never) { fs.writeFileSync(at("never-asks"), "", { mode: 0o600 }); if (server) listen(server); }
-    else { fs.rmSync(at("never-asks"), { force: true }); line?.destroy(); line = null; }
+    if (!never) return fs.rmSync(at("never-asks"), { force: true });
+    fs.writeFileSync(at("never-asks"), "", { mode: 0o600 });
+    if (server) await catchUp(server).catch(unread);
   }
   const answer = (s, q) => {
     if (server !== s || !neverAsks() || !/^\w+$/.test(q?.id) || !/^\w+$/.test(q?.sessionID)) return;
@@ -323,13 +351,36 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
     const body = q.action === "doom_loop" ? { decision: "reject", message: "You have done this same step several times with the same result. Try another way, or say what is in the way." } : { decision: "once" };
     return ask(s, "POST", `/api/session/${q.sessionID}/permission/${q.id}/reply`, body).catch((e) => console.warn("[closedhand code] a question was not answered:", String(e.message).slice(0, 120)));
   };
-  // Asked before the line was there: in every folder worked in lately.
+  const unread = (e) => console.warn("[closedhand code] waiting questions were not read:", String(e.message).slice(0, 120));
+  // Asked before this was chosen, or before the line below was there: in
+  // every folder worked in lately.
   async function catchUp(s) {
     const recent = (await ask(s, "GET", "/api/session?" + new URLSearchParams({ archived: "false", order: "desc", limit: "50" }))).data || [];
     for (const directory of new Set(recent.map((c) => c.location?.directory).filter(Boolean))) {
       for (const q of (await ask(s, "GET", "/api/permission/request?" + new URLSearchParams({ "location[directory]": directory }))).data || []) await answer(s, q);
     }
   }
+  // ---- What happens in it ------------------------------------------------------
+  const watch = createCodeWatch({ tell, over, covered, times: deps.times, inFront: () => (fronts.size ? [...fronts.values()].some(Boolean) : null),
+    ask: (...a) => (server ? ask(server, ...a) : Promise.reject(new Error("it has stopped"))),
+    inTerminal: async () => {
+      if (!server) return false;
+      const said = await run("/usr/sbin/lsof", ["-nP", `-iTCP:${server.port}`, "-sTCP:ESTABLISHED", "-Fpc"]).catch(() => "");
+      return [...said.matchAll(/^p(\d+)\nc(.*)$/gm)].some(([, pid, name]) => Number(pid) !== server?.child.pid && /^opencode/.test(name));
+    },
+    untouched: deps.untouched || (async () => {
+      const said = await run("/usr/sbin/ioreg", ["-c", "IOHIDSystem", "-r", "-d", "1", "-k", "HIDIdleTime"]).catch(() => "");
+      return Math.min(Number(/"HIDIdleTime" = (\d+)/.exec(said)?.[1] || 0) / 1e6, Date.now() - phoneAt());
+    }) });
+  // The pages it is open in, and whether each is what they are looking at
+  // (code-tab.js says as it changes).
+  const fronts = new Map();
+  function looking(page, front) {
+    if (!/^\w{6,40}$/.test(page)) return;
+    if (front === null) fronts.delete(page);
+    else { fronts.delete(page); fronts.set(page, front === true); if (fronts.size > 20) fronts.delete(fronts.keys().next().value); }
+  }
+  let line = null; // the request OpenCode says it all over
   function listen(s) {
     if (line) return;
     const mine = line = http.get({ host: HOST, port: s.port, path: "/api/event", headers: { authorization: "Basic " + Buffer.from("opencode:" + s.password).toString("base64"), accept: "text/event-stream" } });
@@ -339,7 +390,7 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
       over = true;
       if (line !== mine) return;
       line = null;
-      if (server === s && neverAsks()) setTimeout(() => { if (server === s && neverAsks()) listen(s); }, 1000).unref?.();
+      if (server === s) setTimeout(() => { if (server === s) listen(s); }, 1000).unref?.();
     };
     mine.on("error", again).on("close", again).on("response", (res) => {
       if (res.statusCode !== 200) return mine.destroy();
@@ -349,18 +400,58 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
         const lines = (held + piece).split("\n");
         held = lines.pop();
         for (const l of lines) {
-          if (!l.startsWith("data:") || !l.includes('"permission.asked"')) continue;
-          try { const e = JSON.parse(l.slice(5)); if (e.type === "permission.asked") answer(s, e.data); } catch (_) { /* not one of its events */ }
+          if (!l.startsWith("data:") || !/"(permission|form|session\.(execution|deleted))\b/.test(l)) continue;
+          try {
+            const e = JSON.parse(l.slice(5));
+            if (e.type === "permission.asked" && neverAsks()) answer(s, e.data); else watch.on(e);
+          } catch (_) { /* not one of its events */ }
         }
       });
-      catchUp(s).catch((e) => console.warn("[closedhand code] waiting questions were not read:", String(e.message).slice(0, 120)));
+      if (neverAsks()) catchUp(s).catch(unread);
+      watch.lookAgain().catch(unread);
     });
   }
+  // The person's answer from their chat app: to a command that waits, to a
+  // question, or words to carry on a session with. False when it waits for
+  // that answer no more.
+  async function reply({ kind, id, session, yes, text, answer: answers }) {
+    if (!/^\w+$/.test(session) || (kind !== "message" && !/^\w+$/.test(id))) return false;
+    if (kind === "message") {
+      const s = await running();
+      usedAt = Date.now();
+      await ask(s, "POST", `/api/session/${session}/prompt`, { text: String(text) });
+      return true;
+    }
+    const s = server, where = `/api/session/${session}/${kind === "form" ? "form" : "permission"}`;
+    if (!s || !((await ask(s, "GET", where)).data || []).some((one) => one.id === id)) return false;
+    await ask(s, "POST", `${where}/${id}/reply`, kind === "form" ? { answer: answers } : yes ? { decision: "once" } : { decision: "reject", message: text ? `Not yet. The person answered: ${text}` : "The person said no to this. Don't do it another way; say what is left undone." });
+    usedAt = Date.now();
+    return true;
+  }
+  // The second of the two it offers after a plan, in whatever language.
+  const notYet = (q, answer) => { const one = q?.state?.input?.questions?.[0]; return one?.header === PLAN && one.options?.[1]?.label === answer; };
+  // They have agreed to the plan, says the LLM: from here it is Build. Checked
+  // against what they really did: answered its question, and not with "Not
+  // yet", or wrote something after seeing what it said.
+  async function leavePlan(id) {
+    const s = server;
+    if (!s || !/^\w+$/.test(id)) throw new Error("That did not work. Ask them to pick Build beside the text box.");
+    if ((await ask(s, "GET", `/api/session/${id}`)).data?.agent !== PLAN) return "You can already change files here. Carry on.";
+    const said = (await ask(s, "GET", `/api/session/${id}/message`)).data || []; // newest first
+    const theirs = said.findIndex((m) => m.type === "user"), last = watch.answered(id);
+    const wrote = theirs >= 0 && said.slice(theirs + 1).some((m) => m.type === "assistant" && m.agent === PLAN);
+    const answeredNow = last && theirs >= 0 && last.at > (said[theirs].time?.created || 0);
+    const asked = answeredNow && said.slice(0, theirs).flatMap((m) => m.content || []).find((c) => c.type === "tool" && c.name === "question");
+    if (answeredNow ? notYet(asked, last.said) : !wrote) throw new Error("They have not said to go ahead. Show them the plan, ask with the question tool, and wait for their answer.");
+    await ask(s, "POST", `/api/session/${id}/agent`, { agent: "build" });
+    return "They have agreed, and you are out of Plan: you can change files and run commands now. Carry the plan out, all of it, then say what you did.";
+  }
 
-  // A browser or Terminal that has it open keeps a line to it. So does Never
-  // asking, which is nobody having it open.
+  // A browser or Terminal that has it open keeps a line to it. So does this,
+  // which is nobody having it open. A question put to them in their chat app
+  // keeps it up for the answer.
   async function idle(s) {
-    if (Date.now() - Math.max(usedAt, askedAt) < T.idle) return;
+    if (Date.now() - Math.max(usedAt, askedAt) < T.idle || watch.waits()) return;
     const lines = await run("/usr/sbin/lsof", ["-nP", "-a", "-p", String(s.child.pid), `-iTCP:${s.port}`, "-sTCP:ESTABLISHED", "-Fn"]).catch(() => "");
     const ours = line?.socket?.localPort;
     if (lines.split("\n").some((l) => l.startsWith("n") && !(ours && l.endsWith(":" + ours)))) { usedAt = Date.now() - T.idle + T.look; return; }
@@ -371,6 +462,7 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
     if (!s) return;
     server = null;
     line?.destroy(); line = null;
+    watch.stop();
     clearInterval(s.timer);
     if (s.child.exitCode === null && !s.child.signalCode) {
       const gone = new Promise((r) => s.child.once("exit", r));
@@ -438,7 +530,7 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
     return true;
   }
   return {
-    open, forget, download, remove, stop, opens, here, setAsking,
+    open, forget, download, remove, stop, opens, here, setAsking, looking, reply, leavePlan,
     // For a phone (code-phone.js). Its asking keeps OpenCode awake, but only a
     // job holds back an update to Closedhand.
     phonesFile: () => at("phones.json"),

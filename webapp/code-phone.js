@@ -44,6 +44,7 @@ function kindOf(agent) {
 // was asleep. now(): the same while it runs, or null.
 function createCodePhones({ file, reach, now, page, clock = Date.now }) {
   let code = null;
+  let askedLast = 0;
   const lines = new Map(); // a phone's open connections, cut when it is removed
 
   function kept() {
@@ -131,6 +132,7 @@ function createCodePhones({ file, reach, now, page, clock = Date.now }) {
     return { ...out, host: `127.0.0.1:${s.port}` };
   }
   function noted(phone, req) {
+    askedLast = clock();
     if (clock() - phone.seen > SEEN_MS) change(phone.id, (p) => { p.seen = clock(); });
     const device = req.method === "PUT" && pathOf(req).match(DEVICE)?.[1];
     if (device && !phone.devices.includes(device)) change(phone.id, (p) => { p.devices.push(device); });
@@ -202,6 +204,15 @@ function createCodePhones({ file, reach, now, page, clock = Date.now }) {
     pair, connect, pass, upgrade, remove, letGo,
     // Closedhand Code is removed, phones and all.
     cutAll() { code = null; for (const id of [...lines.keys()]) cut(id); },
+    lastAt: () => askedLast,
+    // Whether OpenCode's app tells a phone of theirs about its jobs itself.
+    async covered() {
+      const s = now();
+      if (!s || !kept().phones.some((p) => live(p) && p.devices.length)) return false;
+      const res = await fetch(`http://127.0.0.1:${s.port}/api/experimental/push`, { headers: { authorization: basic(s.password) }, signal: AbortSignal.timeout(10000) });
+      const told = res.ok ? await res.json() : {}, push = told.data || told;
+      return !push.settings?.paused && (push.devices || []).some((d) => !d.paused && (d.settings?.default || "all") !== "none");
+    },
     list: () => kept().phones.filter(live).map(({ id, name, at, seen }) => ({ id, name, at, seen })),
   };
 }

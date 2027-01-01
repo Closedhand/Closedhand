@@ -365,17 +365,25 @@ const closedhandCode = require("./closedhand-code").createClosedhandCode({
     if (error) throw new Error(error.message);
     return (data || []).filter((r) => r.kind !== "goal").map((r) => r.rule);
   },
+  // Said in their chat app by the bot (lib/code-told.js), unless OpenCode's
+  // own app on a phone of theirs tells them.
+  tell: async (news) => (await codeBot("/internal/code-told", { news })).told === true,
+  over: (ids) => { codeBot("/internal/code-told", { over: ids }).catch((e) => console.warn("[closedhand code]", String(e.message).slice(0, 120))); },
+  covered: () => codePhones.covered(),
+  phoneAt: () => codePhones.lastAt(),
 });
+async function codeBot(where, body, problem = "It did not answer.") {
+  const { BOT_INTERNAL_URL, botToken } = require("./bot-call");
+  const answer = await fetch(BOT_INTERNAL_URL + where, { method: "POST", headers: { "Content-Type": "application/json", "x-closedhand-token": botToken(require("./admin").getAdminUserId()) }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
+  const got = await answer.json().catch(() => ({}));
+  if (!answer.ok) throw new Error(got.error || problem);
+  return got;
+}
 // Its web search is Closedhand's own (code-search.js), done in the bot.
 require("./code-search").mount(app, express.json, {
   opens: closedhandCode.opens,
-  search: async (query, count) => {
-    const { BOT_INTERNAL_URL, botToken } = require("./bot-call");
-    const answer = await fetch(`${BOT_INTERNAL_URL}/internal/code-search`, { method: "POST", headers: { "Content-Type": "application/json", "x-closedhand-token": botToken(require("./admin").getAdminUserId()) }, body: JSON.stringify({ query, count }), signal: AbortSignal.timeout(60000) });
-    const got = await answer.json().catch(() => ({}));
-    if (!answer.ok) throw new Error(got.error || "Search failed. Try again in a minute.");
-    return got;
-  },
+  search: (query, count) => codeBot("/internal/code-search", { query, count }, "Search failed. Try again in a minute."),
+  start: closedhandCode.leavePlan,
 });
 require("./coding-apps").createCodingApps({
   also: closedhandCode.opens,
@@ -2208,6 +2216,7 @@ const FROM_CHAT = [
   ["GET", /^\/api\/usage\/summary$/],
   ["POST", /^\/api\/mcps\/[\w-]+\/(job|voice|test)$/],
   ["POST", /^\/api\/settings\/spend-limits$/],
+  ["POST", /^\/api\/closedhand-code\/reply$/],
 ];
 function askedByChat(req) {
   return FROM_CHAT.some(([method, path]) => method === req.method && path.test(req.path)) && fromTheBot(req);
@@ -2471,6 +2480,17 @@ app.post("/api/closedhand-code/download", codeAction(async () => { await codeInc
 app.post("/api/closedhand-code/open", codeAction(async ({ folder, terminal, from }) => { await codeIncluded(); return closedhandCode.open({ known: typeof folder === "string" ? folder : "", terminal: terminal === true, from: typeof from === "string" ? from : "" }); }));
 app.post("/api/closedhand-code/forget", codeAction(async ({ folder }) => closedhandCode.forget(folder)));
 app.post("/api/closedhand-code/asking", codeAction(async ({ never }) => closedhandCode.setAsking(never === true)));
+app.post("/api/closedhand-code/looking", codeAction(async ({ page, front }) => closedhandCode.looking(String(page), front)));
+// Their answer in a chat app, through the bot (lib/code-told.js), which is
+// not on a page of this Mac's.
+app.post("/api/closedhand-code/reply", async (req, res) => {
+  if (!closedhandCode.here() || !askedByChat(req)) return res.status(403).json({ error: "Open Closedhand Code on the Mac running Closedhand." });
+  try { await codeIncluded(); res.json({ passed: await closedhandCode.reply(req.body || {}) }); }
+  catch (e) {
+    if (!e.said) console.error("[closedhand code]", String(e.message).slice(0, 300));
+    res.status(e.said ? e.status : 503).json({ error: e.said ? e.message : "Answer on your Mac instead." });
+  }
+});
 app.delete("/api/closedhand-code", codeAction(async () => { await closedhandCode.remove(); codePhones.cutAll(); }));
 app.post("/api/closedhand-code/phone", codeAction(async () => {
   await codeIncluded();

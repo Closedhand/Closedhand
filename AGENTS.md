@@ -432,12 +432,21 @@ these rules; where a rule makes a screen worse, change the rule here, never quie
   the person's own Terminal settings and none of Closedhand's secrets, and a command it runs sees neither its
   password nor its key. Choosing the folder is the yes for working in it: edits and commands there go ahead, and
   only what can't be taken back, leaves the Mac, changes the Mac itself or reaches the rest of the home folder
-  asks (`ASKS`). A project's own files can't loosen that, bring add-ons or use another LLM. Which LLM and
+  asks (`ASKS`), unless they pick Never ask in the Code tab's menu, which lets all of that through wherever they
+  use Closedhand Code. Plan, beside the text box, takes OpenCode's own Plan's place: it only reads (`READS`), shows the plan,
+  and starts the work itself on a go-ahead (`start_work`, in `webapp/code-search.js`), which Closedhand checks the person
+  really gave. A project's own files can't loosen that, bring add-ons or use another LLM. Which LLM and
   add-ons sit in OpenCode's main settings file, as a project's own answer back to those given any other way. It keeps its files in Closedhand's folder,
   apart from any OpenCode of theirs, stops when nobody has it open, and an update to Closedhand waits while
   it works. The person's preferences (never goals, facts or chats) are in its general note, written at each opening.
   It searches the web with Closedhand's own search (`webapp/code-search.js`, done in the bot by
   `lib/code-search-route.js`); OpenCode's, which sends the words to a search company the person picks, is off. `scripts/test-closedhand-code.js` checks.
+- A Closedhand Code job that finishes, stops or waits for an answer is told in the person's chat app, at once and
+  whatever the hour, since they started it (`webapp/code-watch.js` decides, `lib/code-told.js` writes and takes the reply).
+  Only when they are not there to see it: not while that project is in front of them on the Mac, in the page or in Terminal,
+  nor when OpenCode's phone app already notifies them. A reply goes back to the job: yes or no to a command or a plan,
+  a number or their own words to a question, and anything about a finished job carries it on. What is not about the job
+  is an ordinary message. `scripts/test-code-watch.js` and `scripts/test-code-told.js` check.
 - Closedhand Code on a phone (`webapp/code-phone.js`): Settings shows a code for OpenCode's own phone app, which
   then works through the personal URL, encrypted from the phone to the Mac. OpenCode stays on 127.0.0.1:
   Closedhand does the pairing in its place (a link that works once, for five minutes), keeps only a hash of each
