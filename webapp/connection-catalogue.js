@@ -9,9 +9,9 @@ const guides = {
 };
 // Each company's own MCP server. A tile with one connects through it and
 // nothing else (no app of Closedhand's or the person's), and Closedhand's
-// recall reads it like any connection. GitHub's asks for a token pasted in,
-// Slack's for an app in the person's own workspace (ownApps, below); the
-// rest sign in by themselves. A service with no tile connects the way
+// recall reads it like any connection. GitHub's signs in by code
+// (code-sign-in.js). Slack's, Xero's, Dropbox's and Meta's ask for an app of
+// the person's own (ownApps, below); the rest sign in by themselves. A service with no tile connects the way
 // anything does: its MCP server or an API key pasted into the box.
 const remote = {
   notion: 'https://mcp.notion.com/mcp',
@@ -42,7 +42,7 @@ const ownApps = {
     // What Xero's own API needs beyond what its MCP server lists, asked for at
     // sign-in (the same sign-in reaches api.xero.com, lib/sign-in-hosts.js):
     // files on invoices, contacts and transactions.
-    alsoAsk: ['accounting.attachments'],
+    signIn: { alsoAsk: ['accounting.attachments'] },
     // Xero's remote MCP reaches a real organisation only from an app on its
     // Core developer plan or above; on the free Starter plan, its demo company
     // alone (developer.xero.com/faq/remote-mcp). Said first, before the steps.
@@ -58,6 +58,40 @@ const ownApps = {
       'Name it just Closedhand (Xero turns down a name with “Xero” in it) and choose “Mobile or desktop app”, the type Xero’s remote MCP needs.',
       'Answer “No” to using Xero data to train an AI model and “Yes” to Xero’s security requirements, enter https://closedhand.com as the company or application URL, and paste the callback address below as the OAuth 2.0 redirect URI. Then agree to Xero’s terms and create the app.',
       'Copy the app’s client ID and paste it below. A mobile or desktop app has no secret, so leave that empty.',
+    ],
+  },
+  // Dropbox publishes a way for an app to register itself and keeps it for
+  // the few it has approved (tried 2027-01-01: registration_not_supported).
+  dropbox: {
+    instruction: 'Dropbox signs you in through an app you make in its developer console, so your files go straight from Dropbox to Closedhand.',
+    link: 'https://www.dropbox.com/developers/apps/create', linkText: 'Open Dropbox’s app page',
+    idLabel: 'App key', noSecret: true, tickScopes: true,
+    // Without it the sign-in lasts a few hours and can't be renewed.
+    signIn: { params: { token_access_type: 'offline' } },
+    steps: [
+      'On Dropbox’s app page (sign in if it asks), choose “Scoped access” and “Full Dropbox”, give the app any name that is free and press “Create app”.',
+      'Under “Permissions”, tick each one listed below and save.',
+      'Under “Settings”, add the callback address below to “Redirect URIs”.',
+      'Copy the “App key” from the same page and paste it below.',
+    ],
+  },
+  // Meta's answers a registration only from the apps it knows (tried
+  // 2027-01-01) and takes anyone's own Meta app with the ads MCP use case:
+  // developers.facebook.com/documentation/ads-commerce/ads-ai-connectors. Its
+  // app is a public one, so no secret. A business's system user token, which
+  // doesn't run out, works in its place.
+  meta_ads: {
+    instruction: 'Meta signs you in through an app you make on its developer site, so your ads data goes straight from Meta to Closedhand.',
+    link: 'https://developers.facebook.com/apps/', linkText: 'Open Meta’s apps page',
+    idLabel: 'App ID', noSecret: true, scopesSet: true, takesKey: true,
+    // What the use case gives an app. Asking for the rest of what the server
+    // lists (Instagram, Pages, catalogues) would need each added by hand.
+    signIn: { ask: ['ads_mcp_management', 'ads_management', 'ads_read'] },
+    steps: [
+      'On Meta’s apps page (sign in if it asks), press “Create App” and make an app for your business.',
+      'Under “Use cases”, press “Add use case” and pick “Create & manage ads with ads MCP server”, in “Ads and monetization”.',
+      'Under “Facebook Login for Business”, open “Settings”, add the callback address below to “Valid OAuth Redirect URIs” and save.',
+      'Under “App settings”, open “Basic”, copy the “App ID” and paste it below.',
     ],
   },
   slack: {
@@ -122,13 +156,13 @@ function createCatalogue({db, services, userId, baseUrl, personalUrl, fetchFn = 
     const key=keyFor(serverUrl);
     const guide=ownApps[key]||{};
     const made=!!guide.create;
-    const name=(key&&services[key]&&services[key].name)||guide.name||hostName(serverUrl);
+    const name=knownName(serverUrl)||hostName(serverUrl);
     return {name,serverUrl,
       redirectUri:made?null:await mcpCallback({installed_via:'own_app'}),
       instruction:guide.instruction||name+' signs you in through an app you make with it, as it doesn’t let Closedhand register itself.',
       steps:guide.steps||anySteps(name),guide:guide.link||null,linkText:guide.linkText||null,
       token:made?guide.token:null,submitText:made?'Connect':null,
-      scopes:made||guide.scopesSet?[]:scopesOf(published),secretOptional:!key||!!guide.secretOptional};
+      scopes:made||guide.scopesSet?[]:scopesOf(published),secretOptional:!key||!!guide.secretOptional,noSecret:!!guide.noSecret,idLabel:guide.idLabel||null,tickScopes:!!guide.tickScopes,keyInstead:!key||!!guide.takesKey};
   }
   // Makes the person's app with the token the company handed them, for a
   // server that has `create`, and gives back its client ID and secret.
@@ -202,9 +236,10 @@ function createCatalogue({db, services, userId, baseUrl, personalUrl, fetchFn = 
     const key=keyFor(serverUrl)||Object.keys(remote).find(k=>originOf(remote[k])===originOf(serverUrl));
     return key?(services[key]&&services[key].name)||(ownApps[key]&&ownApps[key].name)||null:null;
   };
-  // What a known server's sign-in also asks for (ownApps[...].alsoAsk).
-  const alsoAsk=serverUrl=>{const key=keyFor(serverUrl);return key&&ownApps[key].alsoAsk?[...ownApps[key].alsoAsk]:[];};
-  return {resolve,register,mcpCallback,ownApp,createOwnApp,hostName,knownName,alsoAsk};
+  // What a known server's sign-in page needs asked its own way (ownApps
+  // [...].signIn, read by mcp-client.js makeOAuthProvider).
+  const signInNeeds=serverUrl=>(ownApps[keyFor(serverUrl)]||{}).signIn||null;
+  return {resolve,register,mcpCallback,scopesOf,ownApp,createOwnApp,hostName,knownName,signInNeeds};
 }
 module.exports={createCatalogue,validClient,remote};
 

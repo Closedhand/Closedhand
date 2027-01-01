@@ -70,11 +70,11 @@ function webapp(catalogue){
     callbackRoute,
     'routes.connect=connectMcpHandler;routes.open=mcpOpenForDiscovery;',
   ].join('\n'),{
-    routes,app:{get:(route,handler)=>{routes[route]=handler;}},console:{log(){},error(){}},crypto,URL,
+    routes,app:{get:(route,handler)=>{routes[route]=handler;},post:(route,handler)=>{routes[route]=handler;}},console:{log(){},error(){}},crypto,URL,
     mcpClient:mcp,connectionCatalogue:catalogue,oauthStates,
     consumeOAuthState:key=>{const found=oauthStates.get(key);oauthStates.delete(key);return found||null;},
     getUserIdFromRequest:()=>'person-1',fromElsewhere:req=>!!req.elsewhere,apiKeys:{bareKey:()=>false},mcpHost:url=>new URL(url).hostname,
-    require:name=>name==='./mcp-input-resolver'?{...resolver,resolveInput:async()=>null}:require(name),
+    require:name=>name==='./mcp-input-resolver'?{...resolver,resolveInput:async()=>null}:name==='./code-sign-in'?require('../webapp/code-sign-in'):require(name),
     mcpDiscoverAndScan:async client=>({found:{tools:(await client.listTools()).tools,serverInfo:client.getServerVersion()},verdict:null}),
     mcpSaveRow:async(userId,row,found)=>{saved.push({userId,row:{...row},found});return {id:'row-1',name:found.serverInfo.name};},
   });
@@ -261,7 +261,7 @@ test('the dashboard has one own-app form, and the paste box opens it instead of 
   const script=fs.readFileSync(path.join(__dirname,'../webapp/public/connection-catalogue.js'),'utf8');
   assert.equal(script.split('function ownAppForm(').length,2);
   assert.equal(script.split('ownAppForm(').length,5,'the catalogue’s own-app tiles, Shopify and MCP servers share it');
-  assert.equal(/client[-_ ]?secret/i.test(page.slice(page.indexOf('id="mcp-credentials"'),page.indexOf('id="mcp-own-app"'))),false,'no second place to type an app’s secret');
+  assert.equal(/client[-_ ]?secret/i.test(page.slice(page.indexOf('id="mcp-credentials"'),page.indexOf('id="mcp-credentials"')+2500)),false,'no second place to type an app’s secret');
   assert.match(page,/openOwnApp\(ownApp\)/);
   assert.match(page,/showToast\(decodeURIComponent\(params\.get\("mcp_connected"\)\) \+ " connected"\);/,'connected through a server reads as any connection does');
 });
@@ -286,4 +286,106 @@ test("what a server says about signing in is read under its own path first", asy
     assert.equal(await oauthMetadata("https://other.books.example/"), null);
     assert.deepEqual(seen, ["https://other.books.example/.well-known/oauth-protected-resource", "https://other.books.example/.well-known/oauth-authorization-server"], "a server at the root: the root, as before");
   } finally { global.fetch = real; }
+});
+
+// A company whose MCP server turns Closedhand away but whose own sign-in
+// gives a code (GitHub's): no app to make, nothing to paste.
+function answering(send){return {code:200,body:null,set(){return this;},status(c){this.code=c;return this;},json(b){this.body=b;if(send)send(b);return this;}};}
+function codeSignIn({answers,finish,permissions=async()=>['repo','gist']}){
+  const codes=require('../webapp/code-sign-in'),routes={},asked=[];
+  codes.register({post:(where,handler)=>{routes[where]=handler;}},{userId:req=>req.owner===undefined?'person-1':req.owner,permissions,finish,
+    fetchFn:async(url,init)=>{asked.push({url,form:Object.fromEntries(new URLSearchParams(init.body)),accept:init.headers.Accept});const next=answers.shift();if(next instanceof Error)throw next;return {json:async()=>next};}});
+  const call=async(what,body={server_url:GITHUB},owner)=>{const res=answering();await routes['/api/mcps/code/'+what]({body,owner},res);return {code:res.code,...res.body};};
+  return {call,asked};
+}
+const GITHUB='https://api.githubcopilot.com/mcp/';
+const withApp=fn=>async()=>{const was=process.env.CLOSEDHAND_GITHUB_APP_ID;process.env.CLOSEDHAND_GITHUB_APP_ID='public-app';try{await fn();}finally{if(was===undefined)delete process.env.CLOSEDHAND_GITHUB_APP_ID;else process.env.CLOSEDHAND_GITHUB_APP_ID=was;}};
+const CODE={device_code:'device-1',user_code:'ABCD-1234',verification_uri:'https://github.com/login/device',expires_in:900,interval:0.001};
+const beat=()=>new Promise(r=>setTimeout(r,15));
+
+test('GitHub signs in by code: the code, the wait, then the connection, with its refresh token and no secret',withApp(async()=>{
+  const rows=[];let land;
+  const {call,asked}=codeSignIn({answers:[CODE,{error:'authorization_pending'},new Error('offline'),{access_token:'gho-1',refresh_token:'ghr-1',expires_in:28800,scope:'repo,gist'}],
+    finish:(owner,row)=>new Promise(done=>{rows.push({owner,row});land=()=>done({saved:{id:'row-1',name:'GitHub'}});})});
+  assert.deepEqual(await call('start'),{code:'ABCD-1234',url:CODE.verification_uri});
+  assert.deepEqual(asked[0],{url:'https://github.com/login/device/code',form:{client_id:'public-app',scope:'repo gist'},accept:'application/json'});
+  assert.equal((await call('start')).code,'ABCD-1234');
+  assert.equal(asked.length,1,'asked again, the same code: one already typed in still works');
+  assert.deepEqual(await call('check'),{code:200,pending:true});await beat();
+  assert.deepEqual(await call('check'),{code:200,pending:true},'GitHub out of reach for a moment is not the end');await beat();
+  assert.equal((await call('check')).approved,true);
+  assert.equal(asked[3].form.grant_type,'urn:ietf:params:oauth:grant-type:device_code');
+  assert.equal(JSON.stringify(asked).includes('client_secret'),false);
+  assert.equal((await call('check')).approved,true,'still connecting');
+  land();await beat();
+  assert.deepEqual(await call('check'),{code:200,connected:true,name:'GitHub'});
+  assert.deepEqual(await call('check'),{code:200,idle:true});
+  const {owner,row}=rows[0];
+  assert.equal(owner,'person-1');
+  assert.deepEqual([row.server_url,row.auth_type,row.auth_token,row.oauth_refresh_token,row.oauth_client_id,row.oauth_client_secret],[GITHUB,'oauth','gho-1','ghr-1','public-app',null]);
+  assert.ok(Math.abs(row.oauth_token_expiry-Date.now()-28800000)<5000);
+}));
+
+test('a code sign-in that ends says why, and a new code can be asked for',withApp(async()=>{
+  const finish=async()=>({blocked:'it hides what it does'});
+  const {call}=codeSignIn({answers:[CODE,{error:'access_denied'},CODE,{error:'expired_token'},CODE,{error:'incorrect_device_code'},CODE,{access_token:'t'},{error:'device_flow_disabled'}],finish});
+  for(const [code,words] of [[400,/cancelled/],[410,/ran out/],[400,/^GitHub turned the sign-in down/]]){
+    await call('start');const end=await call('check');
+    assert.equal(end.code,code);assert.match(end.error,words);
+    assert.equal((await call('check')).idle,true);
+  }
+  await call('start');await call('check');await beat();
+  assert.match((await call('check')).error,/^Blocked: it hides what it does/);
+  const none=await call('start');
+  assert.equal(none.code,503);assert.equal(none.error,'GitHub did not answer. Try again in a moment.');
+  assert.equal((await call('start',{server_url:'https://elsewhere.test/mcp'})).code,400,'only a company Closedhand has an app with');
+  assert.equal((await call('start',undefined,null)).code,401);
+}));
+
+test('the code page a company names is opened only at that company',withApp(async()=>{
+  const {call}=codeSignIn({answers:[{...CODE,verification_uri:'https://github.com.evil.test/login'}],finish:async()=>({})});
+  assert.equal((await call('start')).url,'https://github.com/login/device');
+}));
+
+test('a server with a code sign-in offers it first; a key or an app of the person’s own still goes its own way',withApp(async()=>{
+  const codes=require('../webapp/code-sign-in');
+  assert.equal(codes.offer(GITHUB).name,'GitHub');
+  assert.equal(codes.offer('https://mcp.slack.com/mcp'),null);
+  delete process.env.CLOSEDHAND_GITHUB_APP_ID;
+  const src=fs.readFileSync(path.join(__dirname,'../webapp/server.js'),'utf8');
+  assert.match(src,/const byCode = e\.needsAuth && !row\.auth_token && !row\.oauth_client_id && require\("\.\/code-sign-in"\)\.offer\(row\.server_url\);/);
+  assert.match(src,/const byCode = e\.needsAuth && reauth && mcp\.installed_via !== "own_app" && require\("\.\/code-sign-in"\)\.offer\(mcp\.server_url\);/,'and signing in again is by code too');
+}));
+
+test('a server Closedhand knows is called by its name, and one it does not takes a key as well',async()=>{
+  const catalogue=catalogueWith(PERSONAL,{slack:{name:'Slack'},gitlab:{name:'GitLab'}});
+  const known=await catalogue.ownApp('https://gitlab.com/api/v4/mcp',{});
+  assert.equal(known.name,'GitLab');
+  assert.match(known.steps[0],/^On GitLab’s developer site/);
+  assert.equal(known.keyInstead,true);
+  assert.equal((await catalogue.ownApp('https://api.xero.com/mcp/v1',{})).keyInstead,false,'Xero takes no key');
+  const page=fs.readFileSync(path.join(__dirname,'../webapp/public/connection-catalogue.js'),'utf8');
+  assert.match(page,/key\?\{input:app\.serverUrl,auth_token:key\}/);
+});
+
+test('Dropbox and Meta Ads, which register only the apps they approve, have steps of their own',async()=>{
+  const {remote}=require('../webapp/connection-catalogue'),catalogue=catalogueWith(PERSONAL,{dropbox:{name:'Dropbox'},meta_ads:{name:'Meta Ads'}});
+  const dropbox=await catalogue.ownApp(remote.dropbox,{scopes_supported:['files.content.read','sharing.read']});
+  assert.equal(dropbox.name,'Dropbox');assert.match(dropbox.guide,/^https:\/\/www\.dropbox\.com\//);
+  assert.deepEqual(dropbox.scopes,['files.content.read','sharing.read'],'the permissions to tick are listed');
+  assert.equal(dropbox.redirectUri,CALLBACK);assert.deepEqual([dropbox.noSecret,dropbox.tickScopes,dropbox.idLabel],[true,true,'App key']);
+  assert.deepEqual(catalogue.signInNeeds(remote.dropbox),{params:{token_access_type:'offline'}},'or the sign-in could not be renewed');
+  const meta=await catalogue.ownApp(remote.meta_ads,{scopes_supported:['ads_read','instagram_basic']});
+  assert.deepEqual(meta.scopes,[],'they come with the use case');assert.equal(meta.keyInstead,true);
+  assert.deepEqual(catalogue.signInNeeds(remote.meta_ads).ask,['ads_mcp_management','ads_management','ads_read']);
+  assert.equal(catalogue.signInNeeds('https://elsewhere.test/mcp'),null);
+});
+
+test('File Search reads Dropbox through the connection people have, and offers it on Connections',()=>{
+  const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+  const rag=read('webapp/rag-processor.js');
+  assert.equal(rag.split('dropboxToken(userId)').length,5,'listing, reading and hearing a file');
+  assert.match(rag,/eq\("server_url", require\("\.\/connection-catalogue"\)\.remote\.dropbox\)/);
+  assert.match(read('webapp/server.js'),/dropbox: !!dropbox\?\.length/);
+  assert.equal(/\/auth\/dropbox/.test(read('webapp/views/index.html')),false,'that sign-in is gone');
 });

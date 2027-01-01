@@ -267,15 +267,18 @@ function makeOAuthProvider(row, io) {
         oauth_scope: row.oauth_scope || null,
       });
     },
-    // The sign-in asks for what the server lists and, for a server whose
+    // The sign-in asks for what the server lists (or only for `ask`, where a
+    // person's app can't have all of it: Meta's) and, for a server whose
     // company's own API takes the same sign-in, what that API needs as well
-    // (io.alsoAsk: Xero's files on an invoice).
+    // (`alsoAsk`: Xero's files on an invoice). `params` is anything else the
+    // company's page wants (Dropbox gives no refresh token unasked).
     redirectToAuthorization(url) {
-      const also = (io.alsoAsk || []).filter(Boolean);
-      if (also.length) {
-        const have = String(url.searchParams.get("scope") || "").split(/\s+/).filter(Boolean);
-        url.searchParams.set("scope", [...new Set([...have, ...also])].join(" "));
+      const { ask, alsoAsk, params } = io.signIn || {};
+      if (ask || alsoAsk) {
+        const have = ask || String(url.searchParams.get("scope") || "").split(/\s+/).filter(Boolean);
+        url.searchParams.set("scope", [...new Set([...have, ...(alsoAsk || [])])].join(" "));
       }
+      for (const [k, v] of Object.entries(params || {})) url.searchParams.set(k, v);
       if (io.onRedirect) io.onRedirect(url.toString());
     },
     async saveCodeVerifier(v) {
@@ -302,6 +305,20 @@ function makeOAuthProvider(row, io) {
 // ---------------------------------------------------------------------------
 // Opening a client
 // ---------------------------------------------------------------------------
+
+// A signed-in row's token, fresh: refreshed first when it has run out or is
+// about to. Null when it needs signing in again. `save` keeps what changes.
+async function freshSignIn(row, save) {
+  if (row.auth_token && (!row.oauth_token_expiry || Number(row.oauth_token_expiry) - Date.now() > 60000)) return row.auth_token;
+  if (!row.oauth_refresh_token) return null;
+  try {
+    const { auth } = require("@modelcontextprotocol/sdk/client/auth.js");
+    if (await auth(makeOAuthProvider(row, { save }), { serverUrl: row.server_url }) === "AUTHORIZED" && row.auth_token) return row.auth_token;
+  } catch (e) {
+    console.error(`[mcp] ${row.name}: could not refresh its sign-in:`, e && e.message);
+  }
+  return null;
+}
 
 function stdioWorkDir() {
   const base = process.env.STORAGE_DIR ? path.join(process.env.STORAGE_DIR, "mcp") : path.join(os.tmpdir(), "closedhand-mcp");
@@ -725,7 +742,7 @@ module.exports = {
   requestHeaders,
   sealRow,
   openRow,
-  makeOAuthProvider,
+  makeOAuthProvider, freshSignIn,
   openClient,
   discover,
   watchChanges,

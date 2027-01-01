@@ -34,7 +34,7 @@
 .catalogue-callback {display:grid;gap:0.5rem;}
 .catalogue-callback>span {font-size:0.9375rem;}
 .catalogue-copybox {display:flex;align-items:center;gap:0.5rem;min-height:2.75rem;padding-right:0.25rem;border:1px solid rgba(var(--fg-rgb),.25);border-radius:0.5rem;background:var(--bg);}
-.catalogue-copybox code {flex:1;min-width:0;padding:0.6875rem 0 0.6875rem 0.75rem;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.875rem;color:var(--fg);overflow-wrap:anywhere;user-select:all;}
+.catalogue-copybox code {flex:1;min-width:0;padding:0.6875rem 0 0.6875rem 0.75rem;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.875rem;color:var(--fg);overflow-wrap:anywhere;white-space:pre-line;user-select:all;}
 .catalogue-copy-btn {flex:none;display:grid;place-items:center;width:2.375rem;height:2.375rem;border:0;border-radius:0.4375rem;background:none;color:var(--muted);cursor:pointer;}
 .catalogue-copy-btn:hover {background:rgba(var(--fg-rgb),.08);color:var(--fg);}
 .catalogue-copy-btn.done {color:var(--ok);}
@@ -132,3 +132,9 @@
 .mcp-key #mcp-own-app {margin-top:0.75rem;}
 .catalogue-form select {width:100%;box-sizing:border-box;border:1px solid rgba(var(--fg-rgb),.25);background-color:var(--bg);color:var(--fg);border-radius:0.5rem;padding:0.75rem 2.5rem 0.75rem 0.75rem;font:inherit;min-height:2.75rem;-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23908a84' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 0.875rem center;background-size:1rem;cursor:pointer;}
 .catalogue-form label[hidden] {display:none;}
+/* The code a company asks for on its own page: read across a desk, and
+   copied by the button under it. */
+.catalogue-code {display:grid;justify-items:start;max-width:22rem;margin-top:1.25rem;}
+.catalogue-code .catalogue-callback {width:100%;}
+.catalogue-code .catalogue-copybox code {font-size:1.375rem;letter-spacing:.12em;}
+.catalogue-code+.catalogue-status {margin-top:1rem;}

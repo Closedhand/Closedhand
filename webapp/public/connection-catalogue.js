@@ -169,10 +169,9 @@
     if(s.mode==='microsoft'){(window.top||window).location.href='/setup#step-accounts=microsoft';return;}
     if(s.mode==='oauth'){(window.top||window).location.href='/auth/'+s.key+(['google','microsoft'].includes(s.key)?'?extra=1':'');return;}
     if(s.mode==='mcp'){
-      byId('mcp-url-input').value=s.url;window.mcpGrowInput(byId('mcp-url-input'));
       byId('mcp-url-input').scrollIntoView({block:'center',behavior:'smooth'});
       button.disabled=true;
-      try{await window.addMcpConnection();}finally{button.disabled=false;}
+      try{await window.connectService(s.name,s.url);}finally{button.disabled=false;}
       return;
     }
     ownAppForm(s,async({clientId,clientSecret})=>{
@@ -210,7 +209,8 @@
     const {box,title}=openSetup(s);
     // A service that signs in with the app's ID and secret alone, or whose
     // app Closedhand makes, has no callback address to copy.
-    const help=el('p','',s.redirectUri?s.instruction+' Add the callback address below, then paste its client ID and secret here.':s.instruction);
+    // Steps of their own already say to copy it across and what to paste.
+    const help=el('p','',s.redirectUri&&!(s.steps||[]).length?s.instruction+' Add the callback address below, then paste its client ID and secret here.':s.instruction);
     const steps=el('ol','catalogue-steps');(s.steps||[]).forEach(t=>steps.append(el('li','',t)));
     const link=el('a','catalogue-deep',s.linkText||'Open '+s.name+' settings');link.href=s.guide;link.target='_blank';link.rel='noopener noreferrer';
     const form=el('form','catalogue-form');
@@ -222,21 +222,23 @@
     };
     const own=(s.fields||[]).map(f=>{const made=field(f.label,f.name);made.input.placeholder=f.placeholder||'';return made;});
     const token=s.token?field(s.token,'appToken',true):null;
-    const id=token?null:field('Client ID','clientId'),secret=token?null:field(s.secretOptional?'Client secret, if the app has one':'Client secret','clientSecret',true);
+    const id=token?null:field(s.idLabel||'Client ID','clientId'),secret=token||s.noSecret?null:field(s.secretOptional?'Client secret, if the app has one':'Client secret','clientSecret',true);
     if(secret)secret.input.required=!s.secretOptional;
     const status=el('p','catalogue-status');status.setAttribute('role','status');
     const submit=el('button','catalogue-action',s.submitText||'Save and sign in');submit.type='submit';
     form.append(...own.map(f=>f.wrap));
     if(s.redirectUri)form.append(copyBox('Callback address',s.redirectUri,status));
     // The permissions the server names, for a service that asks which the app
-    // needs: folded away, as one box to copy, never a wall of codes.
-    if(s.scopes.length){const asks=el('details','catalogue-instead');asks.append(el('summary','','If '+s.name+' asks which permissions the app needs'),copyBox('Permissions',s.scopes.join(' '),status));form.append(asks);}
-    form.append(...(token?[token.wrap]:[id.wrap,secret.wrap]));
+    // needs: folded away, as one box to copy, never a wall of codes. Where the
+    // steps say to tick them, in sight.
+    if(s.scopes.length&&s.tickScopes)form.append(copyBox('Permissions',s.scopes.join('\n'),status));
+    else if(s.scopes.length){const asks=el('details','catalogue-instead');asks.append(el('summary','','If '+s.name+' asks which permissions the app needs'),copyBox('Permissions',s.scopes.join(' '),status));form.append(asks);}
+    form.append(...(token?[token.wrap]:[id,secret].filter(Boolean).map(f=>f.wrap)));
     let instead=null;
     if(s.instead){
       instead=field(s.instead.label,s.instead.name,true);instead.input.required=false;
       // With the key typed in, the app's ID and secret are not needed.
-      instead.input.oninput=()=>{const typed=!!instead.input.value.trim();id.input.required=!typed;secret.input.required=!typed&&!s.secretOptional;};
+      instead.input.oninput=()=>{const typed=!!instead.input.value.trim();id.input.required=!typed;if(secret)secret.input.required=!typed&&!s.secretOptional;};
       const other=el('details','catalogue-instead');other.append(el('summary','',s.instead.summary),instead.wrap);form.append(other);
     }
     form.append(submit,status);
@@ -287,15 +289,79 @@
   // the sign-in starts at the server with the app's client ID.
   window.openOwnApp=function(app){
     const input=byId('mcp-url-input');input.value='';window.mcpGrowInput(input);
-    ownAppForm(app,async({clientId,clientSecret,appToken})=>{
+    // A server Closedhand has no steps for may have given the person a key
+    // or token instead, which is less to do than making an app.
+    ownAppForm({...app,...(app.keyInstead?{instead:{summary:'Use an access token or key instead',name:'key',label:'Access token or key'}}:{})},async({clientId,clientSecret,appToken,key})=>{
       const response=await fetch('/api/mcps',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify(appToken?{input:app.serverUrl,app_token:appToken}:{input:app.serverUrl,client_id:clientId,client_secret:clientSecret})});
+        body:JSON.stringify(key?{input:app.serverUrl,auth_token:key}:appToken?{input:app.serverUrl,app_token:appToken}:{input:app.serverUrl,client_id:clientId,client_secret:clientSecret})});
       const data=await response.json().catch(()=>({}));
       if(data.auth_required&&data.redirect_url)return data.redirect_url;
       if(data.connected&&data.connected.length)return '/dashboard?mcp_connected='+encodeURIComponent(data.connected[0].name);
+      if(key&&data.needs_credentials)throw plain(app.name+' didn’t take that key. Check it and try again.');
       throw plain((data.problems&&data.problems[0]&&data.problems[0].error)||data.error||'Could not start the sign-in. Check the client ID and try again.');
     });
     byId('mcp-section').scrollIntoView({block:'start',behavior:'smooth'});
+  };
+  // A company that signs people in by code, through Closedhand's own app
+  // there (webapp/code-sign-in.js): the code, its page, and the connection
+  // appears here by itself once it is approved. Leaving the step stops the
+  // checks; the code runs out on its own.
+  window.openCodeSignIn=function(s){
+    const input=byId('mcp-url-input');input.value='';window.mcpGrowInput(input);
+    const {box,title}=openSetup(s);
+    const steps=el('ol','catalogue-steps');
+    steps.append(el('li','','Copy the code below and open '+s.name+'.'),el('li','','Enter the code there and approve Closedhand.'+(s.note?' '+s.note:'')));
+    const made=el('div','catalogue-code'),status=el('p','catalogue-status');status.setAttribute('role','status');
+    box.append(el('p','','Your sign-in goes straight from '+s.name+' to Closedhand, with no company in between.'),steps,made,status);
+    title.focus();
+    byId('mcp-section').scrollIntoView({block:'start',behavior:'smooth'});
+    const here=()=>made.isConnected;
+    const ask=async what=>{
+      const response=await fetch('/api/mcps/code/'+what,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({server_url:s.serverUrl})});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw plain(data.error||'Could not sign in. Try again.');
+      return data;
+    };
+    // Something is under way for as long as the ring turns.
+    const busy=text=>{const ring=el('span','busy-ring');ring.setAttribute('aria-hidden','true');status.replaceChildren(ring,text);};
+    const again=text=>{
+      status.textContent=text;made.replaceChildren();
+      const retry=el('button','catalogue-action','Get a new code');retry.type='button';retry.onclick=start;made.append(retry);
+    };
+    async function start(){
+      made.replaceChildren();busy('Getting a code from '+s.name+'…');
+      let got;
+      try{got=await ask('start');}catch(e){if(here())again(said(e,'Could not sign in. Try again.'));return;}
+      if(!here())return;
+      const code=copyBox('Code',got.code,status),open=el('a','catalogue-deep','Copy code and open '+s.name);
+      open.href=got.url;open.target='_blank';open.rel='noopener noreferrer';
+      open.onclick=()=>code.querySelector('button').click();
+      made.append(code,open);busy('Waiting for you to approve Closedhand on '+s.name+'…');
+      wait();
+    }
+    // Asked every few seconds, and at once when they come back to this page.
+    // Running out of reach for a moment is no reason to start again.
+    async function wait(){
+      for(;;){
+        await new Promise(done=>{
+          const back=()=>{if(!document.hidden)next();};
+          const next=()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',back);done();};
+          const timer=setTimeout(next,3000);document.addEventListener('visibilitychange',back);
+        });
+        if(!here())return;
+        let got;
+        try{got=await ask('check');}catch(e){if(!here())return;if(e&&e.plain){again(e.message);return;}continue;}
+        if(!here())return;
+        if(got.approved&&made.firstChild){made.replaceChildren();busy('Approved. Connecting '+s.name+'…');}
+        if(got.idle){again('That code is no longer waiting. Get a new one.');return;}
+        if(got.connected){
+          closeSetup(true);window.showToast(got.name+' connected');window.miniCelebration();
+          await window.loadMcps();window.refreshConnectionCatalogue();
+          return;
+        }
+      }
+    }
+    start();
   };
   // Connections changed (the dashboard reloads its MCP list after any): an
   // app just connected leaves the tiles, one removed comes back.

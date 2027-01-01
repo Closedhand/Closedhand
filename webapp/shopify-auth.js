@@ -34,7 +34,7 @@ async function exchangeCredentials(domain, clientId, clientSecret, request = fet
 }
 
 async function inspectShop(domain, token, request = fetch) {
-  const data = await shopifyJson(domain, "/admin/api/2026-01/graphql.json", {
+  const data = await shopifyJson(domain, "/admin/api/2026-10/graphql.json", {
     method: "POST", headers: { "Content-Type": "application/json", "X-Shopify-Access-Token": token },
     body: JSON.stringify({ query: "{ shop { name } currentAppInstallation { accessScopes { handle } } }" }),
   }, request);

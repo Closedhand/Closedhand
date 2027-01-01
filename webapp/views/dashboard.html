@@ -1891,7 +1891,6 @@
                 <label id="mcp-header-custom-wrap" hidden>Header name<input type="text" id="mcp-header-custom" spellcheck="false"></label>
                 <button type="submit" class="catalogue-action">Connect</button>
               </form>
-              <button type="button" class="catalogue-quiet" id="mcp-own-app" hidden>Use your own app instead</button>
             </div>
             </div>
           </div>
@@ -3665,6 +3664,15 @@
       warn.style.display = 'none'; warn.innerHTML = '';
     }
 
+    // A tile's own server, called by its name: its address is never shown.
+    async function connectService(name, url) {
+      var box = document.getElementById('mcp-url-input');
+      box.value = ''; mcpGrowInput(box); mcpInputChanged(box);
+      _mcpAttempt++;
+      _mcpPending = { input: url, name: name };
+      await connectMcp();
+    }
+
     async function addMcpConnection() {
       var box = document.getElementById('mcp-url-input');
       var input = box.value.trim();
@@ -3696,7 +3704,7 @@
       btn.textContent = 'Connecting and checking…';
       var box = document.getElementById('mcp-url-input');
       box.setAttribute('aria-busy', 'true');
-      mcpStatus(/github\.com|raw\.githubusercontent\.com/i.test(_mcpPending.input) ? 'Reading the project’s connection instructions…' : 'Connecting and checking the available tools. This can take a minute.');
+      mcpStatus(_mcpPending.name ? 'Opening ' + _mcpPending.name + '…' : /github\.com|raw\.githubusercontent\.com/i.test(_mcpPending.input) ? 'Reading the project’s connection instructions…' : 'Connecting and checking the available tools. This can take a minute.');
       var body = Object.assign({ input: _mcpPending.input }, _mcpPending.extra || {}, extra || {});
       _mcpPending.extra = body;
       var attempt = _mcpAttempt;
@@ -3714,9 +3722,10 @@
         if (data.skill) { installSkill(false, data.url); return; }
         if (data.api_key) { renderApiKey(data.api_key); return; }
 
+        if (data.sign_in_code) { mcpStatus(''); _mcpPending = null; openCodeSignIn(data.sign_in_code); return; }
+
         if (data.auth_required && data.redirect_url) {
-          var host = ''; try { host = new URL(data.server_url).hostname.replace(/^(www|mcp|api)\./, ''); } catch (e) {}
-          mcpStatus('Sending you to ' + (host || 'the service') + ' to approve…');
+          mcpStatus('Sending you to ' + data.name + ' to approve…');
           // The dashboard often sits in a frame; the sign-in page and the
           // return trip belong to the whole window.
           if (webUrl(data.redirect_url)) (window.top || window).location.href = webUrl(data.redirect_url);
@@ -3724,18 +3733,13 @@
         }
 
         if (data.needs_credentials) {
-          // A server whose steps Closedhand knows goes straight to its
-          // own-app form (connection-catalogue.js); any other shows the key
-          // box, with an app of the person's own as the other way in.
+          // A server that signs people in goes to its own-app form
+          // (connection-catalogue.js); one that only takes a key, to the box.
           var ownApp = data.own_app;
           if (ownApp) { mcpStatus(''); _mcpPending = null; openOwnApp(ownApp); return; }
           mcpStatus('');
           document.getElementById('mcp-key-why').textContent = data.message || 'This server asks for a key before it will connect.';
-          var panel = document.getElementById('mcp-credentials');
-          panel.style.display = 'block';
-          var own = document.getElementById('mcp-own-app');
-          own.hidden = !ownApp;
-          own.onclick = function () { panel.style.display = 'none'; mcpStatus(''); _mcpPending = null; openOwnApp(ownApp); };
+          document.getElementById('mcp-credentials').style.display = 'block';
           document.getElementById('mcp-key-input').focus();
           return;
         }
@@ -3761,7 +3765,7 @@
         document.getElementById('mcp-credentials').style.display = 'none';
         _mcpPending = null;
         if (names.length) {
-          showToast('Added ' + names.join(', ') + '. Check its sign-in status below.');
+          showToast(names.join(', ') + ' connected');
           miniCelebration();
         }
         if (probs.length) {
@@ -3772,7 +3776,7 @@
         }
         await loadMcps();
       } catch (e) {
-        if (attempt === _mcpAttempt) mcpStatus('Error: ' + e.message);
+        if (attempt === _mcpAttempt) mcpStatus('Closedhand isn’t answering just now. Try again.');
       } finally {
         btn.disabled = false;
         btn.textContent = 'Connect';
@@ -4006,17 +4010,21 @@
           showToast(data.message || ('Fixed. Found ' + (data.tools?.length || 0) + ' tools.'));
           miniCelebration();
           loadMcps();
+        } else if (data.sign_in_code) {
+          openCodeSignIn(data.sign_in_code);
         } else if (data.needs_reauth && data.redirect_url) {
           showToast('Sending you to sign in again…');
           if (webUrl(data.redirect_url)) (window.top || window).location.href = webUrl(data.redirect_url);
           return;
+        } else if (data.own_app) {
+          openOwnApp(data.own_app);
         } else if (data.needs_reauth) {
-          showToast('It needs signing in again, and the service gave no way to. Remove it and connect again.', true);
+          showToast('Its key no longer works. Paste its address under Add connection to give it a new one.', true);
         } else {
-          showToast('Could not fix: ' + (data.error || 'Unknown issue'), true);
+          showToast(data.error || 'Could not fix it just now. Try again.', true);
         }
       } catch (e) {
-        showToast('Fix failed: ' + e.message, true);
+        showToast('Closedhand isn’t answering just now. Try again.', true);
       } finally {
         btnEl.disabled = false;
         btnEl.textContent = 'Fix';

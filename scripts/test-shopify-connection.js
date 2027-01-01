@@ -140,6 +140,6 @@ test("a Shopify request keeps its query, a bare # in a value included", () => {
   for (const file of ["lib/tools/handlers.js", "lib/gateway.js"]) {
     const src = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
     assert.match(src, /services\/shopify"\)\.shopifyEndpoint\(url\)/, file);
-    assert.doesNotMatch(src, /new URL\(url\)\.pathname\.replace\(\/\^\\\/admin\\\/api/, file + " never keeps the path alone");
+    assert.doesNotMatch(src, /new URL\((?:url|apiUrl)\)\.pathname\.replace\(\/\^\\\/admin\\\/api/, file + " never keeps the path alone");
   }
 });

@@ -10,6 +10,8 @@
   function view() { return document.getElementById('viewCode'); }
   function way() { return document.getElementById('codeBack'); }
   function mover() { return document.getElementById('codeFolder'); }
+  function asks() { return document.getElementById('codeAsks'); }
+  function asking() { return document.getElementById('codeAsking'); }
   function kept(folder) {
     try { if (folder === undefined) return sessionStorage.getItem(KEPT); if (folder) sessionStorage.setItem(KEPT, folder); else sessionStorage.removeItem(KEPT); } catch (e) { return null; }
   }
@@ -94,6 +96,28 @@
     if (got && frame === mine && !busy && inView && got.up !== mine.up) open(kept());
   }
 
+  // ---- Whether it asks first ----------------------------------------------------
+  // Closedhand answers for them while it never asks (webapp/closedhand-code.js),
+  // so a question on the screen goes the moment it is chosen.
+  function showAsking() {
+    asks().hidden = !(state && state.ready && (frame || state.folders.length));
+    if (!state) return;
+    asks().textContent = state.neverAsks ? 'Never asks' : 'Asks first';
+    asks().classList.toggle('is-never', state.neverAsks);
+    var ways = asking().children;
+    ways[0].setAttribute('aria-pressed', String(!state.neverAsks));
+    ways[1].setAttribute('aria-pressed', String(state.neverAsks));
+  }
+  async function choose(never) {
+    asking().hidePopover();
+    if (never === state.neverAsks) return;
+    wrong = '';
+    var got = await ask('/asking', { never: never });
+    showAsking();
+    problem(got ? '' : wrong);
+    if (frame && inView) frame.focus();
+  }
+
   // ---- What the tab shows -----------------------------------------------------
   function home() {
     var page = make('div', '', 'code-home');
@@ -140,6 +164,7 @@
   function render() {
     var v = view();
     if (!state || !state.tab) return;
+    showAsking();
     if (!frame) { v.classList.remove('has-project'); v.replaceChildren(home()); way().hidden = mover().hidden = true; return; }
     // The frame is never moved once it is in the page: moving it reloads it.
     if (frame.parentNode === v) return;
@@ -182,5 +207,13 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) lookAgain(); });
   way().addEventListener('click', projects);
   mover().addEventListener('click', change);
+  asking().addEventListener('beforetoggle', function (e) {
+    var at = asks().getBoundingClientRect();
+    if (e.newState === 'open') { asking().style.left = at.left + 'px'; asking().style.top = at.bottom + 8 + 'px'; }
+  });
+  asking().children[0].addEventListener('click', function () { choose(false); });
+  asking().children[1].addEventListener('click', function () { choose(true); });
+  // A click in the project is in OpenCode's page, which this one never hears.
+  window.addEventListener('blur', function () { if (asking().matches(':popover-open')) asking().hidePopover(); });
   window.codeTab = { load: load, show: show, seen: seen };
 })();

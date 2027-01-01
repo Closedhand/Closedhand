@@ -10,6 +10,7 @@
 // files in Closedhand's folder, apart from any OpenCode of the person's own.
 const crypto = require("crypto");
 const fs = require("fs");
+const http = require("http");
 const net = require("net");
 const os = require("os");
 const path = require("path");
@@ -300,20 +301,76 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
   }
   function running() {
     if (server) return Promise.resolve(server);
-    starting = starting || boot().then((s) => { server = s; onUp(); return s; }).finally(() => { starting = null; });
+    starting = starting || boot().then((s) => { server = s; if (neverAsks()) listen(s); onUp(); return s; }).finally(() => { starting = null; });
     return starting;
   }
-  // A browser or Terminal that has it open keeps a line to it.
+  // ---- Never asking ----------------------------------------------------------
+  // The person's choice, off until they make it: what ASKS would stop for goes
+  // ahead. OpenCode has one of its own, but the page it is open in does the
+  // answering, so with that closed, in Terminal or from a phone the job waited
+  // for them. Answered here instead, as it is asked, so it holds everywhere
+  // and turning it on or off takes effect in the middle of a job.
+  const neverAsks = () => fs.existsSync(at("never-asks"));
+  let line = null; // the request OpenCode tells of its questions over
+  async function setAsking(never) {
+    if (!ready()) throw said("Closedhand Code isn’t set up yet.");
+    if (never) { fs.writeFileSync(at("never-asks"), "", { mode: 0o600 }); if (server) listen(server); }
+    else { fs.rmSync(at("never-asks"), { force: true }); line?.destroy(); line = null; }
+  }
+  const answer = (s, q) => {
+    if (server !== s || !neverAsks() || !/^\w+$/.test(q?.id) || !/^\w+$/.test(q?.sessionID)) return;
+    // The same step over and over is not a yes it needs but another way.
+    const body = q.action === "doom_loop" ? { decision: "reject", message: "You have done this same step several times with the same result. Try another way, or say what is in the way." } : { decision: "once" };
+    return ask(s, "POST", `/api/session/${q.sessionID}/permission/${q.id}/reply`, body).catch((e) => console.warn("[closedhand code] a question was not answered:", String(e.message).slice(0, 120)));
+  };
+  // Asked before the line was there: in every folder worked in lately.
+  async function catchUp(s) {
+    const recent = (await ask(s, "GET", "/api/session?" + new URLSearchParams({ archived: "false", order: "desc", limit: "50" }))).data || [];
+    for (const directory of new Set(recent.map((c) => c.location?.directory).filter(Boolean))) {
+      for (const q of (await ask(s, "GET", "/api/permission/request?" + new URLSearchParams({ "location[directory]": directory }))).data || []) await answer(s, q);
+    }
+  }
+  function listen(s) {
+    if (line) return;
+    const mine = line = http.get({ host: HOST, port: s.port, path: "/api/event", headers: { authorization: "Basic " + Buffer.from("opencode:" + s.password).toString("base64"), accept: "text/event-stream" } });
+    let over = false;
+    const again = () => {
+      if (over) return;
+      over = true;
+      if (line !== mine) return;
+      line = null;
+      if (server === s && neverAsks()) setTimeout(() => { if (server === s && neverAsks()) listen(s); }, 1000).unref?.();
+    };
+    mine.on("error", again).on("close", again).on("response", (res) => {
+      if (res.statusCode !== 200) return mine.destroy();
+      let held = "";
+      res.setEncoding("utf8");
+      res.on("data", (piece) => {
+        const lines = (held + piece).split("\n");
+        held = lines.pop();
+        for (const l of lines) {
+          if (!l.startsWith("data:") || !l.includes('"permission.asked"')) continue;
+          try { const e = JSON.parse(l.slice(5)); if (e.type === "permission.asked") answer(s, e.data); } catch (_) { /* not one of its events */ }
+        }
+      });
+      catchUp(s).catch((e) => console.warn("[closedhand code] waiting questions were not read:", String(e.message).slice(0, 120)));
+    });
+  }
+
+  // A browser or Terminal that has it open keeps a line to it. So does Never
+  // asking, which is nobody having it open.
   async function idle(s) {
     if (Date.now() - Math.max(usedAt, askedAt) < T.idle) return;
-    const lines = await run("/usr/sbin/lsof", ["-nP", "-a", "-p", String(s.child.pid), `-iTCP:${s.port}`, "-sTCP:ESTABLISHED", "-t"]).catch(() => "");
-    if (lines.trim()) { usedAt = Date.now() - T.idle + T.look; return; }
+    const lines = await run("/usr/sbin/lsof", ["-nP", "-a", "-p", String(s.child.pid), `-iTCP:${s.port}`, "-sTCP:ESTABLISHED", "-Fn"]).catch(() => "");
+    const ours = line?.socket?.localPort;
+    if (lines.split("\n").some((l) => l.startsWith("n") && !(ours && l.endsWith(":" + ours)))) { usedAt = Date.now() - T.idle + T.look; return; }
     if (server === s) await stop();
   }
   async function stop() {
     const s = server;
     if (!s) return;
     server = null;
+    line?.destroy(); line = null;
     clearInterval(s.timer);
     if (s.child.exitCode === null && !s.child.signalCode) {
       const gone = new Promise((r) => s.child.once("exit", r));
@@ -381,7 +438,7 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
     return true;
   }
   return {
-    open, forget, download, remove, stop, opens, here,
+    open, forget, download, remove, stop, opens, here, setAsking,
     // For a phone (code-phone.js). Its asking keeps OpenCode awake, but only a
     // job holds back an update to Closedhand.
     phonesFile: () => at("phones.json"),
@@ -396,7 +453,7 @@ function createClosedhandCode({ port, chooseFolder, preferences = async () => []
     },
     // An update to Closedhand waits while a job is being worked on.
     working: () => !!server && Date.now() - usedAt < WORKING_MS,
-    state: () => ({ ready: ready(), up: server ? server.up : null, getting: getting ? Math.min(99, Math.floor(100 * had / release.bytes)) : null, failed, size: Math.round(release.bytes / 1e6),
+    state: () => ({ ready: ready(), neverAsks: neverAsks(), up: server ? server.up : null, getting: getting ? Math.min(99, Math.floor(100 * had / release.bytes)) : null, failed, size: Math.round(release.bytes / 1e6),
       folders: folders().map((f) => ({ path: f, name: path.basename(f), where: whereabouts(f) })) }),
   };
 }

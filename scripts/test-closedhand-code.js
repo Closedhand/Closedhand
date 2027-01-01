@@ -6,6 +6,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
@@ -16,6 +17,7 @@ const STAND_IN = `#!${process.execPath}
 const http = require("http"), fs = require("fs"), a = process.argv, port = Number(a[a.indexOf("--port") + 1]);
 fs.writeFileSync(process.env.XDG_DATA_HOME + ".json", JSON.stringify(process.env));
 const want = "Basic " + Buffer.from("opencode:" + process.env.OPENCODE_SERVER_PASSWORD).toString("base64"), made = [], from = Date.now();
+const told = new Set(), open = {}; let n = 0; // POST /test/ask {directory, action}: OpenCode stops to ask
 http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)).on("end", () => {
   const say = (s, o) => { r.writeHead(s, { "content-type": "application/json" }); r.end(JSON.stringify(o)); };
   if (q.headers.authorization !== want) return say(401, {});
@@ -23,9 +25,15 @@ http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)).on("end"
   if (q.method === "POST" && q.url === "/api/session") { made.push(JSON.parse(b)); return say(200, { data: { id: "ses_" + made.length } }); }
   const to = /^\\/api\\/session\\/ses_(\\d+)\\/move$/.exec(q.url);
   if (to) { made[to[1] - 1].location.directory = JSON.parse(b).directory; return r.writeHead(204).end(); }
+  if (q.url === "/api/event") { r.writeHead(200, { "content-type": "text/event-stream" }); r.write("data: {}\\n\\n"); told.add(r); r.on("close", () => told.delete(r)); return; }
+  if (q.url === "/test/ask") { const o = JSON.parse(b), id = "per_" + ++n; open[id] = { id, sessionID: "ses_1", ...o }; for (const t of told) t.write("data: " + JSON.stringify({ type: "permission.asked", data: open[id] }) + "\\n\\n"); return say(200, { id, told: told.size }); }
+  if (q.url === "/test/open") return say(200, open);
+  const reply = /^\\/api\\/session\\/ses_1\\/permission\\/(per_\\d+)\\/reply$/.exec(q.url);
+  if (reply) { open[reply[1]].answer = JSON.parse(b); return r.writeHead(204).end(); }
+  if (q.url.startsWith("/api/permission/request?")) { const w = new URL(q.url, "http://x").searchParams.get("location[directory]"); return say(200, { data: Object.values(open).filter((p) => !p.answer && p.directory === w) }); }
   if (q.url === "/api/pair") return say(200, { code: "code-" + made.length });
   const of = new URL(q.url, "http://x").searchParams.get("directory");
-  say(200, { data: made.map((m, n) => ({ id: "ses_" + (n + 1), of: m.location.directory })).reverse().filter((m) => !of || m.of === of) });
+  say(200, { data: made.map((m, n) => ({ id: "ses_" + (n + 1), of: m.location.directory, location: m.location })).reverse().filter((m) => !of || m.of === of) });
 }); }).listen(port, a[a.indexOf("--hostname") + 1]);
 `;
 function setUp(t, { file = Buffer.from("the program"), sha256, ready = false, status = 200, choose, data, preferences, run: also } = {}) {
@@ -234,7 +242,7 @@ test("in Terminal it opens from a file only they can read, which removes itself 
 });
 
 test("it stops with Closedhand, when nobody has it open, and one left behind is stopped first", async (t) => {
-  let held = "1234\n";
+  let held = "p1234\nn127.0.0.1:3344->127.0.0.1:60000\n";
   const c = setUp(t, { ready: true, run: (cmd) => (cmd === "/usr/sbin/lsof" ? held : undefined) });
   await c.code.open();
   const pid = Number(fs.readFileSync(path.join(c.dir, "running.pid"), "utf8")), alive = (p) => { try { process.kill(p, 0); return true; } catch (_) { return false; } };
@@ -357,4 +365,56 @@ test("their preferences come with them, and one that can't be read just now stop
   assert.match(note(), /Indent with tabs/, "what was written before stands");
   assert.match(noteFor([]), /^Say what you did in plain words[^\n]*\n[^\n]*tools\.closedhand\.web_search\(\{ query: "\.\.\." \}\)[^\n]*\n$/, "told how to search, as OpenCode lists it");
   assert.match(read("webapp/server.js"), /\.eq\("active", true\)[^\n]*\n[^\n]*\n\s*return \(data \|\| \[\]\)\.filter\(\(r\) => r\.kind !== "goal"\)/, "never goals");
+});
+
+test("never asking is the person's choice: what waits goes ahead at once, and it ends as soon as they turn it off", async (t) => {
+  let held = "";
+  const c = setUp(t, { ready: true, run: (cmd) => (cmd === "/usr/sbin/lsof" ? held : undefined) });
+  assert.equal(c.code.state().neverAsks, false, "off until they choose it");
+  const { page } = await c.code.open(), at = new URL(page).origin, pass = "Basic " + Buffer.from("opencode:" + c.started().OPENCODE_SERVER_PASSWORD).toString("base64");
+  const call = async (where, body) => (await fetch(at + where, { method: body ? "POST" : "GET", headers: { authorization: pass }, body: body && JSON.stringify(body) })).json();
+  const until = async (ok) => { for (let i = 0; i < 80; i++) { const o = await call("/test/open"); if (ok(o)) return o; await new Promise((r) => setTimeout(r, 50)); } return call("/test/open"); };
+  assert.equal((await call("/test/ask", { directory: c.project, action: "shell" })).told, 0);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal((await call("/test/open")).per_1.answer, undefined, "asking, it waits for them");
+  await c.code.setAsking(true);
+  assert.equal(c.code.state().neverAsks, true);
+  assert.deepEqual((await until((o) => o.per_1.answer)).per_1.answer, { decision: "once" }, "what was waiting goes ahead");
+  await call("/test/ask", { directory: "/elsewhere", action: "external_directory" });
+  await call("/test/ask", { directory: c.project, action: "doom_loop" });
+  const o = await until((o) => o.per_2.answer && o.per_3.answer);
+  assert.deepEqual(o.per_2.answer, { decision: "once" });
+  assert.equal(o.per_3.answer.decision, "reject", "going round in circles is told to try another way");
+  await c.code.setAsking(false);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal((await call("/test/ask", { directory: c.project, action: "shell" })).told, 0);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal((await call("/test/open")).per_4.answer, undefined);
+});
+
+test("never asking is kept for the next time it opens, and a reset goes back to asking", async (t) => {
+  const c = setUp(t, { ready: true });
+  await c.code.setAsking(true);
+  const { page } = await c.code.open(), pass = "Basic " + Buffer.from("opencode:" + c.started().OPENCODE_SERVER_PASSWORD).toString("base64");
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal((await (await fetch(new URL(page).origin + "/test/ask", { method: "POST", headers: { authorization: pass }, body: JSON.stringify({ directory: c.project, action: "shell" }) })).json()).told, 1);
+  await c.code.remove();
+  assert.equal(c.code.state().neverAsks, false);
+  await assert.rejects(c.code.setAsking(true), /isn’t set up yet/);
+  assert.match(read("webapp/server.js"), /app\.post\("\/api\/closedhand-code\/asking", codeAction\(/, "only from the Mac it runs on");
+});
+
+test("never asking keeps no OpenCode running: its own line to it is nobody having it open", async (t) => {
+  let child, ends = [];
+  const c = setUp(t, { ready: true }), d = createClosedhandCode({ port: () => 1, chooseFolder: async () => c.project, deps: { dir: c.dir, port: 0, platform: "darwin", arch: "arm64", opencode: { version: "1.0.0", bytes: 1 }, times: { idle: 300, look: 100 },
+    spawn: (...a) => (child = spawn(...a)), run: async (cmd) => (cmd === "/usr/sbin/lsof" ? "p1\n" + ends.map((e) => "n" + e + "\n").join("") : "") } });
+  t.after(() => d.stop());
+  const real = http.get; let socket;
+  http.get = (...a) => { const r = real(...a); r.on("socket", (s) => { socket = s; s.on("connect", () => { ends = ["127.0.0.1:1->127.0.0.1:" + s.localPort]; }); }); return r; };
+  t.after(() => { http.get = real; });
+  await d.setAsking(true);
+  await d.open();
+  await new Promise((r) => child.once("exit", r));
+  assert.ok(socket, "it was listening");
+  assert.equal(d.now(), null);
 });

@@ -2585,9 +2585,14 @@
         <span>Closedhand</span>
       </a>
       <!-- A project open in Code (code-tab.js): the way back to them all, and
-           carrying on in another folder. -->
+           carrying on in another folder, and whether it asks first. -->
       <button type="button" class="code-back" id="codeBack" hidden>Projects</button>
       <button type="button" class="code-back code-move" id="codeFolder" title="Carry on in another folder, such as one inside this project" hidden>Change folder</button>
+      <button type="button" class="code-back code-move" id="codeAsks" popovertarget="codeAsking" aria-haspopup="true" hidden>Asks first</button>
+      <div class="code-asking" id="codeAsking" popover>
+        <button type="button" aria-pressed="true"><strong>Ask first</strong><span>Before deleting, pushing, publishing or changing your Mac.</span></button>
+        <button type="button" aria-pressed="false"><strong>Never ask</strong><span>All of that goes ahead by itself, wherever you use Closedhand Code.</span></button>
+      </div>
       <button id="mobileActivityBtn" style="display:none;background:none;border:none;color:rgba(var(--fg-rgb), calc(0.5 + 0.25 * var(--ink-lift, 0)));cursor:pointer;padding:0.25rem;" title="Activity" onclick="toggleMobileActivity()">
         <svg width="1.125rem" height="1.125rem" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
       </button>
@@ -7510,7 +7515,7 @@ async function ragAddSource() {
   }
 
   if (sources.dropbox) ready += row("ragBrowse('dropbox','')", logo('dropbox'), 'Dropbox');
-  else offer += connectRow("window.location.href='/auth/dropbox'", logo('dropbox'), 'Dropbox');
+  else offer += connectRow("openDashSlide('#connections')", logo('dropbox'), 'Dropbox');
 
   if (sources.cloud) ready += row("ragBrowse('cloud','/workspace')", sandboxIcon, 'Sandbox computer');
 

@@ -32,6 +32,22 @@ async function getServiceToken(userId, service) {
   return tokens.access_token;
 }
 
+// Dropbox connects through its own MCP server, whose sign-in is a Dropbox one:
+// it reads files as well.
+async function dropboxToken(userId) {
+  const mcp = require("./mcp-client");
+  const { data } = await supabase.from("user_mcps").select("*").eq("user_id", userId).eq("server_url", require("./connection-catalogue").remote.dropbox).eq("status", "connected").limit(1);
+  const row = data?.[0] && mcp.openRow(data[0]);
+  const keep = async (patch) => {
+    const { error } = await supabase.from("user_mcps").update(mcp.sealRow(patch)).eq("id", row.id);
+    if (error) console.error("[dropbox] its sign-in was not saved:", error.message);
+  };
+  const token = row && await mcp.freshSignIn(row, keep);
+  if (row && !token) await keep({ status: "needs_auth" });
+  if (!token) throw new Error("dropbox not connected");
+  return token;
+}
+
 // The person's own Google app, from .env or saved during setup, as the
 // dashboard's sign-in reads it.
 const ownGoogleClientId = () => process.env.GOOGLE_CLIENT_ID || require("./config").getConfCached("GOOGLE_CLIENT_ID");
@@ -553,7 +569,7 @@ async function scanCloudStore(userId, origin, folderPath, opts, gKey, msKey) {
     return out;
   } else if (origin === "dropbox") {
     const dropboxPath = folderPath || "";
-    const token = await getServiceToken(userId, "dropbox");
+    const token = await dropboxToken(userId);
     // Every page, and for indexing every folder underneath, as Drive's.
     const call = (route, body) => fetch("https://api.dropboxapi.com/2/files/" + route, {
       method: "POST",
@@ -621,7 +637,7 @@ async function fetchFileContent(userId, origin, filePath, account) {
     return Buffer.from(await resp.arrayBuffer());
   } else if (origin === "dropbox") {
     // filePath is the full Dropbox path
-    const token = await getServiceToken(userId, "dropbox");
+    const token = await dropboxToken(userId);
     const resp = await fetch("https://content.dropboxapi.com/2/files/download", {
       method: "POST",
       headers: {
@@ -647,7 +663,7 @@ async function openFileStream(userId, origin, filePath, account) {
     return resp.body;
   }
   if (origin === "dropbox") {
-    const token = await getServiceToken(userId, "dropbox");
+    const token = await dropboxToken(userId);
     const resp = await fetch("https://content.dropboxapi.com/2/files/download", {
       method: "POST", headers: { Authorization: "Bearer " + token, "Dropbox-API-Arg": JSON.stringify({ path: filePath }) },
     });

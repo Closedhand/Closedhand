@@ -68,9 +68,41 @@ function row(refresh) {
 
   await t("a sign-in also asks for what the company's own API needs, once", async () => {
     let sent = null;
-    const provider = mcp.makeOAuthProvider(row(null), { alsoAsk: ["files.write", "books"], onRedirect: (u) => { sent = new URL(u); }, save: async () => {} });
+    const provider = mcp.makeOAuthProvider(row(null), { signIn: { alsoAsk: ["files.write", "books"] }, onRedirect: (u) => { sent = new URL(u); }, save: async () => {} });
     provider.redirectToAuthorization(new URL("https://login.example-books.test/authorize?client_id=c&scope=offline_access%20books"));
     assert.strictEqual(sent.searchParams.get("scope"), "offline_access books files.write");
+  });
+
+  await t("a sign-in can ask only for what the person's app has, and say what else the page wants", async () => {
+    let sent = null;
+    const provider = mcp.makeOAuthProvider(row(null), { signIn: { ask: ["ads_read"], params: { token_access_type: "offline" } }, onRedirect: (u) => { sent = new URL(u); }, save: async () => {} });
+    provider.redirectToAuthorization(new URL("https://login.example-books.test/authorize?client_id=c&scope=ads_read%20pages"));
+    assert.strictEqual(sent.searchParams.get("scope"), "ads_read");
+    assert.strictEqual(sent.searchParams.get("token_access_type"), "offline");
+  });
+
+  await t("a sign-in by code renews with no secret, and one refused with a 200 ends as needing signing in", async () => {
+    const http = require("http");
+    let answer, asked = [];
+    const server = http.createServer((q, r) => { let b = ""; q.on("data", (d) => (b += d)).on("end", () => {
+      const base = "http://127.0.0.1:" + server.address().port, say = (s, o, h) => { r.writeHead(s, { "content-type": "application/json", ...h }); r.end(JSON.stringify(o)); };
+      if (q.url.startsWith("/.well-known/oauth-protected-resource")) return say(200, { resource: base + "/mcp/", authorization_servers: [base + "/login/oauth"] });
+      if (q.url.startsWith("/.well-known/oauth-authorization-server")) return say(200, { issuer: base + "/login/oauth", authorization_endpoint: base + "/authorize", token_endpoint: base + "/token", response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"], code_challenge_methods_supported: ["S256"] });
+      if (q.url === "/token") { asked.push({ form: Object.fromEntries(new URLSearchParams(b)), auth: q.headers.authorization }); return say(200, answer); }
+      say(401, {}, { "www-authenticate": `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource/mcp/"` });
+    }); });
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    const old = () => ({ id: "r1", name: "GitHub", server_url: `http://127.0.0.1:${server.address().port}/mcp/`, transport: "http", auth_type: "oauth", auth_token: "old", oauth_refresh_token: "ghr-1", oauth_client_id: "public-app", oauth_client_secret: null, oauth_token_expiry: Date.now() - 1000 });
+    try {
+      answer = { access_token: "new", refresh_token: "ghr-2", expires_in: 28800, token_type: "bearer", scope: "repo" };
+      let saved = {};
+      assert.strictEqual(await mcp.freshSignIn(old(), async (p) => Object.assign(saved, p)), "new");
+      assert.strictEqual(saved.oauth_refresh_token, "ghr-2", "the next one is kept: each works once");
+      assert.deepStrictEqual([asked[0].form.grant_type, asked[0].form.client_id, asked[0].form.client_secret, asked[0].auth], ["refresh_token", "public-app", undefined, undefined]);
+      answer = { error: "bad_refresh_token", error_description: "The refresh token passed is incorrect or expired." };
+      assert.strictEqual(await mcp.freshSignIn(old(), async () => {}), null);
+      await assert.rejects(mcp.openClient(old(), { save: async () => {}, connectTimeoutMs: 5000 }), (e) => e.needsAuth === true, "a tool call is told the same");
+    } finally { server.closeAllConnections(); server.close(); }
   });
 
   await t("files go both ways over a request", async () => {

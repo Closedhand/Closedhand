@@ -2470,6 +2470,7 @@ const codeIncluded = async () => {
 app.post("/api/closedhand-code/download", codeAction(async () => { await codeIncluded(); closedhandCode.download(); }));
 app.post("/api/closedhand-code/open", codeAction(async ({ folder, terminal, from }) => { await codeIncluded(); return closedhandCode.open({ known: typeof folder === "string" ? folder : "", terminal: terminal === true, from: typeof from === "string" ? from : "" }); }));
 app.post("/api/closedhand-code/forget", codeAction(async ({ folder }) => closedhandCode.forget(folder)));
+app.post("/api/closedhand-code/asking", codeAction(async ({ never }) => closedhandCode.setAsking(never === true)));
 app.delete("/api/closedhand-code", codeAction(async () => { await closedhandCode.remove(); codePhones.cutAll(); }));
 app.post("/api/closedhand-code/phone", codeAction(async () => {
   await codeIncluded();
@@ -2908,7 +2909,7 @@ async function mcpOpenForDiscovery(row, { allowOAuth, state, callback } = {}) {
       redirectUrl: callback || await connectionCatalogue.mcpCallback(row),
       state,
       oauth: !!allowOAuth,
-      alsoAsk: connectionCatalogue.alsoAsk(row.server_url),
+      signIn: connectionCatalogue.signInNeeds(row.server_url),
       onRedirect: (u) => { redirectUrl = u; },
       save: async (patch) => { Object.assign(row, patch); if (row.id) { const { error } = await supabase.from("user_mcps").update(mcpClient.sealRow(patch)).eq("id", row.id); if (error) console.error("[mcp] save failed:", error.message); } },
       saveVerifier: async (v) => { row.oauth_code_verifier = v; },
@@ -3157,10 +3158,15 @@ async function connectMcpHandler(req, res) {
       try {
         opened = await mcpOpenForDiscovery(row, { allowOAuth: row.transport !== "stdio" && !row.auth_token, state, callback });
       } catch (e) {
+        // A company that signs people in by code, through Closedhand's own app
+        // there (code-sign-in.js). An app or key of the person's own, sent
+        // with the request, still goes its own way.
+        const byCode = e.needsAuth && !row.auth_token && !row.oauth_client_id && require("./code-sign-in").offer(row.server_url);
+        if (byCode) return res.json({ sign_in_code: byCode });
         if (e.needsAuth && e.redirectUrl) {
           // Off to the provider. Everything the callback needs rides in the state.
           oauthStates.set(state, { flow: "mcp-oauth", userId, row: { ...row, auth_type: "oauth" }, name: row.name || null, callback, created: Date.now() });
-          return res.json({ auth_required: true, redirect_url: e.redirectUrl, server_url: row.server_url });
+          return res.json({ auth_required: true, redirect_url: e.redirectUrl, server_url: row.server_url, name: connectionCatalogue.knownName(row.server_url) || connectionCatalogue.hostName(row.server_url) });
         }
         if (e.needsAuth) {
           // The server signs people in but would not let Closedhand register
@@ -3173,7 +3179,7 @@ async function connectMcpHandler(req, res) {
             own_app: published ? await connectionCatalogue.ownApp(row.server_url, published) : null,
             // Said plainly, with where to get what it asks for.
             message: published
-              ? `${connectionCatalogue.hostName(row.server_url)} signs you in through an app you make with it. Use your own app, or paste a key if it gave you one.`
+              ? null
               : `${connectionCatalogue.hostName(row.server_url)} asks for a key before it will connect. Paste the API key or access token it gives you, usually found in its developer or API settings.`,
           });
         }
@@ -3406,6 +3412,31 @@ const MCP_SIGN_IN_PROBLEMS = {
 };
 const mcpSignInFailed = (res, problem) => res.redirect("/dashboard?mcp_error=" + encodeURIComponent(MCP_SIGN_IN_PROBLEMS[problem] || problem));
 
+// A server just signed in to, by page or by code: opened for real, looked
+// over and saved. { saved }, or { blocked } with why.
+async function mcpFinishSignIn(userId, row, { state, callback, name } = {}) {
+  const opened = await mcpOpenForDiscovery(row, { allowOAuth: true, state, callback });
+  try {
+    const { found, verdict } = await mcpDiscoverAndScan(opened.client, row, false);
+    if (verdict && verdict.blocked) return { blocked: verdict.scan.summary };
+    if (verdict && verdict.needs_confirmation) {
+      // Nothing can be asked mid-sign-in; connect and say what was found.
+      console.log(`[security-scan] Warning for OAuth MCP "${row.name || mcpHost(row.server_url)}":`, verdict.scan.findings);
+    }
+    const saved = await mcpSaveRow(userId, row, found, opened.transportKind, name);
+    console.log(`MCP OAuth connected: ${saved.name} for user ${String(userId).substring(0, 8)}`);
+    return { saved };
+  } finally {
+    await mcpClient.closeQuietly(opened.client, opened.transport);
+  }
+}
+
+require("./code-sign-in").register(app, {
+  userId: getUserIdFromRequest,
+  permissions: async (serverUrl) => connectionCatalogue.scopesOf(await mcpClient.oauthMetadata(serverUrl)),
+  finish: (userId, row) => mcpFinishSignIn(userId, row),
+});
+
 // MCP OAuth callback (must be BEFORE /auth/:service/callback to avoid conflict)
 app.get("/auth/mcp-oauth/callback", async (req, res) => {
   const { code, error, state } = req.query;
@@ -3416,7 +3447,6 @@ app.get("/auth/mcp-oauth/callback", async (req, res) => {
   const pending = consumeOAuthState(state);
   if (!pending || pending.flow !== "mcp-oauth" || !pending.row) return mcpSignInFailed(res, "expired");
   const row = pending.row;
-  let opened = null;
   let swapped = false;
   try {
     // Finish the code exchange through the SDK, with the verifier and client
@@ -3432,23 +3462,14 @@ app.get("/auth/mcp-oauth/callback", async (req, res) => {
     await mcpClient.closeQuietly(null, finisher);
     row.auth_type = "oauth";
 
-    opened = await mcpOpenForDiscovery(row, { allowOAuth: true, state, callback: pending.callback });
-    const { found, verdict } = await mcpDiscoverAndScan(opened.client, row, false);
-    if (verdict && verdict.blocked) return mcpSignInFailed(res, "Blocked: " + verdict.scan.summary);
-    if (verdict && verdict.needs_confirmation) {
-      // Nothing can be asked mid-redirect; connect and say what was found.
-      console.log(`[security-scan] Warning for OAuth MCP "${row.name || mcpHost(row.server_url)}":`, verdict.scan.findings);
-    }
-    const saved = await mcpSaveRow(pending.userId, row, found, opened.transportKind, pending.name);
-    console.log(`MCP OAuth connected: ${saved.name} for user ${String(pending.userId).substring(0, 8)}`);
+    const { saved, blocked } = await mcpFinishSignIn(pending.userId, row, { state, callback: pending.callback, name: pending.name });
+    if (blocked) return mcpSignInFailed(res, "Blocked: " + blocked);
     res.redirect("/dashboard?mcp_connected=" + encodeURIComponent(saved.name) + (saved.voice_new || saved.jobs_new?.length ? "&mcp_new=" + saved.id : ""));
   } catch (e) {
     console.error("MCP OAuth callback error:", e);
     // Turned down at the swap of the code for a sign-in, with an app the
     // person made: the client ID or secret they pasted is the likely cause.
     mcpSignInFailed(res, !swapped && row.installed_via === "own_app" ? "own_app" : "failed");
-  } finally {
-    if (opened) await mcpClient.closeQuietly(opened.client, opened.transport);
   }
 });
 
@@ -6272,13 +6293,20 @@ async function mcpCheckRow(userId, id, { reauth, elsewhere } = {}) {
   try {
     opened = await mcpOpenForDiscovery(mcp, { allowOAuth: reauth && mcp.transport !== "stdio", state, callback });
   } catch (e) {
+    // Signing in again by code, where that is how it was signed in.
+    const byCode = e.needsAuth && reauth && mcp.installed_via !== "own_app" && require("./code-sign-in").offer(mcp.server_url);
+    if (byCode) return { status: 200, body: { needs_reauth: true, sign_in_code: byCode } };
     if (e.needsAuth && e.redirectUrl && reauth) {
       oauthStates.set(state, { flow: "mcp-oauth", userId, row: { ...mcp, auth_type: "oauth" }, name: mcp.name, callback, created: Date.now() });
       return { status: 200, body: { needs_reauth: true, redirect_url: e.redirectUrl } };
     }
     const { error: e2 } = await supabase.from("user_mcps").update({ status: e.needsAuth ? "needs_auth" : "error" }).eq("id", id).eq("user_id", userId);
     if (e2) console.error("[mcp] status update failed:", e2.message);
-    return { status: 200, body: { success: false, needs_reauth: !!e.needsAuth, error: e.message } };
+    // No page to sign in on: it takes an app of the person's own, or a key.
+    const published = e.needsAuth && reauth && !e.wantsKey ? await mcpClient.oauthMetadata(mcp.server_url) : null;
+    if (!e.needsAuth) console.error(`[mcp] ${mcp.name} did not open:`, e.message);
+    return { status: 200, body: { success: false, needs_reauth: !!e.needsAuth, own_app: published ? await connectionCatalogue.ownApp(mcp.server_url, published) : null,
+      error: e.needsAuth ? `${mcp.name} needs signing in again.` : mcpClient.publicConnectionError(e) } };
   }
   try {
     const found = await mcpClient.discover(opened.client);
@@ -7646,6 +7674,8 @@ app.get("/api/rag/available-sources", async (req, res) => {
     const { data } = await supabase.from("connections").select("service, metadata").eq("user_id", userId);
     const connected = (data || []).map(c => c.service);
     const sandbox = await getSandboxInfo(userId).catch(() => null);
+    // Dropbox's own MCP server is how it connects, and its sign-in reads files.
+    const { data: dropbox } = await supabase.from("user_mcps").select("id").eq("user_id", userId).eq("server_url", require("./connection-catalogue").remote.dropbox).eq("status", "connected").limit(1);
     const accountsFor = (prefix) => (data || [])
       .filter(c => c.service === prefix || c.service.startsWith(prefix + "_extra_"))
       .map(c => ({ account: c.service, email: c.metadata?.email || "", primary: c.service === prefix }));
@@ -7656,7 +7686,7 @@ app.get("/api/rag/available-sources", async (req, res) => {
     res.json({
       gdrive: connected.includes("google"),
       onedrive: connected.includes("microsoft"),
-      dropbox: connected.includes("dropbox"),
+      dropbox: !!dropbox?.length,
       cloud: !!sandbox,
       bridge: !!process.env.CLOSEDHAND_DESKTOP || !!process.env.CLOSEDHAND_WINDOWS_APP || !!(live && live.readyState === 1) || paired?.status === "connected",
       gdriveAccounts: accountsFor("google"),
