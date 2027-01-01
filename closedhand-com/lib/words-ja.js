@@ -48,8 +48,8 @@ module.exports = {
   'Ask anything…': '何でも聞いてください…',
   'Your question': '質問',
   'Send': '送信',
-  '<1>Start here or download on a computer</1>Here you can chat and make pictures. Once downloaded, Closedhand remembers, works across your email, files and apps and gets things done, even when you message from this phone.':
-    '<1>ここで始めるか、¦パソコンでダウンロード</1>ここでは¦チャットと¦画像作成が¦できます。¦ダウンロードすると、¦Closedhandは¦やり取りを¦覚え、¦メールや¦ファイル、¦アプリを¦まとめて扱い、¦用事を¦こなします。¦このスマートフォンから¦頼むだけでも¦動きます。',
+  '<1>Start here or download on a computer</1>Here you can chat and make pictures. Once downloaded, Closedhand remembers, works across your email, files and apps, builds software and gets things done, even when you message from this phone.':
+    '<1>ここで始めるか、¦パソコンでダウンロード</1>ここでは¦チャットと¦画像作成が¦できます。¦ダウンロードすると、¦Closedhandは¦やり取りを¦覚え、¦メールや¦ファイル、¦アプリを¦まとめて扱い、¦ソフトウェアも¦作り、¦用事を¦こなします。¦このスマートフォンから¦頼むだけでも¦動きます。',
   'Your free trial covers both.': 'どちらも¦無料トライアルに¦含まれます。',
   'Or send yourself the link': 'または自分にリンクを送る',
   'Download free for Mac': 'Mac版を無料ダウンロード',
