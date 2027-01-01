@@ -43,6 +43,18 @@ test("a read that fails leaves the note off, never the message", async () => {
   assert.equal((await followNotes([{ type: "event", data: {} }, null], read([]))).size, 0);
 });
 
+test("in a group, a talk they took no part in says who it is between and who else you could be", async () => {
+  const m = (n, sender, min, text) => ({ type: "message", external_id: n, data: { chat: "9@g.us", sender, text, date: new Date(Date.UTC(2026, 0, 9, 12, min)).toISOString() } });
+  const talk = [m("old", "Connie", -900, "nice one"), m("me1", "me", -600, "great night"), m("a", "Rory", 0, "We on for Saturday?"), m("b", "Callum", 1, "Yeah"), m("c", "Callum", 5, "Would an early one work for you both?")];
+  const noted = async (rows, all) => { const n = await followNotes(rows, async () => [...all].reverse()); return rows.map((r) => n.get(r)); };
+  const [first, last] = await noted([talk[2], talk[4]], talk);
+  for (const x of [first, last]) assert.match(x, /^a talk between (Rory and Callum|Callum and Rory) that they have taken no part in; "you" in it is one of those talking or the others in the group \(Connie\), and is them only where their name is used/);
+  const joined = [...talk, m("me2", "me", 6, "early is good"), m("d", "Callum", 7, "Great, 3 then?")];
+  assert.doesNotMatch((await noted([joined.at(-1)], joined))[0], /a talk between/, "theirs once they wrote in it");
+  const quoted = m("q", "Rory", 400, '[replying to a message from me: "great night"]\nCan you send the photos?');
+  assert.equal((await noted([quoted], [...talk, quoted]))[0], undefined, "nor when it answers what they wrote");
+});
+
 test("someone who is their dad is shown as that, and only when one person fits", () => {
   const known = people.build({ facts: { "family-father": { value: "Sam's father is Rowan.", category: "person", subject: "Rowan" } }, userName: "Sam" });
   assert.equal(withRelation(bowl, known).data.sender, "Rowan, your dad");

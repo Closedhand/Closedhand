@@ -1556,3 +1556,17 @@ test("work done outside a turn reads the person's settings for their LLM", () =>
     assert.doesNotMatch(body, /getInternalClient/, name);
   }
 });
+
+// A shop's second customer ordered the same goods and the order went into the
+// first one's project, first as mail, then as Pulse's own message about it.
+test("whose order it is decides, wherever something is put in a project, and Pulse's messages are sorted the same way", async () => {
+  const src = read("lib/projects.js");
+  for (const name of ["whichProject", "pickAbout", "itsPartOnly", "updateFromTurn", "sortNews", "followOne"]) {
+    const at = src.indexOf(`async function ${name}(`), body = src.slice(at, src.indexOf("\n}\n", at));
+    assert.match(body, /\$\{WHOSE\}/, name);
+  }
+  assert.match(src.slice(src.indexOf("async function projectOfNews("), src.indexOf("async function followOne(")), /await sortNews\(userId, active, \[text\]\)/, "one question, whatever is being put in a project");
+  const pulse = read("lib/pulse.js");
+  assert.match(pulse, /const projectOf = \(mark, text, items\) => \(mark \? require\("\.\/projects"\)\.projectOfNews\(userId, /);
+  assert.match(pulse, /const project = await projectOf\(mark, text, items\);/);
+});

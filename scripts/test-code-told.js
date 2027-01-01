@@ -9,6 +9,9 @@ const stub = (f, exports) => { const id = require.resolve(at(f)); require.cache[
 const talk = [];
 stub("lib/storage.js", { saveStore() {} });
 stub("lib/conversation.js", { getConversation: () => talk });
+// Both need the packages, which GitHub's checks run without.
+stub("lib/tools/handlers.js", {});
+stub("lib/mcp.js", {});
 const told = require(at("lib/code-told.js")), ctx = require(at("lib/context.js")), open = require(at("lib/open-questions.js"));
 const ME = "user-1";
 const PUSH = { what: "asks", kind: "permission", id: "per_1", session: "ses_1", project: "Shop", title: "Add a basket", action: "shell", resources: ["git push origin main"] };

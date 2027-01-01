@@ -95,7 +95,7 @@ test('Pulse: the person\'s main LLM notices, over new, coming and open, looking 
   assert.match(pulse, /const ask = async \(system, content, purpose = "pulse_notice"\) => \{\n\s*const \{ client, model \} = require\("\.\/llm"\)\.getUserLLMClient\(userId, store\);/);
   assert.doesNotMatch(pulse, /cheapChat/, 'no small model for the judgement');
   assert.match(pulse, /const about = \[require\("\.\/facts-prose"\)\.factsProse\(store\.facts, \{ handles: false \}\), people\.contactLine\(\), require\("\.\/location"\)\.locationLine\(store\.location\)\]\.filter\(Boolean\)\.join\("\\n"\);/);
-  assert.match(pulse, /items: triageItems, waiting: waitingItems, sent: sentItems, coming: comingItems, open: openItems, world: worldItems, paying: payingItems, level, goals, known: knownLines,\n\s*about, now: timeContext\.timeBlock\(store\), ask,/);
+  assert.match(pulse, /items: triageItems, waiting: waitingItems, groups: groupItems, sent: sentItems, coming: comingItems, open: openItems, world: worldItems, paying: payingItems, level, goals, known: knownLines,\n\s*about, now: timeContext\.timeBlock\(store\), ask,/);
   assert.match(pulse, /\.gte\("received_at", new Date\(\)\.toISOString\(\)\)\.lte\("received_at", new Date\(Date\.now\(\) \+ 7 \* 86400000\)\.toISOString\(\)\)/, 'the next seven days, from any connection');
   assert.match(pulse, /const LOOK_EVERY_H = \{ low: 12, medium: 4, high: 2 \};/);
   assert.match(pulse, /if \(realEmails\.length === 0 && otherItems\.length === 0 && !world\.length && !enteringSoon && !lookDue\) \{/);
@@ -148,14 +148,14 @@ test('a message from a group they have never written in is marked, waits on nobo
   const quiet = await facts.quietGroups([group, spoken, person, group], async (chat) => { asked.push(chat); return chat === spoken.data.chat; });
   assert.deepEqual(asked, [group.data.chat, spoken.data.chat], 'each group once, and never a chat with one person');
   assert.equal(facts.groupNote(group, quiet), 'a group they have never written in');
-  assert.equal(facts.groupNote(spoken, quiet), '');
+  assert.equal(facts.groupNote(spoken, quiet), 'said in a group');
   assert.equal(facts.groupNote(person, quiet), '');
   let system = '';
   await notice({ items, level: 'medium', ask: async (s) => { system = s; return '{"pulse":false,"flagged":[]}'; } });
   assert.match(system, /A message marked as from a group they have never written in is the same: it went to everyone in the group, and that they never take part there is their choice, not something they missed/);
   assert.match(pulse, /const quiet = await facts\.quietGroups\(\[\.\.\.otherItems, \.\.\.waitingAll\], require\("\.\/waiting-on"\)\.wroteIn\(supabase, userId\)\)/);
-  assert.match(pulse, /const waitingRows = waitingAll\.filter\(\(r\) => !facts\.groupNote\(r, quiet\) && !resting\(userId, r\)\)\.slice\(0, 20\);/, 'never among the conversations waiting on them');
-  assert.match(pulse, /const replyOf = \(r\) => \(facts\.groupNote\(r, quiet\) \? "" : facts\.replyNote\(r, wrote\)\);/, 'and never said to be unanswered');
+  assert.match(pulse, /const unanswered = waitingAll\.filter\(\(r\) => !facts\.neverWrote\(r, quiet\) && !resting\(userId, r\)\);\n\s*const waitingRows = unanswered\.filter\(\(r\) => !facts\.isGroup\(r\)\)\.slice\(0, 20\), groupRows = unanswered\.filter\(facts\.isGroup\)\.slice\(0, 10\);/, 'never among the conversations waiting on them');
+  assert.match(pulse, /const replyOf = \(r\) => \(facts\.neverWrote\(r, quiet\) \? "" : facts\.replyNote\(r, wrote\)\);/, 'and never said to be unanswered');
   assert.match(fs.readFileSync(path.join(__dirname, "..", "lib", "waiting-on.js"), "utf8"), /\.eq\("data->>chat", chat\)\.eq\("data->>sender", "me"\)\.limit\(1\);/);
   assert.match(pulse, /noted\(line\(r\), follows\.get\(r\), facts\.groupNote\(r, quiet\), replyOf\(r\)\)/);
   assert.match(pulse, /: line\(r\), follows\.get\(r\), replyOf\(r\)\)\);/);

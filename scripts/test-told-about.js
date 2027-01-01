@@ -333,7 +333,7 @@ test("a nudge resting on what they sent is read with what the chat said after it
   assert.match(await since.forRows("u1", [waRow("wa-2", "2026-11-18T11:30:00.000Z", "me", "x")], null, { supabase: db }), /I renewed it this morning/, "the reply after their own message");
   const pulse = read("lib/pulse.js");
   assert.match(pulse, /const sentRows = \[\.\.\.\(mine \|\| \[\]\)\.slice\(0, 40\), \.\.\.sentMail\.slice\(0, 20\)\];\n\s*const sentLines = sentRows\.map\(/, "one line for each row they sent, in the same order");
-  assert.match(pulse, /waitingItems = cite\(waitingLines\), sentFirst = n \+ 1, sentItems = cite\(sentLines\);/, "numbered from where their lines start");
+  assert.match(pulse, /waitingItems = cite\(waitingLines\), groupItems = cite\(groupLines\), sentFirst = n \+ 1, sentItems = cite\(sentLines\);/, "numbered from where their lines start");
   assert.match(pulse, /const citedRows = \[\.\.\.cited\]\.map\(\(k\) => numbered\[k - 1\] \|\| sentRows\[k - sentFirst\]\)\.filter\(Boolean\);/);
   assert.match(pulse, /const citedChats = \[\.\.\.new Set\(citedRows\.filter\(\(r\) => r\.type === "message" && r\.data\?\.chat\)/, "the writer reads the chat they wrote in");
   assert.match(pulse, /\.\.\.sentLines\.map\(\(\) => null\)/, "what they sent stays out of what is told and drafted from");

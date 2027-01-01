@@ -118,11 +118,23 @@ test("one look: who waits on them, newest first, their drafts and the calendar",
   assert.equal(wide.range_used, "conversations and drafts from the last 30 days", "at most a month");
 });
 
+test("a group's last word is shown apart, never as waiting on them", async () => {
+  const db = world();
+  db.data_cache.push(msg("g0", "four@g.us", "me", 90, "great night"), msg("g1", "four@g.us", "Callum", 3, "Would an early one work for you both?"));
+  const log = console.log; console.log = () => {};
+  const got = await w.waitingOn("u1", { now: NOW, db: fakeDb(db), calendar: async () => ({}) }).finally(() => { console.log = log; });
+  assert.deepEqual(got.waiting_on_you.map((x) => x.id), ["m1", "ines"]);
+  assert.deepEqual(got.last_said_in_groups.groups.map((x) => x.id), ["g1"]);
+  assert.match(got.last_said_in_groups.read_as, /waits on the person only when it names them or answers something they wrote/);
+  const facts = require("../lib/pulse-facts");
+  assert.equal(facts.replyNote(db.data_cache.at(-1), facts.lastWritten({ mine: [db.data_cache.at(-2)], sentMail: [] }), NOW), "", "silence in a group is not said to be a wait");
+});
+
 test("the log says how many wait and from where, never who", async () => {
   const lines = [], log = console.log;
   console.log = (line) => lines.push(String(line));
   try { await w.waitingOn("u1", { now: NOW, db: fakeDb(world()), calendar: async () => ({}) }); } finally { console.log = log; }
-  assert.deepEqual(lines, ["[waiting] 2 waiting (whatsapp 1, gmail 1), 1 left out as groups they never write in, 1 unsent drafts"]);
+  assert.deepEqual(lines, ["[waiting] 2 waiting (whatsapp 1, gmail 1), 0 groups apart, 1 left out as groups they never write in, 1 unsent drafts"]);
 });
 
 test("a calendar that can't be read leaves the rest of the look", async () => {

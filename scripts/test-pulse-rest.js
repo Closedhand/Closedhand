@@ -25,7 +25,7 @@ test("a held-back message's items rest for 12 hours; new items do not", () => {
   assert.equal(pulse._resting("u-rest", waiting, t0 + pulse.REST_MS + 1), false, "back after half a day");
   assert.equal(pulse._resting("u-other", waiting, t0 + 60000), false, "one person's rest is theirs alone");
   const src = fs.readFileSync(path.join(__dirname, "..", "lib", "pulse.js"), "utf8");
-  assert.match(src, /const waitingRows = waitingAll\.filter\(\(r\) => !facts\.groupNote\(r, quiet\) && !resting\(userId, r\)\)\.slice\(0, 20\);/);
+  assert.match(src, /const unanswered = waitingAll\.filter\(\(r\) => !facts\.neverWrote\(r, quiet\) && !resting\(userId, r\)\);/);
   assert.match(src, /&& !resting\(userId, r\)\);\n/, "what is coming up rests too");
   assert.equal((src.match(/if \(!sent && heldRows\.length\) rest\(userId, heldRows\);/g) || []).length, 2, "after either way of writing, only when nothing was sent");
   assert.match(src, /heldRows\.push\(\.\.\.verdict\.flagged\.flatMap\(citedNumbers\)/, "what the held-back message was about");
