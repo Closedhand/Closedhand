@@ -1,0 +1,33 @@
+/* The benchmark page's results table: the home page's comparison table
+   (feat-table) in its reading-page form, numbers lined up, Closedhand's
+   column in the accent that stands for Closedhand. */
+.scores-wrap { margin: 2.25rem 0 1rem; border: 1px solid rgba(var(--fg-rgb),0.12); border-radius: 1rem; background: rgba(var(--raised-rgb),0.7); overflow-x: auto; }
+.scores { width: 100%; border-collapse: collapse; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.scores caption { caption-side: bottom; padding: .875rem 1.25rem 1rem; text-align: left; font-size: .875rem; color: var(--dim); border-top: 1px solid rgba(var(--fg-rgb),0.08); }
+.scores th, .scores td { padding: .875rem 1.25rem; border-bottom: 1px solid rgba(var(--fg-rgb),0.06); text-align: right; vertical-align: top; }
+.scores thead th { font-family: var(--font-brand); font-variation-settings: 'SOFT' 30; font-weight: 500; font-size: 1.0625rem; letter-spacing: -0.01em; color: var(--muted); border-bottom: 1px solid rgba(var(--fg-rgb),0.1); background: rgba(var(--raised-rgb),0.8); white-space: nowrap; }
+.scores thead th:first-child, .scores tbody th, .scores tfoot th { text-align: left; }
+.scores thead th.ours { color: var(--accent); border-bottom: 2px solid rgba(var(--accent-strong-rgb),0.4); }
+.scores tbody th { font-weight: 500; color: var(--fg); }
+.scores thead th:first-child { width: 44%; }
+.scores tbody th span { display: block; margin-top: .125rem; font-size: .875rem; font-weight: 400; line-height: 1.45; color: var(--dim); }
+.scores td { color: var(--muted); }
+.scores td.ours { color: var(--fg); font-weight: 600; }
+.scores tfoot th, .scores tfoot td { border-bottom: none; border-top: 1px solid rgba(var(--fg-rgb),0.14); font-weight: 600; color: var(--fg); }
+.scores tfoot td { font-size: 1.1875rem; }
+.scores tfoot td:not(.ours) { font-weight: 500; color: var(--muted); }
+.scores tfoot td span { display: block; font-size: .8125rem; font-weight: 400; color: var(--dim); }
+@media (max-width: 600px) {
+  /* Four columns in a phone's width: tighter cells, smaller headings and
+     "Hermes" alone, so nothing scrolls sideways. */
+  .scores-wrap { margin-left: -.5rem; margin-right: -.5rem; }
+  .scores th, .scores td { padding: .75rem .375rem; }
+  .scores th:first-child { padding-left: .875rem; }
+  .scores td:last-child, .scores th:last-child { padding-right: .875rem; }
+  .scores thead th { font-size: .8125rem; letter-spacing: -0.02em; }
+  .scores thead .wide { display: none; }
+  .scores thead th:first-child { width: auto; }
+  .scores tbody th span { font-size: .8125rem; }
+  .scores tfoot td { font-size: 1.0625rem; }
+  .scores caption { padding-left: .875rem; padding-right: .875rem; }
+}

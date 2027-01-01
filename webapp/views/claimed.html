@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <script src="/theme.js"></script>
+  <title>Personal URL | Closedhand</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/fonts.css">
+  <link rel="stylesheet" href="/interface.css">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: var(--bg); color: rgba(var(--fg-rgb), calc(0.92 + 0.0736 * var(--ink-lift, 0)));
+      font-family: 'DM Sans', system-ui, sans-serif; font-size: 0.9375rem; line-height: 1.55;
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem 1rem;
+      -webkit-font-smoothing: antialiased;
+    }
+    [hidden] { display: none !important; }
+    .end { width: min(27rem, 100%); }
+    .end > .ch-brand { display: flex; margin-bottom: 2rem; }
+    h1 { font-family: 'Fraunces', Georgia, serif; font-size: 1.75rem; font-weight: 500; line-height: 1.2; margin-bottom: 0.875rem; }
+    .ch-lede { font-size: 1.0625rem; color: rgba(var(--fg-rgb), calc(0.8 + 0.16 * var(--ink-lift, 0))); }
+    .save-btn { margin-top: 1.5rem; }
+  </style>
+</head>
+<body>
+  <!-- The last moment of the window setup opened to claim the personal URL:
+       closedhand.com hands the code back here (pair.js), this hands it to
+       Closedhand, tells setup behind it and closes. Setup itself used to open
+       in this window to do that, which on a slow computer stood there for
+       seconds as a second setup page, and closing it lost the claim. -->
+  <main class="end">
+    <span class="ch-brand"><img src="/fist.png" alt=""><span>Closedhand</span></span>
+    <h1 id="title">Claiming your personal URL</h1>
+    <p class="ch-lede" id="line" role="status" aria-live="polite">This window closes by itself.</p>
+    <button class="save-btn" id="again" type="button" hidden>Try again</button>
+  </main>
+  <script>
+  (function () {
+    var $ = function (id) { return document.getElementById(id); };
+    var p = new URLSearchParams(location.hash.slice(1));
+    var code = p.get("claim") || "", state = p.get("state") || "";
+    // The code does not stay in the address.
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+
+    function claimed() {
+      try { new BroadcastChannel("closedhand-claim").postMessage("claimed"); } catch (e) { /* setup's own next check sees it */ }
+      $("title").textContent = "Personal URL claimed";
+      $("line").textContent = "You can close this window and carry on with setup.";
+      $("again").hidden = true;
+      // A moment for the message to leave before the window goes.
+      setTimeout(function () { window.close(); }, 60);
+    }
+    async function ask(path, body) {
+      var r = await fetch(path, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(45000) });
+      var answer = await r.json().catch(function () { return {}; });
+      if (!r.ok) throw Object.assign(new Error(answer.error || ""), { said: !!answer.error });
+      return answer;
+    }
+    async function claim() {
+      $("again").hidden = true;
+      $("title").textContent = "Claiming your personal URL";
+      $("line").textContent = "This window closes by itself.";
+      try { await ask("/api/phone/claim", { code: code, state: state }); return claimed(); }
+      catch (e) {
+        // Claimed all the same, when only the answer was lost on the way.
+        try { if ((await ask("/api/phone")).ownershipConfirmed) return claimed(); } catch (_) {}
+        $("title").textContent = "Not claimed yet";
+        $("line").textContent = e.said ? e.message : "Closedhand didn't answer in time.";
+        $("again").hidden = false;
+      }
+    }
+    $("again").addEventListener("click", claim);
+    // Without a code, closedhand.com had it claimed for this computer already.
+    if (/^[A-Za-z0-9]{6}$/.test(code)) claim(); else claimed();
+  })();
+  </script>
+</body>
+</html>

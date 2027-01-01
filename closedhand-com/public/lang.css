@@ -1,0 +1,18 @@
+/* Sent only with a page in a language other than English: letters the
+   brand's own fonts don't have, in the same two voices, and where its lines
+   may break. */
+html[lang="ja"] {
+  --font-ui: 'DM Sans', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Noto Sans JP', Meiryo, system-ui, sans-serif;
+  --font-body: var(--font-ui);
+  --font-brand: 'Fraunces', 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', 'Noto Serif CJK JP', serif;
+  --font-display: var(--font-brand);
+  line-break: strict;
+}
+html[lang="ja"] body { word-break: auto-phrase; }
+/* Headings break where their words say they may (¦ in the word list). */
+html[lang="ja"] :is(h1, h2, h3, th, .none-title, .recall-q, .recall-a, .hero-heading, .ch-lede, .feat-card-title, .first-steps-lead strong, .hero > p, .step-title) { word-break: keep-all; overflow-wrap: break-word; letter-spacing: 0; }
+html[lang="ja"] em { font-style: normal; }
+/* A button or a place in the bar along the top is one line, as in English. */
+html[lang="ja"] :is(header, .header, nav) :is(a, button) { white-space: nowrap; }
+/* Setup's hello: a greeting is twice the width it is in English. */
+html[lang="ja"] .hello-words { font-size: clamp(2.5rem, 10vw, 5.5rem); line-height: 1.25; }

@@ -1,0 +1,110 @@
+/* The chat on closedhand.com (views/chat.html): the page is the chat, as tall
+   as the screen that is left above a phone's keyboard (chat.js sets --seen),
+   with the box at its foot. */
+html.chatting, html.chatting body { height: 100%; overflow: hidden; }
+html.chatting body { min-height: 0; height: var(--seen, 100dvh); }
+.chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.chat-scroll { container-type: size; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1.25rem 1.25rem .5rem; display: flex; flex-direction: column; }
+.chat-hello { --s: clamp(7rem, 100cqh - 11rem, 22rem); margin: auto; padding: 0 0 1rem; width: 100%; max-width: 30rem; }
+.chat-hello.unlocking { --s: clamp(7rem, 100cqh - 29rem, 20rem); }
+/* The home page's fist and smoke ring with the apps asleep round it. Every
+   measure is a share of the scene, so a short screen has a smaller one. */
+.scene { position: relative; display: grid; place-items: center; height: var(--s); pointer-events: none; }
+.orb { position: relative; display: grid; place-items: center; width: calc(var(--s) * .6); aspect-ratio: 1; }
+.film { position: absolute; inset: 0; background: center / contain no-repeat url(/orb/smoke-poster.png); }
+html[data-theme="light"] .film { background-image: url(/orb/smoke-light-poster.png); }
+.film video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+.film.moving, html[data-theme="light"] .film.moving { background: none; }
+.film.moving video { opacity: 1; }
+.fist { background: var(--fg); -webkit-mask: url(/fist.png) center / contain no-repeat; mask: url(/fist.png) center / contain no-repeat; }
+.orb .fist { position: relative; width: 26%; aspect-ratio: 242 / 267; }
+.glow { position: absolute; inset: 8%; border-radius: 50%; background: radial-gradient(closest-side, rgba(var(--accent-soft-rgb),.42), rgba(var(--accent-soft-rgb),.13) 58%, rgba(var(--accent-soft-rgb),0)); opacity: 0; scale: .8; transition: opacity .9s ease, scale .9s ease; }
+.orbit { position: absolute; left: 50%; top: 50%; animation: turn 120s linear infinite; }
+.app { position: absolute; left: 0; top: 0; transform: rotate(var(--a)) translateY(calc(var(--s) * -.41)) rotate(calc(-1 * var(--a))); }
+.app i { display: block; width: calc(var(--s) * .085); height: calc(var(--s) * .085); margin: calc(var(--s) * -.0425); animation: turn 120s linear infinite reverse, bob calc(5s + var(--i) * .6s) ease-in-out calc(var(--i) * -1.7s) infinite; }
+.app img { --dim: 1.25; display: block; width: 100%; height: 100%; filter: grayscale(1) brightness(var(--dim)); opacity: .22; transition: filter .6s ease, opacity .6s ease; }
+html[data-theme="light"] .app img { --dim: .8; }
+html[data-theme="light"] :is(.app, .chat-offer) img[src*="/notion.svg"], html[data-theme="light"] .chat-offer img[src*="/github.svg"] { --dim: .11; }
+/* Unlocking: the fist grips, the smoke warms and the apps wake one by one. */
+.unlocking .glow { opacity: 1; scale: 1; transition-delay: .3s; }
+.unlocking .orb .fist { animation: grip .55s ease-out .15s; }
+.unlocking .app img { filter: none; opacity: 1; animation: wake .7s cubic-bezier(.2,.8,.2,1) calc(.35s + var(--i) * .16s) backwards; }
+html[data-theme="light"] .unlocking .app img[src*="/notion.svg"] { filter: brightness(.11); }
+@keyframes turn { to { transform: rotate(360deg); } }
+/* Each app floats on its own time as they all go slowly round. */
+@keyframes bob { 0%, 100% { translate: 0 calc(var(--s) * -.014); } 50% { translate: 0 calc(var(--s) * .014); } }
+@keyframes grip { 35% { scale: .86; } 70% { scale: 1.06; } }
+@keyframes wake { from { filter: grayscale(1) brightness(var(--dim)); opacity: .22; scale: .86; } 55% { scale: 1.16; } }
+.unlock .title { margin: clamp(1rem, 5cqh, 2.5rem) 0 .75rem; }
+.unlock .lede { max-width: 25rem; }
+.unlock .btn { display: flex; max-width: 22rem; margin: 1.75rem auto 0; }
+.unlock-fine { margin: .75rem auto 0; max-width: 22rem; font-size: .8125rem; line-height: 1.5; color: var(--muted); text-align: center; text-wrap: balance; white-space: pre-line; overflow-wrap: anywhere; }
+.unlock-later { display: block; margin: 1.375rem auto 0; padding: .5rem; border: 0; background: none; font: 400 .9375rem/1.4 var(--font-ui); color: var(--muted); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .25rem; cursor: pointer; }
+/* The free way with an LLM of their own: there for whoever looks for it. */
+.unlock-later.own { margin-top: .25rem; font-size: .8125rem; color: rgba(var(--fg-rgb),.55); text-decoration: none; }
+/* Theirs: what is left to do, in the order it is done. */
+.got-steps { list-style: none; counter-reset: step; display: grid; gap: .625rem; width: fit-content; max-width: 26rem; margin: 1.5rem auto 0; padding: 0; text-align: left; }
+.got-steps li { counter-increment: step; display: grid; grid-template-columns: 1.625rem 1fr; align-items: baseline; font-size: .9375rem; line-height: 1.5; overflow-wrap: anywhere; }
+.got-steps li::before { content: counter(step); font: 500 1.375rem/1 var(--font-brand); font-variation-settings: 'opsz' 48, 'SOFT' 30; color: var(--accent); }
+.got-steps:empty, .unlock :is(.lede, .btn, .unlock-later)[hidden] { display: none; }
+.got.coming .title { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .55; } }
+.unlock-later:hover { color: var(--fg); }
+.unlock-fine:empty { display: none; }
+/* The smallest phones: all of it in view at once. */
+@container (max-height: 34rem) {
+  .chat-hello.unlocking { --s: 6rem; padding-bottom: 0; }
+  .unlock .title { margin-top: 1.125rem; }
+  .unlock .btn, .got-steps { margin-top: .875rem; }
+  .unlock-later, .unlock-later.own { margin-top: .125rem; }
+  .unlock-fine { margin-top: .5rem; }
+}
+.chat.choosing .chat-thread, .chat.choosing .chat-foot { display: none; }
+.chat-hello .lede { margin-bottom: 0; text-wrap: balance; }
+.chat-thread { list-style: none; margin: 0 auto; padding: 0; width: 100%; max-width: 44rem; display: flex; flex-direction: column; gap: .5rem; }
+.chat-thread li { padding: .6875rem 1rem; font-size: 1rem; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; animation: chatIn .25s cubic-bezier(.16,1,.3,1); }
+.chat-thread.instant li { animation: none; }
+.chat-thread .user { align-self: flex-end; max-width: 80%; background: rgba(var(--accent-strong-rgb),.1); border: 1px solid rgba(var(--accent-strong-rgb),.15); border-radius: .875rem .875rem .25rem .875rem; }
+.chat-thread .bot { align-self: flex-start; max-width: 100%; background: rgba(var(--fg-rgb),.03); border: 1px solid rgba(var(--fg-rgb),.06); border-radius: .875rem .875rem .875rem .25rem; }
+.chat-thread .failed { color: var(--muted); }
+.chat-thread strong { font-weight: 600; }
+.chat-thread code { font: .875em/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: rgba(var(--fg-rgb),.07); border-radius: .25rem; padding: .1em .3em; }
+.chat-thread pre { margin: .5rem 0; padding: .75rem .875rem; overflow-x: auto; white-space: pre; background: rgba(var(--fg-rgb),.05); border-radius: .5rem; }
+.chat-thread pre code { background: none; padding: 0; }
+@keyframes chatIn { from { opacity: 0; transform: translateY(.375rem); } }
+
+.chat-foot { width: 100%; max-width: 46.5rem; margin: 0 auto; padding: .375rem 1.25rem calc(.625rem + env(safe-area-inset-bottom)); }
+.chat-more { display: flex; align-items: center; justify-content: center; gap: .625rem; padding: .375rem 0 .625rem; font-size: .875rem; line-height: 1.4; color: var(--muted); text-align: center; text-wrap: balance; text-decoration: none; }
+.chat-more:hover { color: var(--fg); }
+.chat-more .fist { width: .8125rem; height: .9375rem; }
+/* What an answer needs Closedhand on a computer for: that app, awake, and the
+   way to the download. */
+.chat-offer { --dim: 1.25; display: flex; align-items: center; gap: .75rem; margin-top: .75rem; padding-bottom: .125rem; white-space: normal; }
+.chat-offer img, .chat-offer .fist { flex: none; width: 1.625rem; height: 1.625rem; animation: wake .9s cubic-bezier(.2,.8,.2,1) .4s backwards; }
+html[data-theme="light"] .chat-offer img:is([src*="/notion.svg"], [src*="/github.svg"]) { filter: brightness(.11); }
+.chat-offer button { padding: .25rem 0; border: 0; background: none; font: inherit; color: var(--fg); text-align: left; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .25rem; cursor: pointer; }
+.chat-offer button:disabled { color: var(--muted); text-decoration: none; cursor: default; }
+.chat-box button svg { flex: none; width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chat-box { display: flex; align-items: flex-end; gap: .5rem; padding: .375rem .375rem .375rem 1.125rem; border-radius: 1.375rem; background: rgba(var(--raised-rgb),.75); border: 1.5px solid rgba(var(--accent-strong-rgb),.3); transition: border-color .2s; }
+.chat-box:focus-within { border-color: rgba(var(--accent-strong-rgb),.5); }
+.chat-box textarea { flex: 1; min-width: 0; display: block; padding: .4375rem 0; max-height: 9.5rem; background: none; border: 0; outline: none; resize: none; color: var(--fg); font: 400 1.0625rem/1.5 var(--font-ui); overscroll-behavior: contain; caret-color: var(--accent); }
+.chat-box textarea::placeholder { color: var(--faint); opacity: 1; }
+.chat-box button { flex: none; width: 2.5rem; height: 2.5rem; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--fg); color: var(--bg); cursor: pointer; transition: background .2s, color .2s, transform .1s; }
+.chat-box button:disabled { background: rgba(var(--fg-rgb),.1); color: rgba(var(--fg-rgb),.45); cursor: default; }
+.chat-box button:not(:disabled):active { transform: scale(.94); }
+.chat-box button svg { width: 1.25rem; height: 1.25rem; }
+.chat-note { display: flex; flex-wrap: wrap; justify-content: center; gap: .125rem .875rem; margin: .5rem 0 0; font-size: .75rem; line-height: 1.5; color: rgba(var(--fg-rgb),.55); text-align: center; }
+.chat-note :is(button, a) { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: .1875rem; cursor: pointer; }
+.chat-note :is(button, a):hover { color: var(--fg); }
+/* Their Closedhand is on a computer: the way to it takes the box's place. */
+.chat.ready .chat-box, .chat.ready .chat-note { display: none; }
+.chat.ready .chat-more { padding: .875rem 1rem; margin-bottom: .5rem; border-radius: .875rem; background: var(--fg); color: var(--bg); font-size: .9375rem; }
+@media (max-width: 40rem) {
+  .chat-scroll { padding-inline: 1rem; }
+  .chat-foot { padding-inline: .75rem; }
+}
+@media (prefers-reduced-motion: reduce) { .chat-thread li, .got .title, .scene *, .chat-offer * { animation: none !important; transition: none !important; } }
+/* "Send us a message" would sit on the Send button where the box reaches the
+   screen's edge; it is on every other page. */
+@media (max-width: 56rem) { html.chatting .mu { display: none; } }
+html[lang="ja"] .unlock-fine { word-break: keep-all; overflow-wrap: break-word; }

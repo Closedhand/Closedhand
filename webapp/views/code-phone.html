@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script src="/theme.js"></script><meta name="theme-color" content="#100E0D"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex"><link rel="stylesheet" href="/fonts.css"><link rel="stylesheet" href="/interface.css"><link rel="stylesheet" href="/keep.css"><title>Closedhand Code on your phone | Closedhand</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"></head><body><main><div class="ch-brand"><img src="/fist.png" alt=""><span>Closedhand</span></div><h1>Scan the code in OpenCode</h1><p>Closedhand Code opens in the OpenCode app, so the code has to be scanned there rather than with the camera.</p>
+<ol><li>Get OpenCode from the <a href="https://apps.apple.com/us/app/opencode/id6788226734" rel="noopener">App Store</a> or <a href="https://play.google.com/store/apps/details?id=ai.opencode.mobilecode" rel="noopener">Google Play</a>.</li><li>Open OpenCode and scan the code on your Mac again, or paste the link.</li></ol>
+<div class="actions"><button id="copy-link" type="button">Copy link</button></div><p id="status" class="small" role="status"></p></main>
+<script>
+document.getElementById('copy-link').onclick = function () {
+  var say = document.getElementById('status');
+  navigator.clipboard.writeText(location.href).then(function () { say.textContent = 'Copied. The link works once, within five minutes of the code being shown.'; }, function () { say.textContent = 'Could not copy the link. Scan the code on your Mac in OpenCode instead.'; });
+};
+</script></body></html>

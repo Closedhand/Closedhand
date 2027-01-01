@@ -1,0 +1,83 @@
+/* The Mac app's words in Japanese, for a Mac that is in Japanese: the menu,
+   the window while Closedhand starts, and the lines under the switches. macOS
+   picks the language. Names of macOS's own pages and apps are as macOS shows
+   them in Japanese, and the switches have the names the dashboard uses. */
+
+/* The menu */
+"Closedhand is using: %@" = "Closedhandが使用中：%@";
+"Open Closedhand" = "Closedhandを開く";
+"Keep Mac awake" = "Macをスリープさせない";
+"Launch at login" = "ログイン時に起動";
+"Quit Closedhand" = "Closedhandを終了";
+"Running" = "動作中";
+"Starting" = "起動中";
+"Restarting" = "再起動中";
+"Stopped" = "停止";
+"Closedhand could not start. Quit and open it again." = "Closedhandを起動できませんでした。一度終了してから、もう一度開いてください。";
+"Closedhand stopped and is starting again by itself." = "Closedhandが停止したため、自動で再起動しています。";
+"The dashboard stopped and is starting again by itself." = "ダッシュボードが停止したため、自動で再起動しています。";
+"The sandbox computer stopped and is starting again by itself." = "サンドボックスが停止したため、自動で再起動しています。";
+"The dashboard is starting." = "ダッシュボードを起動しています。";
+"The sandbox computer is starting." = "サンドボックスを起動しています。";
+"Mac access is connecting." = "Macへのアクセスを接続しています。";
+
+/* Updates */
+"Check for updates" = "アップデートを確認";
+"Checking for updates…" = "アップデートを確認中…";
+"Downloading %@" = "%@をダウンロード中";
+"Preparing %@" = "%@を準備中";
+"%@ installs when Closedhand is free" = "Closedhandの手が空いたら%@をインストールします";
+"Installing %@…" = "%@をインストール中…";
+"Up to date" = "最新です";
+"Couldn't update. Try again" = "アップデートできませんでした。もう一度試す";
+
+/* What Closedhand can use on this Mac */
+"What Closedhand can use on this Mac" = "このMacでClosedhandが使えるもの";
+"Mac apps" = "Macのアプリ";
+"Calendar" = "カレンダー";
+"Reminders" = "リマインダー";
+"Contacts" = "連絡先";
+"Notes" = "メモ";
+"Messages" = "メッセージ";
+"Control" = "操作";
+"See the screen" = "画面を見る";
+"Use apps" = "アプリを使う";
+"Browser" = "ブラウザ";
+"Files" = "ファイル";
+"Terminal" = "ターミナル";
+"Apps" = "アプリ";
+"The screen" = "画面";
+"This Mac" = "このMac";
+"Closedhand can now click and type." = "クリックと入力ができるようになりました。";
+"Closedhand can now use your files." = "ファイルを使えるようになりました。";
+"Closedhand can now use your browser." = "ブラウザを使えるようになりました。";
+"Closedhand can now run commands." = "コマンドを実行できるようになりました。";
+"Turned on with Terminal." = "ターミナルと一緒にオンになりました。";
+"Terminal needs Files on." = "ターミナルを使うには、ファイルがオンになっている必要があります。";
+"Open Messages" = "メッセージを開く";
+"Messages isn't set up on this Mac yet. Sign in to Messages to bring your iMessages here." = "このMacでは、メッセージがまだ設定されていません。メッセージにサインインすると、iMessageがここに届きます。";
+"For non-iMessage text sync, turn on Text Message Forwarding on your iPhone settings." = "iMessage以外のメッセージも同期するには、iPhoneの設定で「SMS/MMS転送」をオンにしてください。";
+
+/* macOS's permissions, by the names of its own pages */
+"Calendars" = "カレンダー";
+"Full Disk Access" = "フルディスクアクセス";
+"Screen & System Audio Recording" = "画面収録とシステムオーディオ録音";
+"Accessibility" = "アクセシビリティ";
+"Turn on %@ under %@ in System Settings." = "システム設定の「%2$@」で%1$@をオンにしてください。";
+"Turn on %@ under %@ in System Settings. If macOS offers Quit & Reopen, choose it." = "システム設定の「%2$@」で%1$@をオンにしてください。「終了して再度開く」と表示されたら、それを選んでください。";
+"To read your iMessages, turn on %@ under %@ in System Settings, which opened when you switched this on." = "iMessageを読むには、今開いたシステム設定の「%2$@」で%1$@をオンにしてください。";
+"macOS asks once before %@ can use this." = "%@が使う前に、macOSが一度だけ確認します。";
+"Open System Settings" = "システム設定を開く";
+"Ask now" = "今すぐ確認する";
+
+/* While Closedhand starts */
+"Starting Closedhand…" = "Closedhandを起動しています…";
+"Adding Closedhand to Applications…" = "Closedhandをアプリケーションに追加しています…";
+"It opens in your browser in a moment. After that, you'll find it in the menu bar at the top of your screen." = "まもなくブラウザで開きます。そのあとは、画面の一番上のメニューバーから開けます。";
+"Closedhand could not be added to Applications" = "Closedhandをアプリケーションに追加できませんでした";
+"Closedhand could not start" = "Closedhandを起動できませんでした";
+"Show logs" = "ログを表示";
+"The database could not be created." = "データベースを作成できませんでした。";
+"The database did not start." = "データベースが起動しませんでした。";
+"The database could not be set up." = "データベースを設定できませんでした。";
+"The database schema could not be applied." = "データベースの構成を適用できませんでした。";

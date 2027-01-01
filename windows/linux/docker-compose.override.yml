@@ -1,0 +1,24 @@
+# What Closedhand for Windows changes in Closedhand's own docker-compose.yml.
+services:
+  bot:
+    # Nothing on the PC talks to it: the app asks from inside Linux.
+    ports: !reset []
+  # The app's own line to Closedhand, for what its menu lets Closedhand use on
+  # the PC (windows/src/Link.cs): the app reads the same file.
+  webapp:
+    secrets: [bridge_token]
+  # Stands where the sandbox computer will be while that downloads, after
+  # Closedhand itself, so setup can start a gigabyte sooner. It says so in the
+  # words the bot and the dashboard know (sandbox-image/agent/screen-rest.js).
+  sandbox-soon:
+    profiles: [soon]
+    image: ghcr.io/closedhand/closedhand-webapp:latest
+    command: ["node", "/sandbox-soon.js"]
+    healthcheck: { disable: true }
+    volumes: ["./sandbox-soon.js:/sandbox-soon.js:ro", "./at:/at:ro"]
+    networks:
+      gateway: { aliases: [sandbox] }
+      screen: { aliases: [sandbox] }
+secrets:
+  bridge_token:
+    file: ./secrets/bridge_token

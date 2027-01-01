@@ -1,0 +1,87 @@
+name: Build Sandbox Image
+
+# Built only from a commit that passed Checks, as the self-host images are
+# (build-selfhost-images.yml): every self-hosted Closedhand pulls :latest by
+# itself once a day. Skipped when sandbox-image/ is the same as the image
+# last published (its src- tag), told by content since main's history is
+# replaced on each update.
+on:
+  workflow_run:
+    workflows: [Checks]
+    types: [completed]
+    branches: [main]
+  # A published image can be broken without its source changing: the 16 Aug
+  # build emitted a zero-byte /entrypoint.sh from a 4032-byte source file and
+  # every self-host install pulled a sandbox that could not start. Run by
+  # hand, it builds again whatever the src- tag says.
+  workflow_dispatch:
+
+# One build at a time, oldest first: each pushes :latest when it finishes, and
+# two overlapping once left :latest on the older commit's webapp (8ee4201 over
+# 554bac7, 2026-10-27), so new installs and updates got older code.
+concurrency:
+  group: sandbox-image
+  cancel-in-progress: false
+
+env:
+  # The commit Checks passed, or main's newest when run by hand.
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  build:
+    # Checks on a push to this repository's main, and only once it passed: a
+    # pull request from a fork's own branch named main runs Checks too.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+      # Image names must be lower case and the organisation's name is not.
+      - run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - name: Anything new to build
+        id: c
+        run: |
+          set -euo pipefail
+          SRC=$(git ls-files -s -- sandbox-image .github/workflows/build-sandbox.yml | sha256sum | cut -c1-16)
+          echo "src=$SRC" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && docker manifest inspect "ghcr.io/$OWNER/closedhand-sandbox:src-$SRC" >/dev/null 2>&1; then
+            echo "sandbox-image/ has not changed since the image was published (src-$SRC)."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Intel runners, but self-hosters run Apple Silicon too; QEMU plus the
+      # container driver is what lets one job publish both architectures.
+      - if: steps.c.outputs.build == 'true'
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - if: steps.c.outputs.build == 'true'
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Log in to GitHub Container Registry
+        if: steps.c.outputs.build == 'true'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        if: steps.c.outputs.build == 'true'
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
+        with:
+          context: sandbox-image
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: |
+            ghcr.io/${{ env.OWNER }}/closedhand-sandbox:latest
+            ghcr.io/${{ env.OWNER }}/closedhand-sandbox:src-${{ steps.c.outputs.src }}
+          # Ties the published package to this repository on GitHub.
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}

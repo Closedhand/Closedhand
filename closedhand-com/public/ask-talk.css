@@ -1,0 +1,53 @@
+/* An answer on its way and as it is written (ask-talk.js), the same in the
+   home page's box and the chat: each letter under its own noise until it
+   sharpens out. */
+.ask-w { display: inline-block; white-space: nowrap; }
+.ask-ch { position: relative; display: inline-block; }
+/* As in the ring: a letter and its noise take turns, each sharp. */
+.ask-real { display: inline-block; opacity: 0; transition: opacity .14s ease; }
+.ask-noise { position: absolute; left: 50%; top: 0; translate: -50% 0; color: var(--muted); opacity: .55; pointer-events: none; transition: opacity .14s ease .12s; }
+.ask-ch.on .ask-real { opacity: 1; transition-delay: .12s; }
+.ask-ch.on .ask-noise { opacity: 0; transition-delay: 0s; }
+/* A picture, in a frame its own shape from before it is there. */
+:is(.ask-thread, .chat-thread) li.picture { padding: 0; border: 0; background: none; width: 100%; }
+.chat-picture { position: relative; display: grid; place-items: center; width: min(100%, 26rem); aspect-ratio: 1; overflow: hidden; border-radius: .875rem .875rem .875rem .25rem; background: rgba(var(--fg-rgb),.04); border: 1px solid rgba(var(--fg-rgb),.06); }
+.chat-picture.portrait { width: min(100%, 21rem); aspect-ratio: 3 / 4; }
+.chat-picture.landscape { aspect-ratio: 4 / 3; }
+.chat-picture img { display: block; width: 100%; height: 100%; object-fit: cover; animation: chatDawn .7s ease; }
+.chat-save { position: absolute; right: .625rem; bottom: .625rem; width: 2.25rem; height: 2.25rem; display: grid; place-items: center; border-radius: 50%; background: rgba(16,14,13,.6); color: #fffdf8; }
+.chat-save:hover { background: rgba(16,14,13,.8); }
+.chat-save svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chat-picture.veiled { isolation: isolate; cursor: default; box-shadow: 0 0 3.5rem rgba(var(--accent-soft-rgb),.16); }
+.chat-picture.veiled > * { grid-area: 1 / 1; }
+.chat-picture canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.veil-base { object-fit: cover; filter: saturate(1.05); }
+/* The home page's smoke, drifting over it. */
+.veil-smoke { position: absolute; inset: -42%; background: center / 74% no-repeat url(/orb/smoke-poster.png); mix-blend-mode: screen; opacity: .55; animation: veilTurn 60s linear infinite; pointer-events: none; }
+.veil-panel { z-index: 1; align-self: end; display: flex; flex-direction: column; align-items: center; gap: .5rem; width: 100%; padding: 2.5rem 1rem 1rem; background: linear-gradient(to top, rgba(16,14,13,.78), rgba(16,14,13,.56) 45%, rgba(16,14,13,.2) 78%, rgba(16,14,13,0)); color: #fffdf8; text-align: center; white-space: normal; }
+.veil-panel strong { font: 500 clamp(1.125rem, 5.6vw, 1.375rem)/1.2 var(--font-brand); text-shadow: 0 1px .75rem rgba(16,14,13,.85); text-wrap: balance; }
+.veil-panel p { margin: 0; max-width: 18rem; white-space: pre-line; font-size: .8125rem; line-height: 1.45; text-wrap: balance; color: rgba(255,253,248,.84); }
+.veil-panel p:empty { display: none; }
+.veil-go { width: min(100%, 18rem); padding: .875rem .75rem; border: 0; border-radius: .875rem; background: #f1e7d8; color: #14110f; font: 500 clamp(1rem, 5vw, 1.0625rem)/1.2 var(--font-brand); box-shadow: 0 .25rem 2rem rgba(var(--accent-soft-rgb),.45); cursor: pointer; transition: transform .2s ease, background .2s ease, box-shadow .2s ease; }
+.veil-go:hover { background: #fffaf0; transform: translateY(-1px); box-shadow: 0 .375rem 2.5rem rgba(var(--accent-soft-rgb),.6); }
+.veil-go:active { transform: scale(.98); }
+.veil-panel [hidden] { display: none; }
+/* New: its colours come up and the smoke rolls in over them. */
+.arriving .veil-base { animation: veilFade 1.4s ease both; }
+.arriving .veil-smoke { animation: veilTurn 60s linear infinite, veilRoll 2.4s ease-out both; }
+.arriving .veil-panel { animation: veilRise .9s cubic-bezier(.2,.8,.2,1) 1.3s backwards; }
+/* Paid for, and on its way: the smoke quickens. */
+.starting .veil-smoke { animation-duration: 7s; }
+.starting .veil-panel { display: none; }
+/* Cleared: the smoke draws off and the picture sharpens out of its colours. */
+.chat-picture.lifting { animation: none; }
+.chat-picture.lifting img { animation: veilClear 2.4s cubic-bezier(.3,.6,.2,1) both; }
+.chat-picture.lifting .veil-smoke { animation: veilLeave 2.6s ease-out both; }
+.chat-picture.lifting .chat-save { z-index: 2; place-self: end; animation: veilFade .6s ease 2.1s backwards; }
+@keyframes veilTurn { to { transform: rotate(360deg); } }
+@keyframes veilRoll { 0% { opacity: 0; scale: 1.7; } 100% { opacity: .55; scale: 1; } }
+@keyframes veilRise { from { opacity: 0; translate: 0 .75rem; } }
+@keyframes veilFade { from { opacity: 0; } }
+@keyframes veilClear { from { opacity: 0; filter: blur(1.75rem) saturate(1.3); scale: 1.1; } 40% { opacity: 1; } to { opacity: 1; filter: none; scale: 1; } }
+@keyframes veilLeave { from { opacity: .55; scale: 1; } to { opacity: 0; scale: 2; rotate: 50deg; } }
+@keyframes chatDawn { from { opacity: 0; filter: blur(.75rem); } }
+@media (prefers-reduced-motion: reduce) { .chat-picture, .chat-picture * { animation: none !important; transition: none !important; } }

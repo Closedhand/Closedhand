@@ -1,0 +1,5 @@
+/* What macOS shows when it asks for a permission (Info.plist has the English). */
+"NSAppleEventsUsageDescription" = "ご依頼を実行するために、Closedhandがアプリを操作します。";
+"NSCalendarsFullAccessUsageDescription" = "予定についての質問に答えるためにカレンダーを読み、頼まれたときに予定を追加します。カレンダーはこのMacから出ません。";
+"NSRemindersFullAccessUsageDescription" = "リマインダーを読み、頼まれたときに新しいリマインダーを追加します。";
+"NSContactsUsageDescription" = "メールやメッセージを頼まれたときに、相手の連絡先を調べます。";
