@@ -14,7 +14,7 @@
 const APPS = {
   "https://api.githubcopilot.com": {
     name: "GitHub",
-    appId: () => process.env.CLOSEDHAND_GITHUB_APP_ID || "",
+    appId: () => process.env.CLOSEDHAND_GITHUB_APP_ID || "Ov23liGcolNoBU8JNPee",
     device: "https://github.com/login/device/code",
     token: "https://github.com/login/oauth/access_token",
     page: "https://github.com/login/device",

@@ -351,7 +351,10 @@ test('a server with a code sign-in offers it first; a key or an app of the perso
   const codes=require('../webapp/code-sign-in');
   assert.equal(codes.offer(GITHUB).name,'GitHub');
   assert.equal(codes.offer('https://mcp.slack.com/mcp'),null);
+  assert.equal(codes.appFor(GITHUB).appId(),'public-app','a fork ships its own app');
   delete process.env.CLOSEDHAND_GITHUB_APP_ID;
+  assert.match(codes.appFor(GITHUB).appId(),/^Ov23li\w{14}$/,'Closedhand’s own app comes with it');
+  assert.equal(codes.offer(GITHUB).name,'GitHub');
   const src=fs.readFileSync(path.join(__dirname,'../webapp/server.js'),'utf8');
   assert.match(src,/const byCode = e\.needsAuth && !row\.auth_token && !row\.oauth_client_id && require\("\.\/code-sign-in"\)\.offer\(row\.server_url\);/);
   assert.match(src,/const byCode = e\.needsAuth && reauth && mcp\.installed_via !== "own_app" && require\("\.\/code-sign-in"\)\.offer\(mcp\.server_url\);/,'and signing in again is by code too');
