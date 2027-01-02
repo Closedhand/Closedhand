@@ -17,7 +17,7 @@ const GITHUB_TTL = 15 * 60000;
 const WORKFLOWS = { checks: 'Checks', mac: 'Build desktop app', images: 'Build self-host images' };
 
 // Of an owner o and their address a (LEFT JOIN): a computer has connected
-// Closedhand at it, or the account was made on a phone and none has.
+// Closedhand at it, or the account was made on the website and none has.
 const SET_UP = 'a.activated_at IS NOT NULL';
 const ON_PHONE = "(a.id IS NULL AND EXISTS (SELECT 1 FROM visits v WHERE v.owner_id = o.id AND v.kind = 'phone-signup'))";
 
@@ -247,7 +247,7 @@ function register(app, { db, sessions, render, env = process.env, request = fetc
     // Plans paid ahead running now (lib/ahead.js), everyone else's.
     const ahead = (await db.query('SELECT count(*)::int AS n FROM ahead_plans WHERE ended_at IS NULL AND ends_at > now() AND NOT (owner_id = ANY($1::uuid[]))', [mine])).rows[0].n;
     // Two different things, never one number: accounts whose computer has
-    // connected Closedhand (SET_UP), and ones made on a phone with no computer
+    // connected Closedhand (SET_UP), and ones made on the website with no computer
     // yet (ON_PHONE). The few that are neither stopped partway through setup.
     const accounts = await both(`SELECT count(*)::int AS total,
         count(*) FILTER (WHERE set_up)::int AS set_up,

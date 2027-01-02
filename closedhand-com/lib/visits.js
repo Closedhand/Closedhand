@@ -322,4 +322,10 @@ function saidBy(detail) {
   return { lang: said.find(x => /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,3}$/i.test(x) && x !== 'UTC') || null, zone: said.find(x => /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)+$/.test(x)) || null };
 }
 
-module.exports = { create, saidBy, deviceOf, sourceOf, areaOf, utf8Of, KEEP_DAYS };
+// The same in a word, for the maintainer's news of a sign-up.
+function kindOf(ua) {
+  const device = deviceOf(ua);
+  return /^(iPhone|Android phone)/.test(device) ? 'phone' : /^(iPad|Android tablet)/.test(device) ? 'tablet' : 'computer';
+}
+
+module.exports = { create, saidBy, deviceOf, kindOf, sourceOf, areaOf, utf8Of, KEEP_DAYS };

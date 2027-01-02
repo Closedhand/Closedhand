@@ -30,6 +30,7 @@ const { ownerFor, addSignIn, signInsOf, anonymousOwner, isAnonymous } = require(
 const accountNumber = require('./account-number');
 const { connection, network } = require('./included-ai');
 const { field } = require('./operator-notices');
+const { kindOf } = require('./visits');
 const { signupEmail, welcomeEmail, newYearThanks, remindAt } = require('./signup-email');
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -334,7 +335,7 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
     // A Microsoft account's email is whatever its directory says: only an email's characters.
     const email = who.email && field(who.email, 254, /[^A-Za-z0-9.!#$%&'*+/=?^_`{|}~@-]/g);
     const name = who.provider === 'anonymous' ? 'account number, no email' : `${email || 'no email'} (${by})`;
-    // Laid out as a phone sign-up's is (/api/phone-signup).
+    // Laid out as a sign-up's on the website is (/api/phone-signup).
     await notices.queue(`Closedhand: new sign-up on a computer, ${name}. ${await notices.cardNote(ownerId)}Closedhand is downloaded. Personal URL: ${row.hostname}. ${n} signed up on a computer.`)
       .catch(e => console.error('[operator] notice:', e.message));
   };
@@ -615,7 +616,7 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
       const who = notices && await notices.who(owner);
       // Everyone with a personal URL held and no computer yet.
       const n = (await db.query('SELECT count(DISTINCT h.owner_id)::int AS n FROM held_names h WHERE NOT EXISTS (SELECT 1 FROM addresses a WHERE a.owner_id = h.owner_id)')).rows[0].n;
-      await notices?.queue(`Closedhand: new sign-up on a phone, ${who.name}. ${await notices.cardNote(owner)}Closedhand is not downloaded yet. Personal URL: ${hostname}. ${n} signed up on a phone and still to download.`)
+      await notices?.queue(`Closedhand: new sign-up on a ${kindOf(req.get('user-agent'))}, ${who.name}. ${await notices.cardNote(owner)}Closedhand is not downloaded yet. Personal URL: ${hostname}. ${n} signed up and still to download.`)
         .catch(e => console.error('[operator] notice:', e.message));
     }
     // Asked for again while the last one is still on its way: that one is it.
@@ -1112,7 +1113,7 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
         if (row && validHostname(row.hostname)) address = row.hostname;
         chat = !!person && !row && provider !== 'anonymous';
         if (row?.state === 'active' && validHostname(row.hostname)) url = 'https://' + row.hostname;
-        // Held for them until a computer claims it: signed up on a phone, or
+        // Held for them until a computer claims it: signed up on the website, or
         // let go for lack of use.
         if (person && !row && !req.query.brief) {
           held = await heldName(db, owner);

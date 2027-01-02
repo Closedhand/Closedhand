@@ -402,7 +402,7 @@ test('signing up on a phone holds a personal URL, emails the download, and setup
   const { app } = createApp({ db, env: { ...env, GOOGLE_ASSOCIATED_CLIENT_IDS: 'google-client,' + GOOGLE_APP }, request });
   const srv = await new Promise(r => { const s = app.listen(0, () => r(s)); });
   const at = 'http://127.0.0.1:' + srv.address().port;
-  const now = Math.floor(Date.now() / 1000), site = { origin: 'https://closedhand.com' };
+  const now = Math.floor(Date.now() / 1000), site = { origin: 'https://closedhand.com', 'user-agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36' };
   try {
     const phone = await signIn('google', google('g-phone-nia', 'nia@example.com'), '/start');
     assert.equal(phone.location, '/start');
@@ -426,7 +426,10 @@ test('signing up on a phone holds a personal URL, emails the download, and setup
     assert.deepEqual([seen.held, seen.heldEmailed, seen.address, seen.url], [done.address, true, null, null], 'held, and not set up yet');
     assert.ok((await db.query("SELECT terms_accepted_at FROM owners WHERE email = 'nia@example.com'")).rows[0].terms_accepted_at);
     assert.equal(await grants(), grantsBefore, 'the free days wait for the computer');
-    assert.match((await db.query("SELECT text FROM operator_notices WHERE text LIKE '%nia@example.com%'")).rows[0].text.replace(done.address, 'URL'), /^Closedhand: new sign-up on a phone, nia@example\.com \(Google\)\. No card yet\. Closedhand is not downloaded yet\. Personal URL: URL\. [1-9]\d* signed up on a phone and still to download\.$/);
+    assert.match((await db.query("SELECT text FROM operator_notices WHERE text LIKE '%nia@example.com%'")).rows[0].text.replace(done.address, 'URL'), /^Closedhand: new sign-up on a phone, nia@example\.com \(Google\)\. No card yet\. Closedhand is not downloaded yet\. Personal URL: URL\. [1-9]\d* signed up and still to download\.$/);
+    // The same page on a computer is never called a phone.
+    const { kindOf } = require('../lib/visits');
+    assert.deepEqual(['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15', 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1', site['user-agent'], undefined].map(kindOf), ['computer', 'computer', 'phone', 'phone', 'computer']);
 
     // Opened again: the same personal URL, and no second email unless asked, three a day.
     assert.deepEqual(await (await json('POST', '/api/phone-signup', { acceptedTerms: true }, cookie)).json(), { address: done.address, email: 'nia@example.com', provider: 'google' });
@@ -1189,7 +1192,7 @@ test('the insights page shows everything closedhand.com holds, and only to a Goo
   assert.equal(data.accounts.total + data.accounts.you.total, owners);
   assert.equal(data.people.filter(p => p.you).length, data.accounts.you.total);
   assert.equal(data.accounts.google + data.accounts.microsoft + data.accounts.anonymous, data.accounts.set_up, 'every account set up on a computer counted by how it signs in');
-  // Having Closedhand and having only signed up on a phone are counted apart.
+  // Having Closedhand and having only signed up on the website are counted apart.
   assert.equal(data.accounts.set_up, data.urls.working, 'set up means a computer connected it');
   const phoneOnly = (await signIn('google', google('g-phone-only', 'phone-only@example.com'), '/start')).cookie;
   const counts = async () => (await (await fetch(base + '/api/insights', { headers: { cookie } })).json());
