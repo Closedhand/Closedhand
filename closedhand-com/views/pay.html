@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <script src="/theme.js"></script>
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Payment | Closedhand</title>
+  <link rel="icon" href="/favicon.png" type="image/png" sizes="192x192">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/fonts.css">
+  <link rel="stylesheet" href="/interface.css">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body class="pay">
+  <header class="site-head">
+    <a class="ch-brand" href="/"><img src="/fist.png" alt=""><span>Closedhand</span></a>
+  </header>
+  <!-- Polar's card form, with what it costs to change their mind kept in view
+       above it (public/pay.js). -->
+  <main class="site-main">
+    <h1 class="title" id="title" hidden></h1>
+    <p class="lede ch-lede" id="lede" hidden></p>
+    <p class="status" id="status" role="status" aria-live="polite">Opening the payment page…</p>
+    <a class="btn" id="instead" hidden></a>
+  </main>
+  <script src="/pay.js" defer></script>
+</body>
+</html>

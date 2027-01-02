@@ -162,7 +162,7 @@ test('signing up waits an hour for the card: then one email with the trial, or t
   const fake = async (url, opts = {}) => {
     if (serves(url)) return near.request(url, opts);
     if (!url.startsWith('https://sandbox-api.polar.sh/')) return request(url, opts);
-    if (url.endsWith('/v1/checkouts/')) { polar.push(JSON.parse(opts.body)); return new Response(JSON.stringify({ url: 'https://sandbox.polar.sh/checkout/fixture' }), { status: 201 }); }
+    if (url.endsWith('/v1/checkouts/')) { polar.push(JSON.parse(opts.body)); return new Response(JSON.stringify({ id: 'chk_1', url: 'https://sandbox.polar.sh/checkout/fixture' }), { status: 201 }); }
     return new Response(JSON.stringify({ prices: [{ amount_type: 'fixed', is_archived: false, price_amount: 2000, price_currency: 'usd' }, { amount_type: 'fixed', is_archived: false, price_amount: 3000, price_currency: 'jpy' }] }));
   };
   const was = { made, server, base };

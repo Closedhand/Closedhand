@@ -28,6 +28,7 @@ module.exports = {
   'Unlock all of Closedhand': 'Closedhandの¦すべてを使う',
   'There’s so much more to Closedhand. It works across your email, calendar, files and anything else you connect.': 'Closedhandには¦できることが¦まだまだ¦あります。¦メール、¦予定、¦ファイルなど、¦つないだものを¦まとめて¦扱います。',
   'Start your free trial': '無料トライアルを始める',
+  'Payment | Closedhand': 'お支払い | Closedhand',
   'Back to the chat': 'チャットに戻る',
   'Carry on now': '今すぐ続ける',
   'Your message': 'メッセージ',

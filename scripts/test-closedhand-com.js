@@ -66,7 +66,8 @@ test('the website names its colours, so every page follows the device into light
   for (const view of fs.readdirSync(path.join(site, 'views')).filter(f => f.endsWith('.html'))) {
     const html = fs.readFileSync(path.join(site, 'views', view), 'utf8');
     assert.match(html, /<meta name="viewport"[^>]*>\n  <script src="\/theme\.js"><\/script>/, `${view} sets the theme before it is drawn`);
-    if (view !== 'insights.html') assert.match(html, /<button type="button" class="theme-toggle" aria-label="Light, dark or match this device"[^>]*><span class="sun">[\s\S]*?<span class="moon">[\s\S]*?<span class="device">/, `${view} offers the sun, the moon and the two in one`);
+    // Not while paying: the form would start over in the other theme, card and all.
+    if (!['insights.html', 'pay.html'].includes(view)) assert.match(html, /<button type="button" class="theme-toggle" aria-label="Light, dark or match this device"[^>]*><span class="sun">[\s\S]*?<span class="moon">[\s\S]*?<span class="device">/, `${view} offers the sun, the moon and the two in one`);
   }
   assert.match(fs.readFileSync(path.join(site, 'views/ethos.html'), 'utf8'), /<meta name="theme-color" content="#EFE6D6" media="\(prefers-color-scheme: light\)">/);
   // The recall demo's own browns have a cream version too.
@@ -326,7 +327,7 @@ test('the website sizes everything in rem, so computers get their density from o
 // address) and the maintainer's own figures, where it would only be in the way.
 test('every page people browse carries the one message button, and no one-time step does', () => {
   const site = path.join(__dirname, '..', 'closedhand-com');
-  const away = ['pair.html', 'carry.html', 'assistant-email-confirm.html', 'insights.html'];
+  const away = ['pair.html', 'carry.html', 'pay.html', 'assistant-email-confirm.html', 'insights.html'];
   for (const view of fs.readdirSync(path.join(site, 'views')).filter(f => f.endsWith('.html'))) {
     const html = fs.readFileSync(path.join(site, 'views', view), 'utf8');
     if (away.includes(view)) assert.doesNotMatch(html, /message-us\.js/, view);

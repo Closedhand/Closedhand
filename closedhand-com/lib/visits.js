@@ -178,7 +178,7 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
   // Every page a person opens (GET, HTML), with where they came from. Setup
   // names itself as it passes through /carry (webapp/server.js), which ties
   // this browser to the computer being set up.
-  const pages = new Set(['/', '/ethos', '/architecture', '/pcl', '/benchmark', '/pricing', '/privacy', '/terms', '/open', '/start', '/chat', '/account', '/carry', '/phone-access/pair', '/subscribe']);
+  const pages = new Set(['/', '/ethos', '/architecture', '/pcl', '/benchmark', '/pricing', '/privacy', '/terms', '/open', '/start', '/pay', '/chat', '/account', '/carry', '/phone-access/pair', '/subscribe']);
   function middleware(req, res, next) {
     if (req.method === 'GET' && pages.has(req.path) && room(req, 'step')) record(req, 'page', { path: req.path, detail: (req.path === '/start' && req.query.sent === '1') || (req.path === '/subscribe' && req.query.for) ? 'from our email' : null, source: true,
       install: req.path === '/carry' && /^[a-f0-9]{24}$/.test(String(req.query.setup)) ? req.query.setup : null });

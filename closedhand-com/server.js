@@ -64,7 +64,7 @@ function showModel(name) {
 // A title is what a search result shows largest, so the home page's says what
 // Closedhand is in words people there look for.
 const SPOKEN = { ja: { page: require('./lib/words-ja'), script: require('./public/words-ja'), title: { 'home.html': 'Closedhand：無検閲のパーソナルAIアシスタント' } } };
-const TRANSLATED = new Set(['home.html', 'start.html', 'chat.html', 'open.html', 'account.html', 'pair.html', 'carry.html', 'pricing.html', 'not-found.html', 'ethos.html', 'benchmark.html', 'unsubscribe.html']);
+const TRANSLATED = new Set(['home.html', 'start.html', 'pay.html', 'chat.html', 'open.html', 'account.html', 'pair.html', 'carry.html', 'pricing.html', 'not-found.html', 'ethos.html', 'benchmark.html', 'unsubscribe.html']);
 // Pages with an address for each language, for search engines: English at the
 // page's own, the one its canonical link gives, and the others at ?lang=.
 const LISTED = { 'home.html': '/', 'pricing.html': '/pricing', 'ethos.html': '/ethos', 'benchmark.html': '/benchmark' };
@@ -218,6 +218,7 @@ function createApp({ db, env = process.env, request = fetch, startMailWorker = r
   app.get('/terms', page('terms.html'));
   app.get('/open', page('open.html'));
   app.get('/start', page('start.html'));
+  app.get('/pay', page('pay.html'));
   app.get('/chat', page('chat.html'));
   app.get('/account', page('account.html'));
   app.get('/phone-access/pair', page('pair.html'));

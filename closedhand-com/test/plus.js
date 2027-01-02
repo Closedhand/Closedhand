@@ -55,6 +55,7 @@ function world({ polarFails = null, managed = true, more = {} } = {}) {
       const path = url.replace(/^https:\/\/(sandbox-)?api\.polar\.sh/, '');
       if (polarFails && path.startsWith(polarFails.path)) return reply(polarFails.status, { error: polarFails.error || 'Unavailable', detail: 'no' });
       if (path === '/v1/checkouts/') return reply(201, { id: 'chk_1', url: 'https://polar.sh/checkout/fixture-' + body.products[0].slice(0, 4) });
+      if (state.made && path === '/v1/checkouts/' + state.made.id) return reply(200, state.made);
       if (path === '/v1/customer-sessions/') return reply(201, { token: 't', customer_portal_url: 'https://polar.sh/portal/fixture' });
       if (path.startsWith('/v1/subscriptions/') && method === 'DELETE') { state.polarSubs.set(decodeURIComponent(path.split('/')[3]), 'canceled'); return reply(200, { status: 'canceled' }); }
       // Free days moved: refused while a test says so.
@@ -176,7 +177,7 @@ test('checkout, carrying on and the portal go to Polar for this account only', a
   assert.equal(await w.plus.portal({ id: p.id }), 'https://polar.sh/portal/fixture');
   assert.deepEqual(w.calls.at(-1).body, { external_customer_id: p.id, return_url: 'https://closedhand.com/account' });
   // Polar's sandbox, for trying it out.
-  const sandbox = create({ db, env: { POLAR_SERVER: 'sandbox', POLAR_ACCESS_TOKEN: 'polar-token', POLAR_WEBHOOK_SECRET: SECRET, POLAR_PLUS_PRODUCT_ID: PLUS }, request: (u, o) => { w.calls.push({ url: u }); return new Response(JSON.stringify({ url: 'https://sandbox.polar.sh/c' })); }, includedAi: w.includedAi });
+  const sandbox = create({ db, env: { POLAR_SERVER: 'sandbox', POLAR_ACCESS_TOKEN: 'polar-token', POLAR_WEBHOOK_SECRET: SECRET, POLAR_PLUS_PRODUCT_ID: PLUS }, request: (u, o) => { w.calls.push({ url: u }); return new Response(JSON.stringify({ id: 'chk_1', url: 'https://sandbox.polar.sh/c' })); }, includedAi: w.includedAi });
   await sandbox.checkout({ id: p.id });
   assert.equal(w.calls.at(-1).url, 'https://sandbox-api.polar.sh/v1/checkouts/');
 });
@@ -940,6 +941,21 @@ test('subscribed from the email, then begun in the chat: the 7 days run from the
   assert.equal((await ask(n.id))[0], 400);
   assert.equal((await ask(n.id, { agreed: true }))[0], 200);
   assert.equal(w.calls.filter(c => c.url.endsWith('/v1/checkouts/')).at(-1).body.allow_trial, false);
+}));
+
+// The page the card form is on: only what this server made, by its signed number.
+test('the payment page shows a payment made here and no other', quiet(async () => {
+  const id = '11111111-2222-4333-8444-555555555555', w = world(), made = w.state.made = { id, url: 'https://polar.sh/checkout/polar_c_fixture', status: 'open', success_url: 'https://closedhand.com/chat?subscribed=1',
+    product_id: PLUS, trial_interval: 'day', trial_interval_count: 7, amount: 3200, currency: 'jpy', metadata: { owner_id: 'x', chat: '1' } };
+  const pay = id + '.' + crypto.createHmac('sha256', 'k'.repeat(44)).update('pay:' + id).digest('base64url');
+  assert.deepEqual(await w.plus.payment(pay), { url: made.url, then: made.success_url, back: '/chat', paid: false, days: 7, months: 1, price: '¥3,200' });
+  const asked = w.calls.length;
+  for (const other of [undefined, '', id, pay.slice(0, -1) + (pay.endsWith('A') ? 'B' : 'A'), pay.replace('1111', '9999'), { id }]) assert.equal(await w.plus.payment(other), null);
+  assert.equal(w.calls.length, asked, 'nothing else is even looked up');
+  Object.assign(made, { trial_interval: null, trial_interval_count: null, amount: 2000, currency: 'usd', metadata: { owner_id: 'x' }, status: 'succeeded' });
+  assert.deepEqual([(await w.plus.payment(pay)).days, (await w.plus.payment(pay)).price, (await w.plus.payment(pay)).back, (await w.plus.payment(pay)).paid], [0, '$20', '/account', true]);
+  Object.assign(made, { metadata: { chat: '1', email: '1' }, status: 'expired' });
+  assert.deepEqual(await w.plus.payment(pay), { gone: true, back: '/start' });
 }));
 
 // Polar joins a checkout to whichever customer has the email typed there.

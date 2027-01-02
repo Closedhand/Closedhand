@@ -169,3 +169,12 @@ html:not(.handheld) .handheld-only, html.handheld .computer-only { display: none
 .who form { margin: 0; flex: none; }
 .who button.link { background: none; border: 0; padding: 0; font: 400 .8125rem/1.4 var(--font-ui); color: var(--muted); text-decoration: underline; text-underline-offset: .1875rem; cursor: pointer; }
 #confirm .confirm-text .nowrap { white-space: nowrap; font-weight: 500; }
+
+/* Paying (views/pay.html): Polar's form takes the rest of the window and
+   scrolls by itself, so the line about cancelling stays above the card. */
+.pay { height: 100vh; height: 100dvh; }
+.pay .site-main { display: flex; flex-direction: column; max-width: 35rem; min-height: 32rem; padding: 1rem 0 0; }
+.pay .title { font-size: 1.625rem; margin: 0 1rem .25rem; }
+.pay .lede { margin: 0 auto 1rem; padding: 0 1rem; color: var(--fg); }
+.pay .btn { align-self: center; width: auto; margin-top: 1rem; }
+.pay-form { flex: 1; width: 100%; min-height: 0; border: 0; }

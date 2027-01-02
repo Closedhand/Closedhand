@@ -131,7 +131,7 @@ const account = async cookie => (await fetch(base + '/api/account', { headers: {
 const json = (method, path, body, headers = {}) => fetch(base + path, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body && JSON.stringify(body) });
 
 test('the website pages answer and old dashboard links lead to the finder', async () => {
-  for (const p of ['/', '/privacy', '/terms', '/ethos', '/architecture', '/open', '/start', '/account', '/pcl', '/benchmark', '/phone-access/pair']) assert.equal((await fetch(base + p)).status, 200, p);
+  for (const p of ['/', '/privacy', '/terms', '/ethos', '/architecture', '/open', '/start', '/pay', '/account', '/pcl', '/benchmark', '/phone-access/pair']) assert.equal((await fetch(base + p)).status, 200, p);
   // Search engines are told of every page and each language it has: each listed
   // address opens, and is the one its page calls its own.
   assert.match(await (await fetch(base + '/robots.txt')).text(), /^User-agent: \*\nAllow: \/\n\nSitemap: https:\/\/closedhand\.com\/sitemap\.xml$/m);
@@ -1345,7 +1345,7 @@ test('the subscription: checkout, a signed webhook, the computer collects its ke
     if (serves(url)) return near.request(url, opts);
     if (url.startsWith('https://sandbox-api.polar.sh/')) {
       polar.push({ method, url, body });
-      if (url.endsWith('/v1/checkouts/')) return new Response(JSON.stringify({ url: 'https://sandbox.polar.sh/checkout/fixture' }), { status: 201 });
+      if (url.endsWith('/v1/checkouts/')) return new Response(JSON.stringify({ id: 'chk_1', url: 'https://sandbox.polar.sh/checkout/fixture' }), { status: 201 });
       if (url.endsWith('/v1/customer-sessions/')) return new Response(JSON.stringify({ token: 'polar_cst_fixture', customer_portal_url: 'https://sandbox.polar.sh/portal/fixture' }), { status: 201 });
       // The card, read with the customer's own short session.
       if (url.endsWith('/v1/customer-portal/customers/me')) return new Response(JSON.stringify({ default_payment_method_id: 'pm_2' }));

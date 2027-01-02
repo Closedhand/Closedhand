@@ -294,6 +294,7 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     // Left unsaid, Polar asks for dollars: it sees this server, not the person.
     const list = await priceList().catch(e => { console.error('[plus] prices:', e.message); return {}; });
     const currency = payIn(list[{ [plusProduct]: 'plus', [extendProduct]: 'extend', [longProducts[6]]: '6', [longProducts[12]]: '12' }[product]], country);
+    const here = origin;
     const made = await api('/v1/checkouts/', 'POST', {
       products: [product],
       ...(currency ? { currency } : {}),
@@ -301,11 +302,24 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
       external_customer_id: owner.id,
       ...(owner.email ? { customer_email: owner.email } : {}),
       success_url: baseUrl + (back.startsWith('/') ? back : '/account?plus=' + back),
-      ...(origin ? { embed_origin: origin } : {}),
+      ...(here ? { embed_origin: origin || baseUrl } : {}),
       metadata: { owner_id: owner.id, ...extra },
     });
-    if (typeof made?.url !== 'string' || !made.url.startsWith('https://')) throw new Error('Polar did not return a checkout');
-    return made.url;
+    if (typeof made?.url !== 'string' || !made.url.startsWith('https://') || !made.id) throw new Error('Polar did not return a checkout');
+    return origin || !here ? made.url : `${baseUrl}/pay#${made.id}.${payMark(made.id)}`;
+  }
+  // The page here that Polar's form is shown on (public/pay.js) asks what it
+  // is for, by the number it was made with. Signed, so only what this server
+  // made is ever looked up or shown: nobody can put a payment of their own on it.
+  const payMark = id => crypto.createHmac('sha256', String(env.TOKEN_ENCRYPTION_KEY || '')).update('pay:' + id).digest('base64url');
+  async function payment(value) {
+    const [, id, signature] = /^([\w-]{1,64})\.([\w-]{43})$/.exec(String(value || '')) || [];
+    const made = id && equal(signature, payMark(id)) ? await api('/v1/checkouts/' + id).catch(e => { if (e.status === 404) return null; throw e; }) : null;
+    if (!made) return null;
+    const back = made.metadata?.email ? '/start' : made.metadata?.chat ? '/chat' : '/account';
+    if (made.status === 'expired') return { gone: true, back };
+    return { url: made.url, then: made.success_url, back, paid: ['confirmed', 'succeeded'].includes(made.status),
+      days: made.trial_interval === 'day' ? made.trial_interval_count || 0 : 0, months: everyOf(made.product_id), price: money(made.amount, made.currency) };
   }
   // Subscribing every month, or every 6 or 12 months, free until the free
   // days end (trialDays).
@@ -730,6 +744,18 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
       if (why) return res.status(400).json({ error: why });
       res.json({ url: await checkout(owner, req.get('cf-ipcountry'), undefined, every) });
     });
+    // What /pay shows. No signing in: the button in an email leads there too.
+    app.post('/api/plus/pay', async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      try {
+        const found = enabled() && await payment(req.body?.pay);
+        if (!found || found.gone) return res.status(410).json({ gone: true, back: found?.back });
+        res.json(found);
+      } catch (e) {
+        console.error('[plus] pay:', e.message);
+        res.status(503).json({ error: 'Could not reach the payment service just now. Please try again.' });
+      }
+    });
     // From the chat here, before Closedhand is on a computer (public/chat.js):
     // the free days begin that day, in the chat, and go on with the computer.
     route('/api/plus/chat', async (owner, req, res) => {
@@ -845,7 +871,7 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     });
   }
 
-  return { enabled, state, chatOffer, prices, longerPrices, inDollars, checkout, emailLink, onTrial, promised, freeDaysLeft, setUp, cannotSubscribe, extend, portal, cardSession, cardOnFile, setCancel, payments, invoice, row, handle, sweep, sync, forget, register, AGREE };
+  return { enabled, payment, state, chatOffer, prices, longerPrices, inDollars, checkout, emailLink, onTrial, promised, freeDaysLeft, setUp, cannotSubscribe, extend, portal, cardSession, cardOnFile, setCancel, payments, invoice, row, handle, sweep, sync, forget, register, AGREE };
 }
 
 module.exports = { create, verify, signingKeys, currencyFor };
