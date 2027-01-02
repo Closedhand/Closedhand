@@ -109,13 +109,13 @@ module.exports = {
 
   // Sign up (/start)
   'Start your free trial | Closedhand': '無料トライアルを始める | Closedhand',
-  '<1>Sign in, then add a card.</1> <2>No charge if you cancel within 7 days.</2>': '<1>ログインして、¦カードを登録します。</1><2>7日以内の解約なら¦無料です。</2>',
+  'No charge if you cancel within 7 days.': '7日以内の解約なら¦無料です。',
   'Continue to payment': 'お支払いに進む',
   'Open in your browser': 'ブラウザで開いてください',
   "Google can't sign you in from inside another app.": 'ほかのアプリの中からは、Googleでログインできません。',
   'Copy link': 'リンクをコピー',
   'Use another account': '別のアカウントを使う',
-  'Signing in creates your Closedhand account. closedhand.com keeps the email you sign in with, never your password or your mail.':
+  'Signing in creates your Closedhand account. closedhand.com keeps the email address you sign in with, never your password or your mail.':
     'ログインするとClosedhandアカウントが作られます。closedhand.comが保存するのはログインに使うメールアドレスだけで、パスワードやメールの内容は保存しません。',
   'I agree to the <1>Terms</1> and <2>Privacy policy</2>': '<1>利用規約</1>と<2>プライバシーポリシー</2>（英語）に同意します',
   'Continue with Google': 'Googleで続ける',
@@ -145,7 +145,7 @@ module.exports = {
 
   // Account
   'Your Closedhand account': 'Closedhandアカウント',
-  'Holds your personal URL and stores only the email you sign in with.': 'あなた専用のURLを管理し、¦保存するのは¦ログインに使う¦メールアドレスだけです。',
+  'Holds your personal URL and stores only the email address you sign in with.': 'あなた専用のURLを管理し、¦保存するのは¦ログインに使う¦メールアドレスだけです。',
   "Your Closedhand isn't answering, so this shows what closedhand.com holds.": 'あなたのClosedhandから応答がないため、closedhand.comにある情報を表示しています。',
   'Sign in to see your account': 'ログインしてアカウントを見る',
   'Use the account you set Closedhand up with.': 'Closedhandのセットアップで使ったアカウントを使ってください。',
@@ -171,7 +171,7 @@ module.exports = {
   // Claiming a personal URL (/phone-access/pair)
   'Claim this address to open your Closedhand assistant from any device.': 'このURLを取得すると、¦どの端末からでも¦Closedhandを開けます。',
   'Sign in to claim it': 'ログインして取得',
-  'Signing in creates your Closedhand account. It holds your personal URL, so signing in again on any device takes you there. closedhand.com keeps only the email you sign in with, never your password or your mail.':
+  'Signing in creates your Closedhand account. It holds your personal URL, so signing in again on any device takes you there. closedhand.com keeps only the email address you sign in with, never your password or your mail.':
     'ログインするとClosedhandアカウントが作られます。専用のURLはこのアカウントで管理するので、どの端末でもログインすればそこへ移動できます。closedhand.comが保存するのはログインに使うメールアドレスだけで、パスワードやメールの内容は保存しません。',
   'Claim it': '取得する',
   'Only claim it if you’re setting up Closedhand on your own computer.': 'ご自分のパソコンでClosedhandをセットアップしている場合だけ取得してください。',

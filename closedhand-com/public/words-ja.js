@@ -140,8 +140,6 @@
   'You’re subscribed': 'サブスクリプションを¦開始しました',
   'Opening the payment page…': 'お支払いページを開いています…',
   'Start your free trial': '無料トライアルを始める',
-  'Sign in, then add a card.': 'ログインして、¦カードを登録します。',
-  'Next, add a card.': '次に、¦カードを登録します。',
   'Continue to payment': 'お支払いに進む',
   'Your free trial starts once Closedhand is set up, and nothing is charged until it ends.': '無料トライアルは¦Closedhandのセットアップが¦終わってから始まり、¦終わるまで料金はかかりません。',
   'Now set Closedhand up on your computer': '次は、パソコンで¦Closedhandを¦セットアップしましょう',
