@@ -669,7 +669,13 @@ test('the page: the box and its script are on the home page, and what it says is
   assert.doesNotMatch(home + script, /ask-chip/);
   // How many are left here, and once there are none, what the button below is for.
   assert.match(script, /line\.textContent = shown === 1 \? 'One free message left' : used\(\) \? shown \+ ' free messages left' : shown \+ ' free messages';/);
-  assert.match(script, /chats\(\) \? 'Open the chat to continue this conversation\.' : 'You’ve used your ' \+ state\.of \+ ' free messages\.' \+ '\\n' \+ 'Start your free trial to continue this conversation\.'/);
+  assert.match(script, /chats\(\) \? 'Open the chat to continue this conversation\.' : 'You’ve used your ' \+ state\.of \+ ' free messages\.';/);
+  // Used up on a computer, one button and nothing else to read: it downloads Closedhand, and setup asks
+  // whether to start the trial or use an LLM of their own. A phone, which can't run it, keeps the trial.
+  assert.match(home, /<button type="button" class="dl go-on computer-only" id="goOn">Download to continue conversation<\/button>/);
+  assert.match(home, /html:not\(\.handheld\) \.ask\.used-up ~ \.trial :is\(\.way-actions, \.ways-own\) \{ display: none; \}/);
+  assert.match(script, /box\.classList\.toggle\('used-up', !!state\.turns\.length && !chats\(\)\);/);
+  assert.match(home, /if \(app\) document\.getElementById\(app\)\.click\(\);/, 'started as the download button itself would');
   // Accuracy and honesty come first: nothing invented, "I don't know" said plainly, working shown and
   // mistakes put right. Then it answers as asked, unkind questions too, and gives its own pick, well
   // known or obscure. Rules for kinds of question, never for one question, and none that push it to
@@ -708,7 +714,7 @@ test('the page: the box and its script are on the home page, and what it says is
   assert.match(script, /turns = turns\.slice\(-\(Math\.max\(1, state\.of\) \* 2 - 1\)\);/);
   // Used up, the button under the box is brought into view, and the smoke ring behind swells once,
   // as it does for Download; a page that opens used up stays quiet.
-  assert.match(script, /note\.hidden = true;\n    foldAway\(asked \|\| !!last\(\)\);\n    if \(asked\) call\(\);\n    if \(asked && !last\(\)\) setTimeout\(function \(\) \{ trial\.scrollIntoView/);
+  assert.match(script, /note\.hidden = true;\n    foldAway\(asked \|\| !!last\(\)\);\n    if \(asked\) call\(\);\n    if \(asked && !last\(\)\) setTimeout\(function \(\) \{ \(handheld \|\| chats\(\) \? trial : byId\('goOn'\)\)\.scrollIntoView/);
   // And the conversation folds away so the way to Closedhand leads (2026-12-06): the answer that used
   // it up stays to be read; a page that opens used up folds it all; one line opens it again.
   assert.match(script, /var hide = asked \? items\.slice\(0, Math\.max\(0, items\.length - 2\)\) : items;/);

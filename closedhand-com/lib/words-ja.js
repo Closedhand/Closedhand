@@ -99,6 +99,7 @@ module.exports = {
     '標準のLLMは<1>Closedhand Abliterated</1>です。制限のないモデルを内容に合わせて使い分け、TEEの中で動くため、入力も出力も、読めるのはあなただけです。<2>Closedhand Abliterated</2>はClosedhandのサブスクリプションに含まれ、最初の7日間は無料トライアルです。ご自分のLLMキーを使いたい場合は、お好きなモデルを選べます。',
   'Start 7 day free trial': '7日間の無料トライアルを始める',
   'No charge if you cancel within 7 days. Then <1>$20</1> a month, cancel any time.': '7日以内の解約なら¦無料です。¦その後は月額<1>$20</1>、¦いつでも解約できます。',
+  'Download to continue conversation': 'ダウンロードして会話を続ける',
   'Or download free and use your own LLM': 'または無料でダウンロードして、¦ご自分のLLMを使う',
   'Your personal URL': 'あなた専用の¦URL',
   'Setup gives you one, so you can use Closedhand from your phone or any browser, behind your dashboard password.':

@@ -49,8 +49,7 @@
   '{n} free messages': '無料で{n}通送れます',
   '{n} free messages left': '無料はあと{n}通です',
   'One free message left': '無料はあと1通です',
-  'You’ve used your {count} free messages. Start your free trial to continue this conversation.': '無料の{count}通を使い切りました。\n無料トライアルを始めると、¦この会話を続けられます。',
-  'Start your free trial to continue this conversation.': '無料トライアルを始めると、¦この会話を続けられます。',
+  'You’ve used your {count} free messages.': '無料の{count}通を使い切りました。',
   'Open the chat to continue this conversation.': 'チャットを開くと、¦この会話を続けられます。',
   'Open chat': 'チャットを開く',
 

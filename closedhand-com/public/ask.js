@@ -99,7 +99,9 @@
   function last() { var li = thread.lastElementChild; return li && li.querySelector('.chat-picture') ? li : null; }
   function waits() { box.classList.toggle('waits', !!thread.querySelector('li:last-child .veiled')); }
   function lead() {
-    ended.textContent = !state.turns.length ? '' : chats() ? 'Open the chat to continue this conversation.' : 'You’ve used your ' + state.of + ' free messages.' + '\n' + 'Start your free trial to continue this conversation.';
+    ended.textContent = !state.turns.length ? '' : chats() ? 'Open the chat to continue this conversation.' : 'You’ve used your ' + state.of + ' free messages.';
+    // A computer goes on by downloading (home.html goOn).
+    box.classList.toggle('used-up', !!state.turns.length && !chats());
   }
   // asked: the questions ran out just now, as an answer came, so the way on
   // is brought into view; a page that opens with none left stays where it is.
@@ -109,7 +111,7 @@
     note.hidden = true;
     foldAway(asked || !!last());
     if (asked) call();
-    if (asked && !last()) setTimeout(function () { trial.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' }); }, still ? 0 : 900);
+    if (asked && !last()) setTimeout(function () { (handheld || chats() ? trial : byId('goOn')).scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' }); }, still ? 0 : 900);
   }
   // A picture, where its answer was. One that waits goes on to the trial.
   function put(frame, t, made, fresh) {
