@@ -52,6 +52,12 @@ module.exports = {
   '<1>Start here or download on a computer</1>Here you can chat and make pictures. Once downloaded, Closedhand remembers, works across your email, files and apps, builds software and gets things done, even when you message from this phone.':
     '<1>ここで始めるか、¦パソコンでダウンロード</1>ここでは¦チャットと¦画像作成が¦できます。¦ダウンロードすると、¦Closedhandは¦やり取りを¦覚え、¦メールや¦ファイル、¦アプリを¦まとめて扱い、¦ソフトウェアも¦作り、¦用事を¦こなします。¦このスマートフォンから¦頼むだけでも¦動きます。',
   'Your free trial covers both.': 'どちらも¦無料トライアルに¦含まれます。',
+  'Why on a computer?': 'なぜパソコンに？',
+  'Why do I need to download Closedhand?': 'なぜダウンロードが必要なのですか？',
+  'Most AI assistants live on a company’s servers, along with everything you tell them. Closedhand lives on your computer, so your assistant and everything it remembers belong to you.':
+    '多くの¦AIアシスタントは、¦伝えたことの¦すべてとともに¦企業の¦サーバーに¦あります。¦Closedhandは¦ご自分の¦パソコンに¦あるので、¦アシスタントも、¦覚えたことの¦すべても¦あなたの¦ものです。',
+  'Most AI assistants live on a company’s servers, along with everything you tell them. Closedhand lives on your computer, so your assistant and everything it remembers belong to you. Once downloaded, you can message Closedhand from your phone.':
+    '多くの¦AIアシスタントは、¦伝えたことの¦すべてとともに¦企業の¦サーバーに¦あります。¦Closedhandは¦ご自分の¦パソコンに¦あるので、¦アシスタントも、¦覚えたことの¦すべても¦あなたの¦ものです。¦ダウンロードすれば、¦スマートフォンから¦メッセージを¦送れます。',
   'Or send yourself the link': 'または自分にリンクを送る',
   'Download free for Mac': 'Mac版を無料ダウンロード',
   'Download free for Windows': 'Windows版を無料ダウンロード',

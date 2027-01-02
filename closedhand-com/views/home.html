@@ -640,7 +640,7 @@ body.chat-active .mon-area { display:none; }
   .ways[hidden] { display: none; }
   /* One taking the other's place comes at once, in the same room, so nothing else moves. */
   /* As tall as the free trial it took the place of, so the page stays still. */
-  .ways.swapped { min-height: 11.5rem; animation: heroIn .35s ease forwards; }
+  .ways.swapped { animation: heroIn .35s ease forwards; }
   .trial { min-height: 11.5rem; }
   .trial .way-actions { gap: .75rem; }
   .trial .way-meta { text-wrap: balance; }
@@ -662,6 +662,30 @@ body.chat-active .mon-area { display:none; }
   .ways-how a:hover { color: var(--accent-strong); }
   .ways [data-line] { display: none; }
   .ways[data-line="pc"] [data-line="pc"], .ways[data-line="server"] [data-line="server"] { display: revert; }
+  /* Why there is something to download at all: one quiet question wherever a
+     download is offered, its answer out of the way until asked for. */
+  .why { position: relative; width: 100%; max-width: 32rem; margin: .25rem auto 0; text-align: center; font: 400 .8125rem/1.5 var(--font-ui); color: var(--muted); }
+  .why summary { display: inline-flex; align-items: center; gap: .4375rem; padding: .25rem; color: rgba(var(--fg-rgb),.55); list-style: none; cursor: pointer; transition: color .2s; }
+  .why summary::-webkit-details-marker { display: none; }
+  .why summary:hover, .why[open] summary { color: var(--fg); }
+  .why summary:focus-visible { outline: 2px solid var(--accent); outline-offset: .25rem; border-radius: .25rem; }
+  .why svg { width: .75rem; height: .75rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s cubic-bezier(.2,.9,.3,1); }
+  .why[open] svg { transform: rotate(180deg); }
+  .why p { margin: .375rem 0 0; text-wrap: balance; }
+  .why[open] p { animation: heroIn .35s ease; }
+  .first-steps .why { margin-top: -.5rem; }
+  .hero-area > .why { display: none; }
+  /* On a computer the answer takes the place of the lines under it, which say
+     the same in brief, so opening it moves nothing. */
+  @media (min-width: 700px) {
+    .hero-area > .why p { position: absolute; top: 100%; left: 0; right: 0; margin: .25rem 0 0; }
+    .hero-area > .why[open] ~ .hero-footer .hero-ethos > span:not(.hero-ethos-door) { visibility: hidden; }
+  }
+  /* The question's own line comes out of the room kept for the ways, so the page stays still. */
+  .ways.swapped { min-height: 9.5rem; }
+  .ask.used-up ~ .ways { min-height: 5.75rem; }
+  .ways:not(.trial):not([hidden]) ~ .why, .ask.used-up ~ .why { display: block; }
+  @media (prefers-reduced-motion: reduce) { .why svg { transition: none; } .why[open] p { animation: none; } }
   html:not(.windows) .install-on { display: none; }
   .install-on { flex: none; display: flex; gap: .125rem; padding-right: .75rem; border-right: 1px solid rgba(var(--fg-rgb),0.12); }
   @media (prefers-reduced-motion: reduce) { .way, .ways .way, .ways-pick svg, .ways-pick button::after, .ways-how { transition: none !important; } }
@@ -692,7 +716,6 @@ body.chat-active .mon-area { display:none; }
      and the closing lines set apart below. A phone keeps its own measures. */
   html:not(.handheld) .hero-heading-sub { font-size: clamp(1.0625rem, 1.45vw, 1.3125rem); }
   .hero-footer { margin-top: 1rem; }
-  .ways.downloading + .hero-footer { margin-top: 2.375rem; }
   /* Phones and tablets (html.handheld) can't run Closedhand. There the hero
      shows what it does, then the two steps in order (a computer first, then
      this phone). The header signs in or opens the dashboard, as on a
@@ -871,7 +894,7 @@ body.chat-active .mon-area { display:none; }
   /* The questions are used up: what comes next, over the free trial's button. */
   .ask-over { display: none; margin: 1rem 0 0; text-align: center; font-size: 1rem; line-height: 1.5; text-wrap: balance; white-space: pre-line; }
   .ask.done .ask-over:not(:empty) { display: block; animation: heroIn .5s cubic-bezier(0.16,1,0.3,1); }
-  html[lang="ja"] :is(.ask-over, .trial .way-meta, .first-steps-lead) { word-break: keep-all; overflow-wrap: break-word; }
+  html[lang="ja"] :is(.ask-over, .trial .way-meta, .first-steps-lead, .why p) { word-break: keep-all; overflow-wrap: break-word; }
   .ask.talking ~ .trial .ways-own, .ask.waits ~ .trial, .ask.waits .ask-over { display: none; }
   /* Used up on a computer: the one button that downloads. */
   .go-on { border: 0; cursor: pointer; }
@@ -1017,6 +1040,7 @@ body.chat-active .mon-area { display:none; }
       <p class="first-steps-lead"><strong>Start here or download on a computer</strong>Here you can chat and make pictures. Once downloaded, Closedhand remembers, works across your email, files and apps, builds software and gets things done, even when you message from this phone.</p>
       <p class="first-steps-lead first-steps-both">Your free trial covers both.</p>
       <button type="button" class="send-link-quiet" data-send-link><span class="send-link-words">Send yourself the link</span></button>
+      <details class="why"><summary>Why on a computer?<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></summary><p>Most AI assistants live on a company’s servers, along with everything you tell them. Closedhand lives on your computer, so your assistant and everything it remembers belong to you.</p></details>
     </div>
 
     <div class="ways computer-only" id="ways" hidden data-way="mac" data-line="server">
@@ -1055,6 +1079,8 @@ body.chat-active .mon-area { display:none; }
       </div>
       <p class="ways-how"><span data-line="pc">Open <a href="https://www.docker.com/products/docker-desktop/" rel="noopener">Docker Desktop</a>, then paste this into PowerShell</span><span data-line="server">Paste this into the terminal of a Linux server or virtual machine</span></p>
     </div>
+
+    <details class="why computer-only"><summary>Why do I need to download Closedhand?<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></summary><p>Most AI assistants live on a company’s servers, along with everything you tell them. Closedhand lives on your computer, so your assistant and everything it remembers belong to you. Once downloaded, you can message Closedhand from your phone.</p></details>
 
     <div class="hero-footer">
       <a class="ethos-link hero-ethos" href="/ethos">

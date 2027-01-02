@@ -697,7 +697,7 @@ test('the page: the box and its script are on the home page, and what it says is
   assert.match(script, /location\.href = '\/start';/);
   assert.doesNotMatch(home + script, /No card needed|Sign up to|href="\/start\?/);
   const sendLink = fs.readFileSync(path.join(__dirname, '..', 'public', 'send-link.js'), 'utf8');
-  assert.match(home, /<div class="first-steps handheld-only" id="firstSteps">[^]*?<\/p>\n\s*<button type="button" class="send-link-quiet" data-send-link><span class="send-link-words">Send yourself the link<\/span><\/button>\n    <\/div>/);
+  assert.match(home, /<div class="first-steps handheld-only" id="firstSteps">[^]*?<\/p>\n\s*<button type="button" class="send-link-quiet" data-send-link><span class="send-link-words">Send yourself the link<\/span><\/button>\n\s*<details class="why"><summary>Why on a computer\?[^]*?<\/details>\n    <\/div>/);
   assert.equal((home.match(/send yourself the link</gi) || []).length, 1, 'one such button on the page');
   assert.match(sendLink, /if \(navigator\.share\) return navigator\.share\(\{ title: 'Closedhand', url: HERE \}\)/);
   assert.match(sendLink, /document\.dispatchEvent\(new CustomEvent\('ch-send-link'\)\);/);
