@@ -18,6 +18,7 @@ const WORKFLOWS = { checks: 'Checks', mac: 'Build desktop app', images: 'Build s
 
 // Of an owner o and their address a (LEFT JOIN): a computer has connected
 // Closedhand at it, or the account was made on the website and none has.
+const { SIGNED_UP_ON, signedUpOn } = require('./visits');
 const SET_UP = 'a.activated_at IS NOT NULL';
 const ON_PHONE = "(a.id IS NULL AND EXISTS (SELECT 1 FROM visits v WHERE v.owner_id = o.id AND v.kind = 'phone-signup'))";
 
@@ -298,7 +299,7 @@ function register(app, { db, sessions, render, env = process.env, request = fetc
     // email addresses with this month's use, what they have sent in the chat on
     // closedhand.com, and when Closedhand was removed from their computer, if
     // none of theirs has been heard from since.
-    const people = (await db.query(`SELECT o.id, o.email, o.provider, o.email_verified, o.created_at AS signed_up, (o.id = ANY($1::uuid[])) AS you, ${ON_PHONE} AS on_phone,
+    const people = (await db.query(`SELECT o.id, o.email, o.provider, o.email_verified, o.created_at AS signed_up, (o.id = ANY($1::uuid[])) AS you, ${ON_PHONE} AS on_phone, ${SIGNED_UP_ON} AS signed_up_seen,
         (SELECT json_agg(json_build_object('provider', s.provider, 'email', s.email) ORDER BY s.created_at) FROM owner_sign_ins s WHERE s.owner_id = o.id) AS more_sign_ins,
         CASE WHEN k.maintainer THEN NULL ELSE k.granted_usd::float END AS first_month_usd, k.granted_at AS first_month_from, k.ends_at AS first_month_until, k.stopped_at AS first_month_stopped,
         coalesce(k.maintainer, false) AS maintainer,
@@ -325,11 +326,11 @@ function register(app, { db, sessions, render, env = process.env, request = fetc
       LEFT JOIN mail_relay_usage u ON m.addresses IS NOT NULL
         AND u.owner_key = coalesce(encode(sha256(convert_to(lower(m.owner_email), 'UTF8')), 'hex'), 'owner:' || o.id::text)
         AND u.period = date_trunc('month', now() at time zone 'UTC')::date
-      ORDER BY o.created_at DESC LIMIT 2000`, [mine])).rows.map(({ plus_from: from, plus_extended_for: extendedFor, ...p }) => {
+      ORDER BY o.created_at DESC LIMIT 2000`, [mine])).rows.map(({ plus_from: from, plus_extended_for: extendedFor, signed_up_seen: seen, ...p }) => {
         // Carried on this month of fair use, which in a subscription every 6
         // or 12 months is one month of its period.
         const month = fairUseMonth({ current_period_start: from, current_period_end: p.plus_until, every_months: p.plus_every });
-        return { ...p, plus_extended: !!month && !!extendedFor && new Date(extendedFor).getTime() === month.from.getTime() };
+        return { ...p, signed_up_on: signedUpOn(seen), plus_extended: !!month && !!extendedFor && new Date(extendedFor).getTime() === month.from.getTime() };
       });
     // People who deleted their account: who they were, how far they got and
     // what they said (lib/visits.js remember).

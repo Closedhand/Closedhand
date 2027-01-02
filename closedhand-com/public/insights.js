@@ -171,13 +171,16 @@
     const a = d.accounts, u = d.urls;
     const partway = a.total - a.set_up - a.on_phone;
     const ya = a.you || {}, yu = u.you || {}, gone = (d.people || []).filter(p => p.claimed && p.removed_at && !p.you).length;
+    // What they signed up on, the most used first: "12 iPhones, 8 Android phones".
+    const on = {}; for (const p of d.people || []) if (p.on_phone && !p.you && p.signed_up_on) on[p.signed_up_on] = (on[p.signed_up_on] || 0) + 1;
+    const devices = Object.entries(on).sort((x, y) => y[1] - x[1]).map(([what, many]) => `${n(many)} ${what.replace(/^an? /, '')}${many === 1 ? '' : 's'}`).join(', ');
     $('tiles').replaceChildren(
       // Someone who has Closedhand, and someone who has only signed up on the website, are never one number.
       tile({ label: INSTALLED, value: n(a.set_up), chip: a.set_up_week ? `+${n(a.set_up_week)} this week` : '', you: ya.set_up ? n(ya.set_up) : '',
         bar: split([['Google', a.google, 'tone-a'], ['Microsoft', a.microsoft, 'tone-b'], ['Account number', a.anonymous, 'tone-quiet']]),
         sub: `${n(a.google)} Google, ${n(a.microsoft)} Microsoft, ${n(a.anonymous)} account number, not counting yours${gone ? `. ${n(gone)} uninstalled since.` : ''}` }),
       tile({ label: WAITING, value: n(a.on_phone), chip: a.on_phone_week ? `+${n(a.on_phone_week)} this week` : '', you: ya.on_phone ? n(ya.on_phone) : '',
-        sub: 'Signed up on the website' + (partway ? `. ${n(partway)} more stopped partway through setup.` : '') }),
+        sub: 'Signed up' + (devices ? ' on ' + devices : '') + (partway ? `. ${n(partway)} more stopped partway through setup.` : '') }),
       tile({ label: 'Online today', value: n(u.day), you: yu.day ? n(yu.day) : '', bar: meter(u.day, u.working, 'tone-today'),
         sub: `of ${n(u.working)} personal ${u.working === 1 ? 'URL' : 'URLs'} working, not counting yours` }),
       tile({ label: 'Closedhand email', value: n(d.email.accounts), you: d.email.you && d.email.you.accounts ? n(d.email.you.accounts) : '',
@@ -190,7 +193,7 @@
     const g = d.github, downloads = (g ? g.macTotal : 0) + d.installs.windows + d.installs.total;
     const steps = [
       ['Downloads', downloads, 'downloads', 'Mac app, Windows app and install command together'],
-      [INSTALLED, d.accounts.set_up, 'those', 'Not counting yours, or anyone who has only signed up on the website'],
+      [INSTALLED, d.accounts.set_up, 'those', 'Not counting yours, or anyone who has signed up and not installed it yet'],
       ['Online this week', d.urls.week, '', 'Their computer connected in the last 7 days'],
     ];
     // Each bar's track ends where the step before ended, and its fill is the
@@ -313,7 +316,7 @@
     const signIns = p.provider === 'anonymous' ? ['Account number, no email'] : [`${p.provider === 'microsoft' ? 'Microsoft' : 'Google'} ${p.email || '(no email given)'}${p.email_verified ? '' : ' (unverified)'}`]
       .concat((p.more_sign_ins || []).map(s => `${s.provider === 'microsoft' ? 'Microsoft' : 'Google'} ${s.email || '(no email given)'}`));
     row('Signs in with', signIns.join(', '));
-    row('Signed up', when(p.signed_up));
+    row('Signed up', when(p.signed_up) + (p.signed_up_on ? ', on ' + p.signed_up_on : ''));
     const seen = visitsOf(p);
     if (seen.length) {
       row('Where', seen.map(placeOf).find(Boolean) || 'Not known');
@@ -468,7 +471,7 @@
       if (p.you) name.append(el('span', 'chip', 'You'));
       if (!p.email_verified && p.provider !== 'anonymous') name.append(el('span', 'chip warn', 'Email unverified'));
       if (p.hostname && p.state !== 'active') name.append(el('span', 'chip warn', p.state));
-      main.append(name, el('span', 'row-sub', [`Signed up ${onDay(p.signed_up)}${p.on_phone ? ' on the website' : ''}`, countryName((visitsOf(p)[0] || {}).country), plan(p)].filter(Boolean).join(' · ')));
+      main.append(name, el('span', 'row-sub', [`Signed up ${onDay(p.signed_up)}${p.signed_up_on ? ' on ' + p.signed_up_on : ''}`, countryName((visitsOf(p)[0] || {}).country), plan(p)].filter(Boolean).join(' · ')));
       return row('p' + p.id, [el('span', 'avatar', (p.email || '#').charAt(0).toUpperCase()), main, stageOf(p)], () => details(p));
     });
     $('people-list').replaceChildren(...(rows.length ? rows : [el('li', 'empty', q ? 'Nobody matches that.' : 'Nobody yet.')]));
@@ -673,7 +676,7 @@
   // Each visitor lately: where they are, their device and where they came
   // from, what they reached (download, sign-up), then every step in order.
   const STEP = { page: 'Opened', click: 'Pressed', leave: 'Left', install: 'Fetched the install command',
-    ask: 'Asked the question box', message: 'Sent a message', 'signin-start': 'Started signing in', signin: 'Signed in', signup: 'Claimed a personal URL in setup', 'phone-signup': 'Signed up on the website', setup: 'Setup', removed: 'Uninstalled Closedhand from their PC', deleted: 'Deleted their Closedhand account' };
+    ask: 'Asked the question box', message: 'Sent a message', 'signin-start': 'Started signing in', signin: 'Signed in', signup: 'Claimed a personal URL in setup', 'phone-signup': 'Signed up', setup: 'Setup', removed: 'Uninstalled Closedhand from their PC', deleted: 'Deleted their Closedhand account' };
   const clock = v => new Date(v).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   let regions = null;
   try { regions = new Intl.DisplayNames(['en-GB'], { type: 'region' }); } catch (_) {}
@@ -685,7 +688,7 @@
     if (s && s.removed_at) return ['removed', REMOVED, 'warn'];
     if (kinds.has('signup')) return ['signed', INSTALLED, 'good'];
     if (s && !s.finished) return ['stopped', s.next ? 'Stopped at ' + s.next : 'In setup', 'warn'];
-    if (kinds.has('phone-signup')) return ['stopped', 'Signed up on the website', 'warn'];
+    if (kinds.has('phone-signup')) return ['stopped', 'Signed up, not installed yet', 'warn'];
     if (kinds.has('download')) return ['stopped', 'Downloaded, no sign-up', 'warn'];
     // The other way in: a command to copy, so no download.
     if (v.steps.some(x => x.kind === 'install' || (x.kind === 'click' && /Docker|^Copy$/.test(x.detail || '')))) return ['stopped', 'Looked at Docker, no sign-up', 'warn'];
@@ -752,7 +755,7 @@
     // asked, and how many of them went on to the download.
     const asks = d.asks || [], sum = k => asks.reduce((t, a) => t + (a[k] || 0), 0), askers = sum('askers');
     $('visit-tiles').replaceChildren(...[
-      tile({ label: 'Visitors in 14 days', value: n(visitors.length), sub: `${n(did('download'))} downloaded Closedhand (${pct(did('download'), visitors.length)}%), ${n(did('signup'))} set up on a computer, ${n(visitors.filter(v => !v.steps.some(s => s.kind === 'signup') && v.steps.some(s => s.kind === 'phone-signup')).length)} signed up on the website only.` }),
+      tile({ label: 'Visitors in 14 days', value: n(visitors.length), sub: `${n(did('download'))} downloaded Closedhand (${pct(did('download'), visitors.length)}%), ${n(did('signup'))} set up on a computer, ${n(visitors.filter(v => !v.steps.some(s => s.kind === 'signup') && v.steps.some(s => s.kind === 'phone-signup')).length)} signed up and not installed it yet.` }),
       askers && tile({ label: 'Asked on the home page', value: n(askers), chip: asks[0] && asks[0].askers ? `${n(asks[0].askers)} today` : '',
         sub: `${n(sum('asks'))} ${sum('asks') === 1 ? 'question' : 'questions'} in 7 days. ${n(sum('went'))} went on to the download, ${n(sum('capped'))} used all their questions.` }),
       tile({ label: 'Downloads, all time', value: n(mac + windows + installs),

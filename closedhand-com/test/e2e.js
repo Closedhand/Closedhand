@@ -426,10 +426,12 @@ test('signing up on a phone holds a personal URL, emails the download, and setup
     assert.deepEqual([seen.held, seen.heldEmailed, seen.address, seen.url], [done.address, true, null, null], 'held, and not set up yet');
     assert.ok((await db.query("SELECT terms_accepted_at FROM owners WHERE email = 'nia@example.com'")).rows[0].terms_accepted_at);
     assert.equal(await grants(), grantsBefore, 'the free days wait for the computer');
-    assert.match((await db.query("SELECT text FROM operator_notices WHERE text LIKE '%nia@example.com%'")).rows[0].text.replace(done.address, 'URL'), /^Closedhand: new sign-up on a phone, nia@example\.com \(Google\)\. No card yet\. Closedhand is not downloaded yet\. Personal URL: URL\. [1-9]\d* signed up and still to download\.$/);
-    // The same page on a computer is never called a phone.
-    const { kindOf } = require('../lib/visits');
-    assert.deepEqual(['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15', 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1', site['user-agent'], undefined].map(kindOf), ['computer', 'computer', 'phone', 'phone', 'computer']);
+    assert.match((await db.query("SELECT text FROM operator_notices WHERE text LIKE '%nia@example.com%'")).rows[0].text.replace(done.address, 'URL'), /^Closedhand: new sign-up on an Android phone, nia@example\.com \(Google\)\. No card yet\. Closedhand is not downloaded yet\. Personal URL: URL\. [1-9]\d* signed up and still to download\.$/);
+    // What it was signed up on: a computer is never called a phone, nor an
+    // iPad asking for the desktop site a Mac.
+    const { signedUpOn } = require('../lib/visits');
+    assert.deepEqual([['Windows, Chrome', 'ja, 1536x864 screen'], ['Mac, Safari', 'en, 1512x982 screen'], ['Mac, Safari', 'ja, 820x1180 screen'], ['iPhone, Safari', null], ['Other, Other', null], null].map(v => signedUpOn(v && { device: v[0], said: v[1] })),
+      ['a Windows PC', 'a Mac', 'an iPad', 'an iPhone', null, null]);
 
     // Opened again: the same personal URL, and no second email unless asked, three a day.
     assert.deepEqual(await (await json('POST', '/api/phone-signup', { acceptedTerms: true }, cookie)).json(), { address: done.address, email: 'nia@example.com', provider: 'google' });
@@ -566,7 +568,7 @@ test('signing up on a phone holds a personal URL, emails the download, and setup
     assert.deepEqual([after.address, after.held], [done.address, undefined], 'the phone\'s page sees it and goes on to open it');
     assert.deepEqual(await (await json('POST', '/api/phone-signup', { again: true }, cookie)).json(), { address: done.address, setUp: true }, 'nothing left to email');
     assert.ok((await db.query("SELECT welcomed_at FROM owners WHERE email = 'nia@example.com' AND provider = 'google'")).rows[0].welcomed_at, 'welcomed by the phone email, so not again');
-  } finally { mailDown = false; srv.close(); await db.query("DELETE FROM operator_notices WHERE text LIKE 'Closedhand: new sign-up on a phone%'"); }
+  } finally { mailDown = false; srv.close(); await db.query("DELETE FROM operator_notices WHERE text LIKE 'Closedhand: new sign-up on an Android phone%'"); }
 });
 
 test('a confirmation link sent by somebody else cannot point your address at their computer', async () => {
@@ -1199,7 +1201,7 @@ test('the insights page shows everything closedhand.com holds, and only to a Goo
   assert.equal((await fetch(base + '/api/phone-signup', { method: 'POST', headers: { cookie: phoneOnly, origin: 'https://closedhand.com', 'content-type': 'application/json', 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1' }, body: JSON.stringify({ acceptedTerms: true }) })).status, 200);
   const after = await counts(), pia = after.people.find(p => p.email === 'phone-only@example.com');
   assert.deepEqual([after.accounts.on_phone - data.accounts.on_phone, after.accounts.set_up - data.accounts.set_up, after.weeks.at(-1).on_phone - data.weeks.at(-1).on_phone], [1, 0, 1], 'a phone sign-up is never counted as set up');
-  assert.deepEqual([pia.on_phone, pia.claimed], [true, null]);
+  assert.deepEqual([pia.on_phone, pia.claimed, pia.signed_up_on], [true, null, 'an iPhone']);
   // The last email sent to each, for the row to say.
   await db.query("INSERT INTO emails (owner_id, to_email, kind, state, sent_at) VALUES ($1, $2, 'sign-up', 'delivered', now() + interval '1 minute'), ($1, $2, 'reminder', 'sent', now() + interval '2 minutes')", [pia.id, pia.email]);
   await db.query("INSERT INTO chat_days (owner_id, day, messages, pictures) VALUES ($1, '2026-03-02', 4, 1), ($1, '2026-03-03', 3, 0)", [pia.id]);

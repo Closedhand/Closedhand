@@ -284,10 +284,7 @@ function create({ db, env = process.env, sessions = null, baseUrl = 'https://clo
       if (RAN.has(r.kind)) v.ran = true;
       if (r.kind === 'arrive') {
         if (HEADLESS.test(r.detail || '')) v.headless = true;
-        // Safari on an iPhone or iPad asking for the desktop site says Mac;
-        // its screen, upright, says otherwise.
-        const [w, h] = (/(\d+)x(\d+) screen/.exec(r.detail || '') || []).slice(1).map(Number);
-        if (/^Mac,/.test(v.device || '') && w < h) v.device = v.device.replace(/^Mac/, w < 600 ? 'iPhone' : 'iPad');
+        v.device = trueDevice(v.device, r.detail);
       }
       out.set(r.visitor, v);
     }
@@ -322,10 +319,19 @@ function saidBy(detail) {
   return { lang: said.find(x => /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,3}$/i.test(x) && x !== 'UTC') || null, zone: said.find(x => /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)+$/.test(x)) || null };
 }
 
-// The same in a word, for the maintainer's news of a sign-up.
-function kindOf(ua) {
-  const device = deviceOf(ua);
-  return /^(iPhone|Android phone)/.test(device) ? 'phone' : /^(iPad|Android tablet)/.test(device) ? 'tablet' : 'computer';
+// Safari on an iPhone or iPad asking for the desktop site says Mac; its
+// screen, upright, says otherwise. said: what the browser said on arriving.
+function trueDevice(device, said) {
+  const [w, h] = (/(\d+)x(\d+) screen/.exec(said || '') || []).slice(1).map(Number);
+  return /^Mac,/.test(device || '') && w < h ? device.replace(/^Mac/, w < 600 ? 'iPhone' : 'iPad') : device;
 }
 
-module.exports = { create, saidBy, deviceOf, kindOf, sourceOf, areaOf, utf8Of, KEEP_DAYS };
+// What an account was signed up on at closedhand.com, for the maintainer: "an
+// iPhone", or null where that isn't known. SIGNED_UP_ON is the query for it,
+// of the account o.
+const ON = { iPhone: 'an iPhone', iPad: 'an iPad', 'Android phone': 'an Android phone', 'Android tablet': 'an Android tablet', Mac: 'a Mac', Windows: 'a Windows PC', Chromebook: 'a Chromebook', Linux: 'a Linux computer' };
+const SIGNED_UP_ON = `(SELECT json_build_object('device', s.device, 'said', (SELECT f.detail FROM visits f WHERE f.visitor = s.visitor AND f.kind = 'arrive' AND f.at <= s.at ORDER BY f.at DESC LIMIT 1))
+  FROM visits s WHERE s.owner_id = o.id AND s.kind = 'phone-signup' ORDER BY s.at LIMIT 1)`;
+const signedUpOn = seen => (seen && ON[String(trueDevice(seen.device, seen.said) || '').split(',')[0]]) || null;
+
+module.exports = { create, saidBy, deviceOf, SIGNED_UP_ON, signedUpOn, sourceOf, areaOf, utf8Of, KEEP_DAYS };
