@@ -364,7 +364,7 @@ test("the architecture page names the uncensored LLM in its TEE, makes pictures 
   assert.match(page, /With the Closedhand subscription your LLM is <span data-model>Closedhand Abliterated<\/span>, uncensored and running in a TEE, and each message is encrypted for that sealed hardware before it leaves your computer\./);
   assert.match(page, /only if you choose your own LLM provider does that provider see what it works on\./);
   assert.match(page, /Pictures are made on your computer, or in a TEE where that computer can’t\./, "the TEE only where the computer can't");
-  assert.match(page, /closedhand\.com never sees[^<]*Closedhand’s own email address pass through sealed, and a question in the home page’s box is encrypted in your browser/, "the full never names the email address and the ask box");
+  assert.match(page, /closedhand\.com never sees[^<]*Your personal URL passes through sealed and a question in the home page’s box is encrypted in your browser[^<]*Mail to Closedhand’s own email address is locked as it arrives/, "the full never names the email address and the ask box");
   assert.match(page, /<h2 id="where-your-data-goes">/, "Ethos links here");
   assert.doesNotMatch(page, /common way to describe information/);
 });
