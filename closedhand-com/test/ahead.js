@@ -140,11 +140,11 @@ test('the subscription every 6 or 12 months: Polar\'s checkout for that length, 
   assert.equal(await w.plus.cannotSubscribe({ id: fresh }, 6, false), AGREE, 'never had them: every 6 months charges at once');
   assert.equal(await w.plus.cannotSubscribe({ id: had }, 12, true), null);
   assert.equal(await w.plus.cannotSubscribe({ id: had }, 3, true), 'Choose every month, every 6 months or every 12 months.');
-  assert.equal(await w.plus.checkout({ id: fresh, email: 'ahead@example.com' }, undefined, 12), 'https://polar.sh/checkout/fixture-1212');
+  assert.equal(await w.plus.checkout({ id: fresh, email: 'ahead@example.com' }, 'JP', undefined, 12), 'https://polar.sh/checkout/fixture-1212');
   const sent = w.calls.at(-1).body;
   assert.deepEqual([sent.products, sent.allow_trial, sent.trial_interval, sent.success_url, sent.metadata], [[TWELVE], false, undefined, 'https://closedhand.com/account?plus=welcome', { owner_id: fresh }],
     'never had them: the 7 days come with the monthly subscription only');
-  await w.plus.checkout({ id: had }, undefined, 12);
+  await w.plus.checkout({ id: had }, 'JP', undefined, 12);
   assert.deepEqual([w.calls.at(-1).body.products, w.calls.at(-1).body.trial_interval, w.calls.at(-1).body.trial_interval_count], [[TWELVE], 'day', 14], 'during them: first charged when they end');
   assert.equal((await w.plus.state(had)).free_until, (await db.query('SELECT ends_at FROM included_ai_keys WHERE owner_id = $1', [had])).rows[0].ends_at.toISOString(), 'and the account page says when');
   assert.equal((await w.plus.state(ended)).free_until, undefined);

@@ -182,9 +182,9 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     };
   }
 
-  // The prices people see, in their own currency: Polar charges in the
-  // currency it picks from where they are, and the page says the same. Read
-  // from the products (each has a price per currency, in its smallest unit) once an hour.
+  // The prices people see, in their own currency, which the checkout is told to
+  // charge in too (checkoutFor). Read from the products (each has a price per
+  // currency, in its smallest unit) once an hour.
   let priced = { at: 0, list: null };
   async function priceList() {
     if (priced.list && Date.now() - priced.at < 3600000) return priced.list;
@@ -200,6 +200,9 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     priced = { at: Date.now(), list };
     return list;
   }
+  // The currency a product is sold in where the person is: theirs if it has a
+  // price in it, else dollars.
+  const payIn = (amounts, country) => [currencyFor(country), 'usd', ...Object.keys(amounts || {})].find(c => amounts?.[c] !== undefined);
   // A card payment in dollars, by what the subscription costs in each currency,
   // for the maintainer's total. null for a currency it has no price in.
   async function inDollars(amount, currency) {
@@ -212,10 +215,8 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     if (!enabled()) return null;
     try {
       const list = await priceList();
-      const want = currencyFor(country);
       const label = (amounts) => {
-        if (!amounts) return null;
-        const currency = amounts[want] !== undefined ? want : amounts.usd !== undefined ? 'usd' : Object.keys(amounts)[0];
+        const currency = payIn(amounts, country);
         return currency ? money(amounts[currency], currency) : null;
       };
       return { plus: label(list.plus), extend: label(list.extend) };
@@ -231,11 +232,11 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     if (!longerOn()) return [];
     try {
       const list = await priceList();
-      const want = currencyFor(country), out = [];
+      const out = [];
       for (const months of [6, 12]) {
         const amounts = list[String(months)];
         if (!amounts) continue;
-        const currency = amounts[want] !== undefined ? want : amounts.usd !== undefined ? 'usd' : Object.keys(amounts)[0];
+        const currency = payIn(amounts, country);
         if (currency) out.push({ months, price: money(amounts[currency], currency), monthly: money(Math.round(amounts[currency] / months), currency) });
       }
       return out;
@@ -289,9 +290,13 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     if (customer && await sharedCustomer(ownerId, customer)) throw new Error('this customer at Polar is on two accounts');
     return api('/v1/customer-sessions/', 'POST', { ...(customer ? { customer_id: customer } : { external_customer_id: ownerId }), ...extra });
   }
-  async function checkoutFor(owner, product, back, origin, trial = 0, extra = {}) {
+  async function checkoutFor(owner, country, product, back, origin, trial = 0, extra = {}) {
+    // Left unsaid, Polar asks for dollars: it sees this server, not the person.
+    const list = await priceList().catch(e => { console.error('[plus] prices:', e.message); return {}; });
+    const currency = payIn(list[{ [plusProduct]: 'plus', [extendProduct]: 'extend', [longProducts[6]]: '6', [longProducts[12]]: '12' }[product]], country);
     const made = await api('/v1/checkouts/', 'POST', {
       products: [product],
+      ...(currency ? { currency } : {}),
       ...(trial > 0 ? { trial_interval: 'day', trial_interval_count: trial } : { allow_trial: false }),
       external_customer_id: owner.id,
       ...(owner.email ? { customer_email: owner.email } : {}),
@@ -304,8 +309,8 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
   }
   // Subscribing every month, or every 6 or 12 months, free until the free
   // days end (trialDays).
-  const checkout = async (owner, origin, every = 1) =>
-    checkoutFor(owner, every === 1 ? plusProduct : longProducts[every], 'welcome', origin, await trialDays(owner.id, every));
+  const checkout = async (owner, country, origin, every = 1) =>
+    checkoutFor(owner, country, every === 1 ? plusProduct : longProducts[every], 'welcome', origin, await trialDays(owner.id, every));
   // Starting the free trial from an email (lib/signup-email.js): its button
   // carries who it is for, signed, so it goes to Polar's page with no signing
   // in. All it opens is a payment for that account: once it has a
@@ -378,7 +383,7 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     catch (e) { if (end - Date.now() < DAY) await revoke(id); throw e; }
   }
   const setUp = ownerId => { early(ownerId).catch(e => console.error('[plus] free days not begun yet:', e.message)); };
-  const extend = (owner, origin) => checkoutFor(owner, extendProduct, 'extended', origin);
+  const extend = (owner, country, origin) => checkoutFor(owner, country, extendProduct, 'extended', origin);
   // Why subscribing this way can't start now, as words for the person, or
   // null when it can: the lengths there are, and agreeing first to a payment
   // that charges at once (any with no free days first).
@@ -723,7 +728,7 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
       const every = Number(req.body?.months || 1);
       const why = await cannotSubscribe(owner, every, req.body?.agreed);
       if (why) return res.status(400).json({ error: why });
-      res.json({ url: await checkout(owner, undefined, every) });
+      res.json({ url: await checkout(owner, req.get('cf-ipcountry'), undefined, every) });
     });
     // From the chat here, before Closedhand is on a computer (public/chat.js):
     // the free days begin that day, in the chat, and go on with the computer.
@@ -733,7 +738,7 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
       if (now.active || now.ahead_until) return res.json({ begun: true });
       const why = await cannotSubscribe(owner, 1, req.body?.agreed);
       if (why) return res.status(400).json({ error: why });
-      res.json({ url: await checkoutFor(owner, plusProduct, '/chat?subscribed=1', undefined, await trialDays(owner.id), { chat: '1' }) });
+      res.json({ url: await checkoutFor(owner, req.get('cf-ipcountry'), plusProduct, '/chat?subscribed=1', undefined, await trialDays(owner.id), { chat: '1' }) });
     });
     route('/api/plus/extend', async (owner, req, res) => {
       const now = await state(owner.id);
@@ -744,7 +749,7 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
       if (now.trial) return res.status(409).json({ error: "Carrying on starts with your subscription's first month, when your free trial ends." });
       if (now.extended || !extendProduct) return res.status(409).json({ error: 'You can already carry on to the end of this month.' });
       if (req.body?.agreed !== true) return res.status(400).json({ error: AGREE });
-      res.json({ url: await extend(owner) });
+      res.json({ url: await extend(owner, req.get('cf-ipcountry')) });
     });
     // Carrying on, from the link in Closedhand's chat: the account page,
     // which opens My Account where the person's Closedhand answers. Paying to
@@ -779,10 +784,10 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
         // chat where they are signed in here already. The free trial begins
         // with the card, as from the chat; only someone promised free days
         // with no card has them wait for setup (early).
-        if (!address && !await includedAi.needsNoCard(owner.id)) return res.redirect(302, await checkoutFor(owner, plusProduct,
+        if (!address && !await includedAi.needsNoCard(owner.id)) return res.redirect(302, await checkoutFor(owner, req.get('cf-ipcountry'), plusProduct,
           sessions.owner(req) === owner.id ? '/chat?subscribed=1' : '/start?subscribed=trial', undefined, await trialDays(owner.id), { chat: '1', email: '1' }));
-        res.redirect(302, address && linked ? await checkoutFor(owner, plusProduct, '/start?subscribed=ready', undefined, await trialDays(owner.id))
-          : address ? await checkout(owner) : await checkoutFor(owner, plusProduct, '/start?subscribed=1', undefined, await earlyDays(owner.id), { early: '1' }));
+        res.redirect(302, address && linked ? await checkoutFor(owner, req.get('cf-ipcountry'), plusProduct, '/start?subscribed=ready', undefined, await trialDays(owner.id))
+          : address ? await checkout(owner, req.get('cf-ipcountry')) : await checkoutFor(owner, req.get('cf-ipcountry'), plusProduct, '/start?subscribed=1', undefined, await earlyDays(owner.id), { early: '1' }));
       } catch (e) {
         console.error('[plus] subscribe:', e.message);
         res.redirect(302, '/account');

@@ -996,7 +996,7 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
       if (!now.active) return res.status(409).json({ error: 'Carrying on past fair use is part of the subscription.' });
       if (now.extended) return res.status(409).json({ error: 'You can already carry on to the end of this month.' });
       if (!agreed) return res.status(400).json({ error: plus.AGREE });
-      return res.json({ url: await plus.extend(owner, origin) });
+      return res.json({ url: await plus.extend(owner, req.get('cf-ipcountry'), origin) });
     }
     if (req.body?.kind === 'ahead') return crypto({ months: req.body.months });
     if (now.active) return res.status(409).json({ error: 'You already have the Closedhand subscription.' });
@@ -1004,7 +1004,7 @@ function register(app, { db, sessions, secret, baseUrl, env = process.env, reque
     const every = Number(req.body?.months || 1);
     const why = await plus.cannotSubscribe(owner, every, agreed);
     if (why) return res.status(400).json({ error: why });
-    res.json({ url: await plus.checkout(owner, origin, every) });
+    res.json({ url: await plus.checkout(owner, req.get('cf-ipcountry'), origin, every) });
   });
   forPlus('post', 'card', async (ownerId, origin, req, res) => {
     const session = await plus.cardSession(ownerId);
