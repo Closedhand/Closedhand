@@ -10142,6 +10142,8 @@ function jsq(s) {
   .know-total { display: block; font-size: 2rem; line-height: 1.1; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--fg); }
   .know-total-of { display: block; margin-top: 0.125rem; color: rgba(var(--fg-rgb), calc(0.66 + 0.2244 * var(--ink-lift, 0))); }
   .know-sources { list-style: none; margin: 0.875rem 0 0; padding: 0; max-height: min(19rem, 42vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  /* More below: the list fades out where it runs on. */
+  .know-sources.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 2.5rem), transparent); mask-image: linear-gradient(#000 calc(100% - 2.5rem), transparent); }
   .know-sources li { display: flex; align-items: center; gap: 0.625rem; min-height: 1.875rem; color: var(--fg); font-size: 0.8125rem; }
   .know-sources img, .know-sources svg { width: 1rem; height: 1rem; flex: none; object-fit: contain; }
   .know-sources svg { color: rgba(var(--fg-rgb), calc(0.66 + 0.2244 * var(--ink-lift, 0))); }
@@ -10251,6 +10253,7 @@ function jsq(s) {
           + '<button type="button" class="know-memory">Open Memory</button>';
         held.querySelector('button').onclick = function (e) { e.stopPropagation(); open(c, false); openDashSlide('#memory'); };
         box.appendChild(held);
+        held.querySelector('.know-sources').onscroll = function () { runsOn(this); };
       }
       var total = held.querySelector('.know-total'), list = held.querySelector('.know-sources');
       total.hidden = !d.total;
@@ -10279,9 +10282,10 @@ function jsq(s) {
       Object.keys(was).forEach(function (name) { was[name].remove(); });
       c._total = d.total;
       // The height is measured with what is in it, then grown to.
-      requestAnimationFrame(function () { c.querySelector('.know-more').classList.add('filled'); });
+      requestAnimationFrame(function () { runsOn(list); c.querySelector('.know-more').classList.add('filled'); });
       if (c.classList.contains('open')) countUp(c);
     }
+    function runsOn(list) { list.classList.toggle('more', list.scrollHeight - list.scrollTop - list.clientHeight > 2); }
     // The number runs up to what it is when opened, and on from there as more
     // is read.
     function countUp(c, from) {

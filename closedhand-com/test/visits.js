@@ -18,7 +18,17 @@ before(async () => {
   url.pathname = '/' + NAME;
   db = new Pool({ connectionString: url.toString() });
   await migrate(db);
+  const query = db.query.bind(db);
+  db.query = (...args) => { const asked = query(...args); waiting.add(asked); asked.catch(() => {}).then(() => waiting.delete(asked)); return asked; };
 });
+// The site answers first and writes after, so a test waits for the writing
+// itself: a fixed wait fell short on a slow machine, and the late write landed
+// in the next test.
+const waiting = new Set();
+const settled = async (ms = 60) => {
+  await new Promise(r => setTimeout(r, ms));
+  for (let quiet = 0; quiet < 3;) { quiet = waiting.size ? 0 : quiet + 1; await new Promise(r => setTimeout(r, 10)); }
+};
 after(async () => {
   await db?.end();
   await admin?.query(`DROP DATABASE IF EXISTS ${NAME}`);
@@ -118,9 +128,9 @@ test("a page's clicks and leaving arrive through /api/visit, and anything else s
     await post({ path: '/', kind: 'delete', text: 'x' });
     await post({ path: '/not-a-page', kind: 'click', text: 'x' });
     await fetch(base + '/start?sent=1', { headers });
-    await new Promise(r => setTimeout(r, 50));
+    await settled(50);
     await fetch(base + '/start', { headers });
-    await new Promise(r => setTimeout(r, 200));
+    await settled(200);
     const { people: [them] } = await v.recent(14);
     assert.deepEqual(them.steps.map(s => [s.kind, s.path, s.detail]), [
       ['page', '/', null],
@@ -150,7 +160,7 @@ test("arriving brings the browser's place and screen, Cloudflare's city comes wi
     await fetch(base + '/api/visit', { method: 'POST', headers: person, body: JSON.stringify({ path: '/', kind: 'arrive', zone: 'Europe/London', lang: 'en-GB', screen: '390x844' }) });
     await fetch(base + '/api/visit', { method: 'POST', headers: person, body: JSON.stringify({ path: '/', kind: 'arrive', zone: 'x', lang: 'y', screen: '<b>' }) });
     await fetch(base + '/', { headers: program });
-    await new Promise(r => setTimeout(r, 200));
+    await settled(200);
     const { people, automated } = await v.recent(14);
     const [them] = people;
     assert.equal(people.length, 1);
@@ -197,10 +207,10 @@ test('a page left open while the computer changed network still ends with the vi
   const post = (ip, body) => fetch(base + '/api/visit', { method: 'POST', headers: from(ip), body: JSON.stringify(body) });
   try {
     await post('198.51.100.60', { path: '/', view: 'k3x9q2m7a1', kind: 'arrive', zone: 'America/Denver', lang: 'en-US', screen: '1512x982' });
-    await new Promise(r => setTimeout(r, 100));
+    await settled(100);
     await post('198.51.100.61', { path: '/', view: 'k3x9q2m7a1', kind: 'leave', secs: 7800, scroll: 0 });
     await post('198.51.100.62', { path: '/', view: '<script>', kind: 'click', text: 'x' });
-    await new Promise(r => setTimeout(r, 200));
+    await settled(200);
     const { people } = await v.recent(14);
     const opener = people.find(x => x.steps.some(s => s.kind === 'arrive'));
     assert.deepEqual(opener.steps.map(s => s.kind), ['arrive', 'leave'], 'one visitor, not two');
@@ -227,14 +237,14 @@ test("a computer's setup joins the visitor who downloaded it, keeps who they are
   const computer = { kind: 'Mac', model: 'Mac14,2', chip: 'Apple M2', memoryGb: 8, os: 'macOS 15.2', freeDiskGb: 41 };
   try {
     await post('198.51.100.80', { install, event: 'opened', done: ['Database'], next: 'Models', version: '1.0.9', desktop: true, computer });
-    await new Promise(r => setTimeout(r, 50));
+    await settled(50);
     await post('198.51.100.81', { install, event: 'step', done: ['Database', 'Models', 'Password'], next: 'Email and calendar', llm: 'api.example-llm.com' });
-    await new Promise(r => setTimeout(r, 50));
+    await settled(50);
     await post('198.51.100.82', { install, event: 'step', done: ['Database', 'Models', 'Password', 'Email and calendar'], next: 'Personal URL', name: 'Ines Okafor', email: 'ines.okafor@example.com' });
-    await new Promise(r => setTimeout(r, 50));
+    await settled(50);
     await post('198.51.100.82', { install, event: 'problem', where: '/api/setup/claim', said: 'closedhand.com did not answer', next: 'Personal URL' });
     await post('198.51.100.82', { install: 'not-an-install', event: 'opened' });
-    await new Promise(r => setTimeout(r, 200));
+    await settled(200);
     const { people } = await v.recent(14);
     assert.equal(people.length, 1, 'one person, from the download to the last step of setup');
     const [them] = people;
@@ -261,7 +271,7 @@ test('the Windows app says it was removed from that computer, until Closedhand i
   app.use(express.json());
   v.register(app);
   const server = await new Promise(r => { const s = app.listen(0, () => r(s)); });
-  const post = async body => { await fetch(`http://127.0.0.1:${server.address().port}/api/setup-progress`, { method: 'POST', headers: { 'User-Agent': 'Closedhand', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); await new Promise(r => setTimeout(r, 60)); };
+  const post = async body => { await fetch(`http://127.0.0.1:${server.address().port}/api/setup-progress`, { method: 'POST', headers: { 'User-Agent': 'Closedhand', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); await settled(60); };
   const install = 'cd34'.repeat(6), never = 'ef56'.repeat(6);
   const at = async id => (await db.query('SELECT removed_at, email, computer FROM setup_installs WHERE install = $1', [id])).rows[0];
   try {
@@ -287,7 +297,7 @@ test("setup from another address joins the browser it sent through /carry, the s
   await db.query('TRUNCATE visits');
   await db.query('TRUNCATE setup_installs');
   const v = visits.create({ db, env: { TOKEN_ENCRYPTION_KEY: 'k'.repeat(64) } });
-  const install = 'ef56'.repeat(6), settled = () => new Promise(r => setTimeout(r, 100));
+  const install = 'ef56'.repeat(6);
   const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
   const browser = request('198.51.100.90', WINDOWS, { headers: { 'cf-ipcity': 'Nelson' } });
   await v.record(browser, 'arrive', { path: '/', detail: 'Pacific/Auckland, en-NZ, 1920x1080 screen' });
@@ -379,15 +389,15 @@ test('one internet connection can add only so many steps and computers in an hou
   const id = n => n.toString(16).padStart(24, '0');
   try {
     for (let n = 0; n < 60; n++) await post('2001:db8:1:2::' + n.toString(16), { install: id(n), event: 'opened' });
-    await new Promise(r => setTimeout(r, 300));
+    await settled(300);
     assert.equal(await count(), 40, 'every address of a home is one connection');
     await post('198.51.100.99', { install: id(99), event: 'opened' });
-    await new Promise(r => setTimeout(r, 100));
+    await settled(100);
     assert.equal(await count(), 41, 'and nobody else is held up');
   } finally { server.close(); }
   for (let n = 0; n < 2100; n++) v.middleware(request('198.51.100.98', SAFARI + ' v' + n), {}, () => {});
   const steps = async () => (await db.query("SELECT count(*)::int AS n FROM visits WHERE kind = 'page'")).rows[0].n;
   for (let i = 0; i < 100 && await steps() < 2000; i++) await new Promise(r => setTimeout(r, 50));
-  await new Promise(r => setTimeout(r, 200));
+  await settled(200);
   assert.equal(await steps(), 2000);
 });
