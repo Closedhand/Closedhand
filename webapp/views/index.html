@@ -10084,19 +10084,24 @@ function jsq(s) {
      as in the talk ring, and its rim is how far Closedhand has got, filling
      from the top: no ring inside it, and not the spark, which means a reply
      is coming (2026-12-10). Each quarter reached swells a warm light in the
-     glass once. The pointer on it, or a tap, opens a pane of the same glass
-     beside it, "Getting to know you" over what it is doing; it opens by
-     itself for a few seconds when it first comes and at each quarter (peek).
+     glass once. The pointer on it opens a pane of the same glass beside it,
+     "Getting to know you" over what it is doing; it opens by itself for a few
+     seconds when it first comes and at each quarter (peek). A press grows that
+     pane into what Closedhand holds: how much from each connection and which
+     one it is reading now, counting up as it goes (/api/index/held). Pressed
+     open it stays, whether or not the reading ends, until it is pressed again,
+     Escape or a press elsewhere (2027-01-02).
      After that, a sync that finds something new shows the bead, its words in
      the pane. A sync has no end to fill towards, so its rim shows it working
      instead: a short arc turning round it, as the scroll-to-latest button's
      does while Closedhand works (2026-12-13). */
-  .know { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 150; display: block; width: 3rem; height: 3rem; padding: 0;
-    border: 0; border-radius: 50%; background: none; font: 400 0.75rem/1.4 var(--font-ui); color: var(--muted); text-align: left; cursor: pointer;
+  .know { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 150; width: 3rem; height: 3rem; font: 400 0.75rem/1.4 var(--font-ui); color: var(--muted); text-align: left;
     opacity: 0; transform: translateY(0.75rem) scale(0.94); transition: opacity 0.8s ease, transform 1s cubic-bezier(0.16,1,0.3,1); }
   .know.shown { opacity: 1; transform: none; }
   .know-orb, .know-panel { -webkit-backdrop-filter: blur(1.25rem) saturate(1.8); backdrop-filter: blur(1.25rem) saturate(1.8); border: 1px solid rgba(var(--fg-rgb),0.12);
     box-shadow: 0 1rem 2.25rem -1rem rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255, calc(0.16 + 0.3 * var(--ink-lift, 0))); }
+  .know-bead { position: absolute; inset: 0; display: block; width: 100%; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+  .know-bead:active .know-orb { transform: scale(0.97); transition-duration: 0.12s; }
   /* The bead: lit from above left, deeper at its foot. */
   .know-orb { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; transition: transform 0.6s cubic-bezier(0.16,1,0.3,1);
     background: radial-gradient(90% 70% at 32% 18%, rgba(255,255,255, calc(0.2 + 0.25 * var(--ink-lift, 0))), rgba(255,255,255,0) 60%),
@@ -10116,26 +10121,48 @@ function jsq(s) {
   /* A sync: working, with no end to reach, so an arc turns on the rim. */
   .know-ring-sync { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 18 82; animation: knowSync 2.4s linear infinite; }
   @keyframes knowSync { to { stroke-dashoffset: -100; } }
+  .know.over .know-ring { opacity: 0; transition: opacity 0.6s ease; }
   /* Open: the pane comes out of the bead, to its left, level with its foot. */
   .know-panel { position: absolute; right: calc(100% + 0.625rem); bottom: 0; display: block; width: 15rem; padding: 0.875rem 1rem 0.9375rem; box-sizing: border-box; border-radius: 1rem;
     background: linear-gradient(170deg, rgba(var(--raised-rgb),0.8), rgba(var(--raised-rgb),0.9));
     opacity: 0; transform: translateX(0.75rem) scale(0.97); transform-origin: right bottom; pointer-events: none;
-    transition: transform 0.55s cubic-bezier(0.16,1,0.3,1), opacity 0.4s ease; }
-  .know:hover .know-panel, .know:focus-visible .know-panel, .know.open .know-panel, .know.peek .know-panel { opacity: 1; transform: none; pointer-events: auto; }
+    transition: transform 0.55s cubic-bezier(0.16,1,0.3,1), opacity 0.4s ease, width 0.6s cubic-bezier(0.16,1,0.3,1), background-color 0.4s ease; }
+  .know:hover .know-panel, .know-bead:focus-visible ~ .know-panel, .know.open .know-panel, .know.peek .know-panel { opacity: 1; transform: none; pointer-events: auto; }
+  .know:not(.open) .know-panel { cursor: pointer; }
+  /* Pressed: the same pane grows, up and to the left, from its own corner.
+     What is in it keeps the grown width throughout, so no line rewraps on
+     the way, and arrives a little after the glass does. */
+  .know { --know-wide: min(20rem, calc(100vw - 5.125rem)); }
+  .know.open .know-panel { width: var(--know-wide); background-color: rgba(var(--raised-rgb),0.9); }
+  .know-more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.6s cubic-bezier(0.16,1,0.3,1); }
+  .know.open .know-more.filled { grid-template-rows: 1fr; }
+  .know-more-in { overflow: hidden; min-height: 0; visibility: hidden; opacity: 0; transition: opacity 0.25s ease, visibility 0s 0.6s; }
+  .know.open .know-more.filled .know-more-in { visibility: visible; opacity: 1; transition: opacity 0.5s ease 0.15s, visibility 0s; }
+  .know-held { width: calc(var(--know-wide) - 2rem - 2px); padding-top: 0.875rem; }
+  .know-total { display: block; font-size: 2rem; line-height: 1.1; font-weight: 500; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--fg); }
+  .know-total-of { display: block; margin-top: 0.125rem; color: rgba(var(--fg-rgb), calc(0.66 + 0.2244 * var(--ink-lift, 0))); }
+  .know-sources { list-style: none; margin: 0.875rem 0 0; padding: 0; max-height: min(19rem, 42vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .know-sources li { display: flex; align-items: center; gap: 0.625rem; min-height: 1.875rem; color: var(--fg); font-size: 0.8125rem; }
+  .know-sources img, .know-sources svg { width: 1rem; height: 1rem; flex: none; object-fit: contain; }
+  .know-sources svg { color: rgba(var(--fg-rgb), calc(0.66 + 0.2244 * var(--ink-lift, 0))); }
+  .know-source-n { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; color: rgba(var(--fg-rgb), calc(0.66 + 0.2244 * var(--ink-lift, 0))); }
+  .know-source-now { color: var(--accent-link); }
+  .know-memory { display: block; margin: 0.75rem 0 0.0625rem; padding: 0; border: 0; background: none; font: inherit; color: var(--accent-link); cursor: pointer; }
+  .know-memory:hover { text-decoration: underline; text-underline-offset: 0.1875rem; }
   .know-label { display: block; font-size: 0.8125rem; font-weight: 600; color: var(--fg); }
   .know-tip { display: block; margin-top: 0.25rem; color: rgba(var(--fg-rgb), calc(0.66 + 0.2244 * var(--ink-lift, 0))); text-wrap: pretty; }
   .know.fresh .know-tip { margin-top: 0; color: var(--fg); }
-  .know:focus-visible { outline: none; }
-  .know:focus-visible .know-orb { outline: 2px solid var(--accent-link); outline-offset: 0.125rem; }
+  .know-bead:focus-visible { outline: none; }
+  .know-bead:focus-visible .know-orb { outline: 2px solid var(--accent-link); outline-offset: 0.125rem; }
   @media (max-width: 600px) { .know { right: 0.75rem; bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); } }
-  @media (prefers-reduced-motion: reduce) { .know, .know-panel, .know-orb, .know-fist, .know-ring-fill { transition: none; } .know.swell .know-glow { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .know, .know-panel, .know-orb, .know-fist, .know-ring-fill, .know-more, .know-more-in, .know.open .know-more.filled .know-more-in { transition: none; } .know.swell .know-glow { animation: none; }
     .know-ring-sync { animation: none; stroke-dasharray: 100 0; stroke-opacity: 0.5; } }
 </style>
 <script>
   // What Closedhand is reading, from /api/index/reading and, on its first
   // run, the download of what it reads with. Nothing shows when there is
   // nothing to say, and nothing names what is being read beyond the kind of
-  // thing. In the main window, not the dashboard's frame: it sat in the corner
+  // thing until the bead is pressed. In the main window, not the dashboard's frame: it sat in the corner
   // of whatever popup was open, and was gone with the dashboard closed.
   (function () {
     var card = null, timer = null;
@@ -10154,32 +10181,123 @@ function jsq(s) {
     function hide() {
       if (!card) return;
       var gone = card; card = null;
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('keydown', escape, true);
       gone.classList.remove('shown');
       setTimeout(function () { gone.remove(); }, 600);
     }
     function show(kind) {
+      var wasOpen = card && card.dataset.kind !== kind && card.classList.contains('open');
       if (card && card.dataset.kind !== kind) hide();
       if (!card) {
-        card = document.createElement('button');
-        card.type = 'button';
+        card = document.createElement('div');
         card.dataset.kind = kind;
         // The bead: a warm light and Closedhand's fist in the glass, and, while
         // getting to know them, its rim filling as far as it has got; while a
         // sync catches up, an arc turning on it.
-        var orb = '<span class="know-orb" aria-hidden="true"><span class="know-glow"></span><span class="know-fist"></span>'
+        var orb = '<button type="button" class="know-bead" aria-expanded="false"><span class="know-orb" aria-hidden="true"><span class="know-glow"></span><span class="know-fist"></span>'
           + (kind === 'first' ? '<svg class="know-ring" viewBox="0 0 36 36"><circle class="know-ring-fill" cx="18" cy="18" r="17" pathLength="100"/></svg>'
-            : '<svg class="know-ring" viewBox="0 0 36 36"><circle class="know-ring-sync" cx="18" cy="18" r="17" pathLength="100"/></svg>') + '</span>';
-        card.innerHTML = kind === 'first'
-          ? orb + '<span class="know-panel"><span class="know-label">Getting to know you</span><span class="know-tip" role="tooltip"></span></span>'
-          : orb + '<span class="know-panel"><span class="know-tip" role="tooltip"></span></span>';
-        // A tap opens it on a phone, where there is no hover.
-        card.onclick = function () { card.classList.toggle('open'); };
+            : '<svg class="know-ring" viewBox="0 0 36 36"><circle class="know-ring-sync" cx="18" cy="18" r="17" pathLength="100"/></svg>') + '</span></button>';
+        card.innerHTML = orb + '<div class="know-panel">' + (kind === 'first' ? '<span class="know-label">Getting to know you</span>' : '')
+          + '<span class="know-tip" role="tooltip"></span><div class="know-more"><div class="know-more-in"></div></div></div>';
+        var it = card;
+        it.querySelector('.know-bead').onclick = function () { open(it, !it.classList.contains('open')); };
+        it.querySelector('.know-panel').onclick = function () { if (!it.classList.contains('open')) open(it, true); };
+        // Counted as the pointer arrives, so a press opens it already full.
+        it.addEventListener('pointerenter', function () { load(it); });
         card.className = 'know' + (kind === 'fresh' ? ' fresh' : '');
         document.body.appendChild(card);
         // Something new found: the light in it swells once as it comes.
         requestAnimationFrame(function () { requestAnimationFrame(function () { if (!card) return; card.classList.add('shown'); if (kind === 'fresh') card.classList.add('swell'); }); });
+        if (wasOpen) open(card, true);
       }
       return card;
+    }
+    // Pressed: what Closedhand holds, in the same pane. One open at a time
+    // with what follows it: a press elsewhere, Escape or the bead closes it.
+    function outside(e) { if (card && !card.contains(e.target)) open(card, false); }
+    function escape(e) { if (e.key === 'Escape' && card) { e.stopPropagation(); open(card, false); card.querySelector('.know-bead').focus({ preventScroll: true }); } }
+    // A press in the dashboard or the sandbox computer, which are frames, is
+    // only seen as the page losing the focus to them.
+    window.addEventListener('blur', function () { setTimeout(function () { if (card && card.classList.contains('open') && document.activeElement && document.activeElement.tagName === 'IFRAME') open(card, false); }, 0); });
+    function open(c, on) {
+      if (c.classList.contains('open') === on) return;
+      c.classList.toggle('open', on);
+      c.classList.remove('peek');
+      c.querySelector('.know-bead').setAttribute('aria-expanded', String(on));
+      document[on ? 'addEventListener' : 'removeEventListener']('pointerdown', outside, true);
+      document[on ? 'addEventListener' : 'removeEventListener']('keydown', escape, true);
+      if (on) { load(c); countUp(c, 0); }
+      // It ended while it was open.
+      else if (c._over) { c.querySelector('.know-panel').style.pointerEvents = 'none'; hide(); }
+    }
+    var GENERIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+    var GLYPHS = { 'Email': GENERIC + '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>',
+      'Calendar': GENERIC + '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
+      'File Search': GENERIC + '<path d="M3 18V6a1 1 0 0 1 1-1h5l2 2.5h8a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>' };
+    var PLUG = GENERIC + '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>';
+    function grouped(n) { return Number(n).toLocaleString('en-GB'); }
+    function load(c) {
+      if (c._loading) return;
+      c._loading = true;
+      fetch('/api/index/held', { headers: { Accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d) fill(c, d); }).catch(function () {}).then(function () { c._loading = false; });
+    }
+    function fill(c, d) {
+      var box = c.querySelector('.know-more-in'), held = box.firstChild;
+      if (!held) {
+        held = document.createElement('div'); held.className = 'know-held';
+        held.innerHTML = '<span class="know-total"></span><span class="know-total-of"></span><ul class="know-sources"></ul>'
+          + '<button type="button" class="know-memory">Open Memory</button>';
+        held.querySelector('button').onclick = function (e) { e.stopPropagation(); open(c, false); openDashSlide('#memory'); };
+        box.appendChild(held);
+      }
+      var total = held.querySelector('.know-total'), list = held.querySelector('.know-sources');
+      total.hidden = !d.total;
+      held.querySelector('.know-total-of').textContent = !d.total ? 'Nothing read yet. What you connect appears here as Closedhand reads it.'
+        : d.oldest ? 'things Closedhand can search, back to ' + new Date(d.oldest).getFullYear() : 'things Closedhand can search';
+      var was = {};
+      list.querySelectorAll('li').forEach(function (li) { was[li.dataset.name] = li; });
+      // Nothing changes place while it is being looked at.
+      var still = c.classList.contains('open') && list.children.length;
+      d.sources.forEach(function (s) {
+        var li = was[s.name], isNew = !li;
+        delete was[s.name];
+        if (!li) {
+          li = document.createElement('li'); li.dataset.name = s.name;
+          if (s.logo) { var img = document.createElement('img'); img.src = s.logo; img.alt = ''; li.appendChild(img); }
+          else li.innerHTML = GLYPHS[s.name] || PLUG;
+          var name = document.createElement('span'), n = document.createElement('span');
+          name.textContent = s.name; n.className = 'know-source-n';
+          li.append(name, n);
+        }
+        if (isNew || !still) list.appendChild(li);
+        var says = !s.n ? 'Reading now' : grouped(s.n) + ' ' + s.noun + (s.reading ? ' so far' : ''), at = li.lastChild;
+        if (at.textContent !== says) at.textContent = says;
+        at.classList.toggle('know-source-now', s.reading);
+      });
+      Object.keys(was).forEach(function (name) { was[name].remove(); });
+      c._total = d.total;
+      // The height is measured with what is in it, then grown to.
+      requestAnimationFrame(function () { c.querySelector('.know-more').classList.add('filled'); });
+      if (c.classList.contains('open')) countUp(c);
+    }
+    // The number runs up to what it is when opened, and on from there as more
+    // is read.
+    function countUp(c, from) {
+      var at = c.querySelector('.know-total');
+      if (!at || !c._total) return;
+      var start = from === undefined ? (c._said || 0) : from, end = c._total, t0 = null, turn = c._turn = (c._turn || 0) + 1;
+      if (start === end && at.textContent) return;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { at.textContent = grouped(end); c._said = end; return; }
+      (function step(t) {
+        if (c._turn !== turn) return;
+        if (t0 === null) t0 = t || performance.now();
+        var p = Math.max(0, Math.min(1, ((t || t0) - t0) / 1100)), eased = 1 - Math.pow(1 - p, 4);
+        c._said = Math.round(start + (end - start) * eased);
+        at.textContent = grouped(c._said);
+        if (p < 1) requestAnimationFrame(step);
+      })();
     }
     function peek(c) {
       setTimeout(function () { c.classList.add('peek'); c.classList.remove('swell'); void c.offsetWidth; c.classList.add('swell'); }, 700);
@@ -10202,13 +10320,23 @@ function jsq(s) {
         var tip = !first ? 'Getting ready on this computer, ' + p + '%'
           : 'Learning from what you connected, ' + (first.backTo ? 'back to ' + monthOf(first.backTo) + ' so far' : p + '% of the way');
         c.querySelector('.know-tip').textContent = tip;
-        c.setAttribute('aria-label', 'Getting to know you. ' + tip + '.');
+        c.querySelector('.know-bead').setAttribute('aria-label', 'Getting to know you. ' + tip + '.');
+        if (c.classList.contains('open')) load(c);
         return;
       }
       if (reading && reading.fresh && reading.fresh.length) {
         var f = show('fresh'), line = freshLine(reading.fresh);
         f.querySelector('.know-tip').textContent = line;
-        f.setAttribute('aria-label', line + '.');
+        f.querySelector('.know-bead').setAttribute('aria-label', line + '.');
+        f._over = false; f.classList.remove('over');
+        if (f.classList.contains('open')) load(f);
+        return;
+      }
+      // Being read, it stays: the reading is over, and it says so.
+      if (card && card.classList.contains('open')) {
+        if (!card._over) { card._over = true; card.classList.add('over'); load(card); }
+        card.querySelector('.know-tip').textContent = 'Up to date';
+        card.querySelector('.know-bead').setAttribute('aria-label', 'Up to date.');
         return;
       }
       hide();

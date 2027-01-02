@@ -423,5 +423,40 @@ test('the corner reads mail as far back as the sync does, and never says it read
   assert.match(corner, /c\.classList\.add\('peek'\); c\.classList\.remove\('swell'\); void c\.offsetWidth; c\.classList\.add\('swell'\);/);
   assert.match(corner, /c\.querySelector\('\.know-ring-fill'\)\.style\.strokeDashoffset = 100 - Math\.max\(3, p\);/, 'its ring fills as far as it has got');
   assert.match(page, /\.dash-overlay \{\n    position: fixed; inset: 0; z-index: 100;/);
-  assert.match(corner, /\.know:hover \.know-panel, \.know:focus-visible \.know-panel, \.know\.open \.know-panel, \.know\.peek \.know-panel \{ opacity: 1; transform: none; pointer-events: auto; \}/, 'the pointer on it, or a tap, opens it');
+  assert.match(corner, /\.know:hover \.know-panel, \.know-bead:focus-visible ~ \.know-panel, \.know\.open \.know-panel, \.know\.peek \.know-panel \{ opacity: 1; transform: none; pointer-events: auto; \}/, 'the pointer on it, or a press, opens it');
+  // Pressed, it grows into what Closedhand holds, and stays until it is
+  // pressed again, Escape or a press elsewhere, a reading that ends included.
+  assert.match(corner, /fetch\('\/api\/index\/held'/);
+  assert.match(corner, /\.know\.open \.know-more\.filled \{ grid-template-rows: 1fr; \}/);
+  assert.match(corner, /e\.stopPropagation\(\); open\(c, false\); openDashSlide\('#memory'\);/, 'the press that closes it never reaches the pane, which would open it again');
+  assert.match(corner, /if \(card && card\.classList\.contains\('open'\)\) \{[\s\S]{0,200}?card\._over = true;/);
+});
+
+// What the bead opens: how much is held from each connection, and which one
+// is being read (webapp/held.js, held_items in migration 116).
+test('what Closedhand holds is counted by the name people know each connection by', () => {
+  const { summarise } = require('../webapp/held');
+  const out = summarise({
+    items: [
+      { source: 'gmail', type: 'email', n: 20, oldest: '2022-03-01T00:00:00Z' },
+      { source: 'gmail_work', type: 'email', n: 5, oldest: '2020-03-01T00:00:00Z' },
+      { source: 'mcp:a', type: 'resource', n: 7, oldest: null },
+      { source: 'connected:shopify', type: 'order', n: 1, oldest: '1970-01-01T00:00:00Z' },
+      { source: 'mac_contacts', type: 'contact', n: 1, oldest: null },
+      { source: 'conversation', type: 'message', n: 90, oldest: '2019-01-01T00:00:00Z' },
+      { source: 'mcp:gone', type: 'resource', n: 4, oldest: null },
+    ],
+    servers: [{ id: 'a', name: 'GitHub' }, { id: 'b', name: 'Notion' }],
+    progress: [{ service: 'recall:mcp:a', status: 'reading' }, { service: 'mcp:b', status: 'indexing' }, { service: 'email', status: 'indexed', phase1_done: 3, phase1_total: 3 }],
+  }, (service) => ({ shopify: 'Shopify' })[service]);
+  assert.deepEqual(out.sources.map((s) => [s.name, s.n, s.noun, s.reading, s.logo]), [
+    ['GitHub', 7, 'items', true, '/logos/github.svg'],
+    ['Notion', 0, 'items', true, '/logos/notion.svg'],
+    ['Gmail', 25, 'emails', false, '/logos/gmail.svg'],
+    ['Shopify', 1, 'item', false, '/logos/shopify.svg'],
+    ['Contacts', 1, 'contact', false, '/logos/apple.svg'],
+  ], 'being read first, both accounts as one, chats with Closedhand and what is no longer connected left out');
+  assert.equal(out.total, 34);
+  assert.equal(out.oldest, '2020-03-01T00:00:00.000Z', 'never 1970');
+  assert.deepEqual(summarise({}), { total: 0, oldest: null, sources: [] });
 });

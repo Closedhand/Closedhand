@@ -7737,6 +7737,14 @@ app.get("/api/index/reading", async (req, res) => {
   catch (e) { res.json({ first: null, fresh: [] }); }
 });
 
+// GET /api/index/held - what Closedhand holds from each connection, for what
+// the same bead opens when it is pressed.
+app.get("/api/index/held", async (req, res) => {
+  const userId = getUserIdFromRequest(req);
+  try { res.json(await require("./held").held(supabase, userId, (service) => SERVICES[service]?.name)); }
+  catch (e) { console.error("[held]", e.message); res.status(500).json({ error: "Could not count what Closedhand holds." }); }
+});
+
 // GET /api/rag/browse - browse folders for source selection
 app.get("/api/rag/browse", async (req, res) => {
   const userId = getUserIdFromRequest(req);

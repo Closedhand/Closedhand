@@ -7,7 +7,7 @@
 // and scripts/test-schema-ready.js fails when it is not the folder's newest.
 // The bot's run took about 10 seconds on a new Mac; past LIMIT_MS the webapp
 // goes on regardless, as it did before, and says so.
-const NEWEST = "115_word_search_unread.sql";
+const NEWEST = "116_held_items.sql";
 const LIMIT_MS = 2 * 60 * 1000;
 
 let waiting = null;
