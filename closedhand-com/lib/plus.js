@@ -294,7 +294,9 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     // Left unsaid, Polar asks for dollars: it sees this server, not the person.
     const list = await priceList().catch(e => { console.error('[plus] prices:', e.message); return {}; });
     const currency = payIn(list[{ [plusProduct]: 'plus', [extendProduct]: 'extend', [longProducts[6]]: '6', [longProducts[12]]: '12' }[product]], country);
-    const here = origin;
+    // Subscribing is on a page of ours, or in My Account on their personal URL
+    // (origin). Carrying on has nothing to cancel: Polar's own page says it all.
+    const here = origin || product !== extendProduct;
     const made = await api('/v1/checkouts/', 'POST', {
       products: [product],
       ...(currency ? { currency } : {}),

@@ -1383,7 +1383,9 @@ test('the subscription: checkout, a signed webhook, the computer collects its ke
     throw new Error('never synced');
   };
   try {
-    // From the sign-up email's button, before any computer: Polar's page with
+    // The page here that Polar's form is shown on (views/pay.html).
+    const PAY_PAGE = 'https://closedhand.com/pay#chk_1.' + crypto.createHmac('sha256', env.TOKEN_ENCRYPTION_KEY).update('pay:chk_1').digest('base64url');
+    // From the sign-up email's button, before any computer: the payment page with
     // no signing in, for that account only, and nothing given away by the link.
     const ivy = await signIn('google', google('g-phone-ivy', 'ivy@example.com'), '/start');
     const sentBefore = mailed.length;
@@ -1394,8 +1396,8 @@ test('the subscription: checkout, a signed webhook, the computer collects its ke
     assert.ok(link, 'the email has the button');
     assert.match(mailed.at(-1).Content.Simple.Body.Text.Data, /You can also subscribe now, with nothing charged until they end\./);
     const press = path => fetch(at + path, { redirect: 'manual' });
-    assert.equal((await press(link)).headers.get('location'), 'https://sandbox.polar.sh/checkout/fixture');
-    assert.deepEqual(polar.at(-1).body, { products: [PLUS], currency: 'usd', trial_interval: 'day', trial_interval_count: 7, external_customer_id: ivyId, customer_email: 'ivy@example.com', success_url: 'https://closedhand.com/start?subscribed=1', metadata: { owner_id: ivyId, early: '1' } });
+    assert.equal((await press(link)).headers.get('location'), PAY_PAGE);
+    assert.deepEqual(polar.at(-1).body, { products: [PLUS], currency: 'usd', trial_interval: 'day', trial_interval_count: 7, external_customer_id: ivyId, customer_email: 'ivy@example.com', success_url: 'https://closedhand.com/start?subscribed=1', embed_origin: 'https://closedhand.com', metadata: { owner_id: ivyId, early: '1' } });
     const checkouts = polar.length;
     for (const bad of [link.slice(0, -1) + (link.endsWith('A') ? 'B' : 'A'), link.replace(ivyId, crypto.randomUUID()), '/subscribe?for=' + ivyId, '/subscribe?for=x&for=y'])
       assert.equal((await press(bad)).headers.get('location'), '/account?then=subscribe', bad);
@@ -1413,7 +1415,7 @@ test('the subscription: checkout, a signed webhook, the computer collects its ke
     await db.query("INSERT INTO addresses (id, owner_id, secret_hash, hostname, state, activated_at) VALUES (gen_random_uuid(), $1, $2, 'joy-here.closedhand.ai', 'active', now())", [joy, crypto.randomBytes(32).toString('hex')]);
     await db.query("INSERT INTO included_ai_keys (owner_id, key_id, granted_usd, ends_at) VALUES ($1, gen_random_uuid(), 10, now() + interval '5 days')", [joy]);
     const signed = crypto.createHmac('sha256', env.TOKEN_ENCRYPTION_KEY).update('subscribe-link:' + joy).digest('base64url');
-    assert.equal((await press(`/subscribe?for=${joy}.${signed}`)).headers.get('location'), 'https://sandbox.polar.sh/checkout/fixture');
+    assert.equal((await press(`/subscribe?for=${joy}.${signed}`)).headers.get('location'), PAY_PAGE);
     assert.deepEqual([polar.at(-1).body.trial_interval_count, polar.at(-1).body.success_url, polar.at(-1).body.metadata], [5, 'https://closedhand.com/start?subscribed=ready', { owner_id: joy }]);
     for (const t of ['included_ai_keys', 'addresses']) await db.query(`DELETE FROM ${t} WHERE owner_id = $1`, [joy]);
     await db.query('DELETE FROM owners WHERE id = $1', [joy]);
@@ -1432,7 +1434,7 @@ test('the subscription: checkout, a signed webhook, the computer collects its ke
     // Subscribing from the link in chat: one tap to Polar's page.
     const plusTap = cookie => fetch(at + '/subscribe', { redirect: 'manual', headers: cookie ? { cookie } : {} });
     assert.equal((await plusTap(null)).headers.get('location'), '/account?then=subscribe', 'signed out: sign in first, then on');
-    assert.equal((await plusTap(owner.cookie)).headers.get('location'), 'https://sandbox.polar.sh/checkout/fixture', 'signed in: to take it out');
+    assert.equal((await plusTap(owner.cookie)).headers.get('location'), PAY_PAGE, 'signed in: to take it out');
     assert.deepEqual(polar.at(-1).body.products, [PLUS]);
     assert.deepEqual((await (await call('GET', '/api/phone-enrollment/account', undefined, copy.auth)).json()).account.plus, { available: true, active: false, free_month: true, extended: false, nearly: false, prices: { plus: '$10', extend: '$8' } }, "My Account offers it in the person's currency, its first month free");
     // My Account frames Polar's checkout on the personal URL, and only there.
@@ -1444,8 +1446,8 @@ test('the subscription: checkout, a signed webhook, the computer collects its ke
 
     assert.equal((await call('POST', '/api/plus/checkout', {}, { cookie: owner.cookie })).status, 403, 'only from closedhand.com');
     const checkout = await (await call('POST', '/api/plus/checkout', {}, signedIn(owner.cookie))).json();
-    assert.equal(checkout.url, 'https://sandbox.polar.sh/checkout/fixture');
-    assert.deepEqual(polar.at(-1).body, { products: [PLUS], currency: 'usd', trial_interval: 'day', trial_interval_count: 7, external_customer_id: ownerId, customer_email: 'rowan@example.com', success_url: 'https://closedhand.com/account?plus=welcome', metadata: { owner_id: ownerId } });
+    assert.equal(checkout.url, PAY_PAGE);
+    assert.deepEqual(polar.at(-1).body, { products: [PLUS], currency: 'usd', trial_interval: 'day', trial_interval_count: 7, external_customer_id: ownerId, customer_email: 'rowan@example.com', success_url: 'https://closedhand.com/account?plus=welcome', embed_origin: 'https://closedhand.com', metadata: { owner_id: ownerId } });
 
     const subscription = (status, extra = {}) => ({ id: 'sub_rowan', status, product_id: PLUS, customer_id: 'cus_rowan', customer: { id: 'cus_rowan', external_id: ownerId },
       current_period_start: '2026-11-01T00:00:00Z', current_period_end: '2026-12-01T00:00:00Z', cancel_at_period_end: false, modified_at: new Date(Date.now() + (++n) * 1000).toISOString(), ...extra });

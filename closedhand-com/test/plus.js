@@ -36,6 +36,9 @@ after(async () => {
   await admin?.end();
 });
 
+// The page here that Polar's form for the payment it makes below is shown on.
+const PAY_PAGE = 'https://closedhand.com/pay#chk_1.' + crypto.createHmac('sha256', 'k'.repeat(44)).update('pay:chk_1').digest('base64url');
+
 // NEAR AI's keys, and Polar's checkouts, portal and subscriptions, as far as
 // Closedhand uses them.
 function world({ polarFails = null, managed = true, more = {} } = {}) {
@@ -157,10 +160,10 @@ test('a webhook is accepted only with a fresh, valid signature', () => {
 test('checkout, carrying on and the portal go to Polar for this account only', async () => {
   const w = world();
   const p = await person({}, w);
-  assert.equal(await w.plus.checkout({ id: p.id, email: 'person@example.com' }), 'https://polar.sh/checkout/fixture-1111');
+  assert.equal(await w.plus.checkout({ id: p.id, email: 'person@example.com' }), PAY_PAGE);
   const asked = w.calls.at(-1);
   assert.equal(asked.url, 'https://api.polar.sh/v1/checkouts/');
-  assert.deepEqual(asked.body, { products: [PLUS], currency: 'usd', trial_interval: 'day', trial_interval_count: 7, external_customer_id: p.id, customer_email: 'person@example.com', success_url: 'https://closedhand.com/account?plus=welcome', metadata: { owner_id: p.id } }, 'never had the free month: the subscription starts with it');
+  assert.deepEqual(asked.body, { products: [PLUS], currency: 'usd', trial_interval: 'day', trial_interval_count: 7, external_customer_id: p.id, customer_email: 'person@example.com', success_url: 'https://closedhand.com/account?plus=welcome', embed_origin: 'https://closedhand.com', metadata: { owner_id: p.id } }, 'never had the free month: the subscription starts with it');
   // In the currency of where they are, as the page says the price, and in dollars where there is none of theirs.
   const inCurrency = async country => { await w.plus.checkout({ id: p.id }, country); return w.calls.at(-1).body.currency; };
   assert.deepEqual([await inCurrency('GB'), await inCurrency('JP'), await inCurrency('DE'), await inCurrency('US'), await inCurrency(undefined)], ['gbp', 'jpy', 'eur', 'usd', 'usd']);
@@ -170,8 +173,11 @@ test('checkout, carrying on and the portal go to Polar for this account only', a
   const dim = world({ polarFails: { path: '/v1/products/', status: 500 } });
   assert.match(await dim.plus.checkout({ id: p.id }, 'JP'), /^https:/);
   assert.equal(dim.calls.at(-1).body.currency, undefined);
+  assert.equal(await w.plus.extend({ id: p.id }), 'https://polar.sh/checkout/fixture-2222', 'on Polar\'s own page');
+  assert.deepEqual([w.calls.at(-1).body.products, w.calls.at(-1).body.embed_origin], [[EXTEND], undefined]);
+  assert.equal(await w.plus.checkout({ id: p.id }, 'GB', 'https://rowan.closedhand.ai'), 'https://polar.sh/checkout/fixture-1111', 'My Account frames it itself');
+  assert.equal(w.calls.at(-1).body.embed_origin, 'https://rowan.closedhand.ai');
   await w.plus.extend({ id: p.id });
-  assert.deepEqual(w.calls.at(-1).body.products, [EXTEND]);
   assert.equal(w.calls.at(-1).body.allow_trial, false, 'carrying on is never free');
   assert.equal(w.calls.at(-1).body.success_url, 'https://closedhand.com/account?plus=extended');
   assert.equal(await w.plus.portal({ id: p.id }), 'https://polar.sh/portal/fixture');
@@ -933,7 +939,7 @@ test('subscribed from the email, then begun in the chat: the 7 days run from the
 
   // Someone new goes to Polar's page with the free days first, and comes back to the chat.
   const n = await person({ early: true }, w);
-  assert.deepEqual(await ask(n.id), [200, { url: 'https://polar.sh/checkout/fixture-1111' }]);
+  assert.deepEqual(await ask(n.id), [200, { url: PAY_PAGE }]);
   const made = w.calls.filter(c => c.url.endsWith('/v1/checkouts/')).at(-1).body;
   assert.deepEqual([made.currency, made.trial_interval_count, made.success_url, made.metadata], ['jpy', 7, 'https://closedhand.com/chat?subscribed=1', { owner_id: n.id, chat: '1' }]);
   // With no free days left, only once the payment that starts at once is agreed to.

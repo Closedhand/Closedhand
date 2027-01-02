@@ -140,7 +140,7 @@ test('the subscription every 6 or 12 months: Polar\'s checkout for that length, 
   assert.equal(await w.plus.cannotSubscribe({ id: fresh }, 6, false), AGREE, 'never had them: every 6 months charges at once');
   assert.equal(await w.plus.cannotSubscribe({ id: had }, 12, true), null);
   assert.equal(await w.plus.cannotSubscribe({ id: had }, 3, true), 'Choose every month, every 6 months or every 12 months.');
-  assert.equal(await w.plus.checkout({ id: fresh, email: 'ahead@example.com' }, 'JP', undefined, 12), 'https://polar.sh/checkout/fixture-1212');
+  assert.equal(await w.plus.checkout({ id: fresh, email: 'ahead@example.com' }, 'JP', undefined, 12), 'https://closedhand.com/pay#chk_1.' + crypto.createHmac('sha256', 'k'.repeat(44)).update('pay:chk_1').digest('base64url'));
   const sent = w.calls.at(-1).body;
   assert.deepEqual([sent.products, sent.allow_trial, sent.trial_interval, sent.success_url, sent.metadata], [[TWELVE], false, undefined, 'https://closedhand.com/account?plus=welcome', { owner_id: fresh }],
     'never had them: the 7 days come with the monthly subscription only');

@@ -196,7 +196,7 @@ test('signing up waits an hour for the card: then one email with the trial, or t
     const press = new URL(/https:\/\/closedhand\.com\/subscribe\?for=\S+/.exec(mailed.at(-1).text)[0]);
     for (const [cookie, back] of [[null, '/start?subscribed=trial'], [kai, '/chat?subscribed=1']]) {
       const to = await fetch(base + press.pathname + press.search, { redirect: 'manual', headers: cookie ? { cookie } : {} });
-      assert.equal(to.headers.get('location'), 'https://sandbox.polar.sh/checkout/fixture');
+      assert.equal(to.headers.get('location'), 'https://closedhand.com/pay#chk_1.' + crypto.createHmac('sha256', process.env.TOKEN_ENCRYPTION_KEY).update('pay:chk_1').digest('base64url'));
       assert.deepEqual([polar.at(-1).success_url, polar.at(-1).trial_interval_count, polar.at(-1).metadata], [site + back, 7, { owner_id: kaiId, chat: '1', email: '1' }]);
     }
     // Still none: the one reminder is of the trial.
