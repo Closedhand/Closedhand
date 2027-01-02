@@ -57,6 +57,7 @@ function world({ polarFails = null, managed = true, more = {} } = {}) {
       assert.equal(opts.headers.Authorization, 'Bearer polar-token');
       const path = url.replace(/^https:\/\/(sandbox-)?api\.polar\.sh/, '');
       if (polarFails && path.startsWith(polarFails.path)) return reply(polarFails.status, { error: polarFails.error || 'Unavailable', detail: 'no' });
+      if (path === '/v1/checkouts/' && body.customer_billing_address?.country === 'XK') return reply(422, { error: 'RequestValidationError' });
       if (path === '/v1/checkouts/') return reply(201, { id: 'chk_1', url: 'https://polar.sh/checkout/fixture-' + body.products[0].slice(0, 4) });
       if (state.made && path === '/v1/checkouts/' + state.made.id) return reply(200, state.made);
       if (path === '/v1/customer-sessions/') return reply(201, { token: 't', customer_portal_url: 'https://polar.sh/portal/fixture' });
@@ -167,6 +168,9 @@ test('checkout, carrying on and the portal go to Polar for this account only', a
   // In the currency of where they are, as the page says the price, and in dollars where there is none of theirs.
   const inCurrency = async country => { await w.plus.checkout({ id: p.id }, country); return w.calls.at(-1).body.currency; };
   assert.deepEqual([await inCurrency('GB'), await inCurrency('JP'), await inCurrency('DE'), await inCurrency('US'), await inCurrency(undefined)], ['gbp', 'jpy', 'eur', 'usd', 'usd']);
+  // Their country is chosen on the form already, unless there is none to go by or Polar won't take it.
+  const inCountry = async country => { assert.equal(await w.plus.checkout({ id: p.id }, country), PAY_PAGE); return w.calls.at(-1).body.customer_billing_address; };
+  assert.deepEqual([await inCountry('JP'), await inCountry('XK'), await inCountry('T1'), await inCountry(undefined)], [{ country: 'JP' }, undefined, undefined, undefined]);
   await w.plus.extend({ id: p.id }, 'JP');
   assert.equal(w.calls.at(-1).body.currency, 'usd', 'no yen price for carrying on here');
   // Prices that can't be read never stop anyone paying.

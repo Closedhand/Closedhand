@@ -297,7 +297,7 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     // Subscribing is on a page of ours, or in My Account on their personal URL
     // (origin). Carrying on has nothing to cancel: Polar's own page says it all.
     const here = origin || product !== extendProduct;
-    const made = await api('/v1/checkouts/', 'POST', {
+    const asked = {
       products: [product],
       allow_discount_codes: false,
       ...(currency ? { currency } : {}),
@@ -307,7 +307,11 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
       success_url: baseUrl + (back.startsWith('/') ? back : '/account?plus=' + back),
       ...(here ? { embed_origin: origin || baseUrl } : {}),
       metadata: { owner_id: owner.id, ...extra },
-    });
+    };
+    // The form starts with their country chosen. One Polar won't take (it sells
+    // nothing there, or Cloudflare has a code of its own) is left for them to pick.
+    const made = await (/^[A-Z]{2}$/.test(country || '') ? api('/v1/checkouts/', 'POST', { ...asked, customer_billing_address: { country } })
+      .catch(e => { if (e.status === 422) return null; throw e; }) : null) || await api('/v1/checkouts/', 'POST', asked);
     if (typeof made?.url !== 'string' || !made.url.startsWith('https://') || !made.id) throw new Error('Polar did not return a checkout');
     return origin || !here ? made.url : `${baseUrl}/pay#${made.id}.${payMark(made.id)}`;
   }
