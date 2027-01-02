@@ -299,6 +299,7 @@ function create({ db, env = process.env, request = fetch, includedAi, ahead = nu
     const here = origin || product !== extendProduct;
     const made = await api('/v1/checkouts/', 'POST', {
       products: [product],
+      allow_discount_codes: false,
       ...(currency ? { currency } : {}),
       ...(trial > 0 ? { trial_interval: 'day', trial_interval_count: trial } : { allow_trial: false }),
       external_customer_id: owner.id,

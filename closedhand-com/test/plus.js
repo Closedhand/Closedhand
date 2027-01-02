@@ -163,7 +163,7 @@ test('checkout, carrying on and the portal go to Polar for this account only', a
   assert.equal(await w.plus.checkout({ id: p.id, email: 'person@example.com' }), PAY_PAGE);
   const asked = w.calls.at(-1);
   assert.equal(asked.url, 'https://api.polar.sh/v1/checkouts/');
-  assert.deepEqual(asked.body, { products: [PLUS], currency: 'usd', trial_interval: 'day', trial_interval_count: 7, external_customer_id: p.id, customer_email: 'person@example.com', success_url: 'https://closedhand.com/account?plus=welcome', embed_origin: 'https://closedhand.com', metadata: { owner_id: p.id } }, 'never had the free month: the subscription starts with it');
+  assert.deepEqual(asked.body, { products: [PLUS], allow_discount_codes: false, currency: 'usd', trial_interval: 'day', trial_interval_count: 7, external_customer_id: p.id, customer_email: 'person@example.com', success_url: 'https://closedhand.com/account?plus=welcome', embed_origin: 'https://closedhand.com', metadata: { owner_id: p.id } }, 'never had the free month: the subscription starts with it');
   // In the currency of where they are, as the page says the price, and in dollars where there is none of theirs.
   const inCurrency = async country => { await w.plus.checkout({ id: p.id }, country); return w.calls.at(-1).body.currency; };
   assert.deepEqual([await inCurrency('GB'), await inCurrency('JP'), await inCurrency('DE'), await inCurrency('US'), await inCurrency(undefined)], ['gbp', 'jpy', 'eur', 'usd', 'usd']);

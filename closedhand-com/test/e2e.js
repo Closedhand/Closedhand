@@ -1397,7 +1397,7 @@ test('the subscription: checkout, a signed webhook, the computer collects its ke
     assert.match(mailed.at(-1).Content.Simple.Body.Text.Data, /You can also subscribe now, with nothing charged until they end\./);
     const press = path => fetch(at + path, { redirect: 'manual' });
     assert.equal((await press(link)).headers.get('location'), PAY_PAGE);
-    assert.deepEqual(polar.at(-1).body, { products: [PLUS], currency: 'usd', trial_interval: 'day', trial_interval_count: 7, external_customer_id: ivyId, customer_email: 'ivy@example.com', success_url: 'https://closedhand.com/start?subscribed=1', embed_origin: 'https://closedhand.com', metadata: { owner_id: ivyId, early: '1' } });
+    assert.deepEqual(polar.at(-1).body, { products: [PLUS], allow_discount_codes: false, currency: 'usd', trial_interval: 'day', trial_interval_count: 7, external_customer_id: ivyId, customer_email: 'ivy@example.com', success_url: 'https://closedhand.com/start?subscribed=1', embed_origin: 'https://closedhand.com', metadata: { owner_id: ivyId, early: '1' } });
     const checkouts = polar.length;
     for (const bad of [link.slice(0, -1) + (link.endsWith('A') ? 'B' : 'A'), link.replace(ivyId, crypto.randomUUID()), '/subscribe?for=' + ivyId, '/subscribe?for=x&for=y'])
       assert.equal((await press(bad)).headers.get('location'), '/account?then=subscribe', bad);
@@ -1447,7 +1447,7 @@ test('the subscription: checkout, a signed webhook, the computer collects its ke
     assert.equal((await call('POST', '/api/plus/checkout', {}, { cookie: owner.cookie })).status, 403, 'only from closedhand.com');
     const checkout = await (await call('POST', '/api/plus/checkout', {}, signedIn(owner.cookie))).json();
     assert.equal(checkout.url, PAY_PAGE);
-    assert.deepEqual(polar.at(-1).body, { products: [PLUS], currency: 'usd', trial_interval: 'day', trial_interval_count: 7, external_customer_id: ownerId, customer_email: 'rowan@example.com', success_url: 'https://closedhand.com/account?plus=welcome', embed_origin: 'https://closedhand.com', metadata: { owner_id: ownerId } });
+    assert.deepEqual(polar.at(-1).body, { products: [PLUS], allow_discount_codes: false, currency: 'usd', trial_interval: 'day', trial_interval_count: 7, external_customer_id: ownerId, customer_email: 'rowan@example.com', success_url: 'https://closedhand.com/account?plus=welcome', embed_origin: 'https://closedhand.com', metadata: { owner_id: ownerId } });
 
     const subscription = (status, extra = {}) => ({ id: 'sub_rowan', status, product_id: PLUS, customer_id: 'cus_rowan', customer: { id: 'cus_rowan', external_id: ownerId },
       current_period_start: '2026-11-01T00:00:00Z', current_period_end: '2026-12-01T00:00:00Z', cancel_at_period_end: false, modified_at: new Date(Date.now() + (++n) * 1000).toISOString(), ...extra });
