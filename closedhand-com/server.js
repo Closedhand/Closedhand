@@ -355,6 +355,7 @@ function createApp({ db, env = process.env, request = fetch, startMailWorker = r
     await addresses.sweep().catch(e => console.error('[addresses] sweep:', e.message));
     await backup.daily().catch(e => console.error('[backup] daily:', e.message));
     await visits.sweep().catch(e => console.error('[visits] sweep:', e.message));
+    await ask.sweep().catch(e => console.error('[ask] sweep:', e.message));
   }
   return { app, sessions, plus, messages, addresses, bugs, hourly, privateLlm, settle: () => includedAi.settle(), stopMail: () => typeof mailWorker === 'function' && mailWorker() };
 }

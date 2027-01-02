@@ -8,8 +8,8 @@
 // written, piece by encrypted piece. What closedhand.com adds is its own
 // instruction to the LLM, encrypted the same way, and the limits: a few
 // questions a visitor a day, and a day's total for everyone. The visitor's
-// internet address is held in memory for that day's count, as a fingerprint,
-// and never written down; the database keeps only each day's totals. It makes
+// internet address is never written down: a one-way fingerprint of it is kept
+// for that day's count, then deleted (countsToday). It makes
 // pictures too, the first clear and any after it locked (homePicture). The chat
 // of someone subscribed (chat below, public/chat.js) goes the same way.
 const crypto = require('node:crypto');
@@ -108,13 +108,37 @@ function create({ db, env = process.env, includedAi, near = defaultNear, now = (
   const picturesPerDay = Math.max(0, Number(env.ASK_PICTURES_PER_DAY ?? 500));
   const dayOf = () => new Date(now()).toISOString().slice(0, 10);
 
-  // Each visitor's questions today, by the fingerprint of their address.
-  let visitors = { day: dayOf(), counts: new Map() };
+  // Each visitor's questions today. Kept in the database as well, so a restart
+  // doesn't give everyone their messages again; by a fingerprint that changes
+  // with the day, so nothing ties one day's visitor to another's.
+  const pepper = String(env.TOKEN_ENCRYPTION_KEY || '');
+  let visitors = { day: null, counts: null };
   function countsToday() {
-    if (visitors.day !== dayOf()) visitors = { day: dayOf(), counts: new Map() };
+    if (visitors.day !== dayOf()) {
+      const mine = visitors = { day: dayOf(), counts: read(dayOf()) };
+      mine.counts.catch(() => { if (visitors === mine) visitors = { day: null, counts: null }; });
+    }
     return visitors.counts;
   }
-  const left = ip => Math.max(0, perVisitor - (countsToday().get(sender(ip)) || 0));
+  async function read(day) {
+    await forget();
+    const held = new Map((await db.query('SELECT who, n FROM site_ask_counts WHERE day = $1', [day])).rows.map(r => [r.who, r.n]));
+    const mark = what => crypto.createHmac('sha256', pepper).update('ask:' + day + ':' + what).digest('hex');
+    return {
+      get: what => held.get(mark(what)) || 0,
+      // Counted here at once, so what is asked together can't pass the limit;
+      // kept as a change, so writes that overtake each other still add up.
+      set(what, n) {
+        const who = mark(what), by = n - (held.get(who) || 0);
+        held.set(who, n);
+        if (by) db.query(`INSERT INTO site_ask_counts (day, who, n) VALUES ($1, $2, $3)
+          ON CONFLICT (day, who) DO UPDATE SET n = site_ask_counts.n + $3`, [day, who, by]).catch(e => console.error('[ask] count not kept:', e.message));
+      },
+    };
+  }
+  // The days that are over (server.js, every hour).
+  const forget = () => db.query('DELETE FROM site_ask_counts WHERE day < $1', [dayOf()]);
+  const left = async ip => Math.max(0, perVisitor - (await countsToday()).get(sender(ip)));
   // The day's total, read once from the database and kept in step with it.
   let total = { day: null, asks: 0, pictures: 0 };
   async function today() {
@@ -268,7 +292,7 @@ function create({ db, env = process.env, includedAi, near = defaultNear, now = (
     if (!on()) return { status: 503, body: { error: 'off' } };
     const asked = valid(body);
     if (!asked) return { status: 400, body: { error: 'That request could not be read.' } };
-    const who = sender(ip), counts = countsToday();
+    const who = sender(ip), counts = await countsToday();
     if (think) {
       const thought = 'thought:' + who, had = counts.get(who) || 0;
       if ((counts.get(thought) || 0) >= had) return { status: 429, body: { error: 'limit', left: Math.max(0, perVisitor - had) } };
@@ -387,7 +411,7 @@ function create({ db, env = process.env, includedAi, near = defaultNear, now = (
     if (!on() || !picturesPerDay) return { status: 503, body: { error: 'off' } };
     if (!drawable(body)) return { status: 400, body: { error: 'That request could not be read.' } };
     const day = await today();
-    const who = sender(ip), counts = countsToday(), mine = 'pictures:' + who, before = counts.get(mine) || 0;
+    const who = sender(ip), counts = await countsToday(), mine = 'pictures:' + who, before = counts.get(mine) || 0;
     if (before >= (counts.get(who) || 0)) return { status: 429, body: { error: 'limit' } };
     if (day.pictures >= picturesPerDay) return { status: 503, body: { error: 'busy' } };
     counts.set(mine, before + 1); total.pictures++;
@@ -402,7 +426,7 @@ function create({ db, env = process.env, includedAi, near = defaultNear, now = (
     app.get('/api/ask', async (req, res) => {
       res.set('Cache-Control', 'no-store');
       if (!on()) return res.status(503).json({ error: 'off' });
-      try { return res.json({ key: await key(), left: left(req.ip), of: perVisitor }); }
+      try { return res.json({ key: await key(), left: await left(req.ip), of: perVisitor }); }
       catch (e) { console.warn('[ask] no key:', e.reason || e.message); return res.status(503).json({ error: 'busy' }); }
     });
     // The answer goes to the page as it is written: an event for each piece
@@ -492,8 +516,10 @@ function create({ db, env = process.env, includedAi, near = defaultNear, now = (
     // Someone who asked went on to the download: counted, nothing else.
     app.post('/api/ask/went', async (req, res) => {
       res.set('Cache-Control', 'no-store');
-      const who = 'went:' + sender(req.ip), counts = countsToday();
-      if (countsToday().get(sender(req.ip)) && !counts.get(who)) { counts.set(who, 1); await count('went'); }
+      try {
+        const who = 'went:' + sender(req.ip), counts = await countsToday();
+        if (counts.get(sender(req.ip)) && !counts.get(who)) { counts.set(who, 1); await count('went'); }
+      } catch (e) { console.error('[ask] not counted:', e.message); }
       res.json({ ok: true });
     });
   }
@@ -503,7 +529,7 @@ function create({ db, env = process.env, includedAi, near = defaultNear, now = (
     return (await db.query("SELECT to_char(day, 'YYYY-MM-DD') AS day, asks, askers, capped, went FROM site_asks WHERE day > current_date - $1::int ORDER BY day DESC", [n])).rows;
   }
 
-  return { register, ask, chat, picture, homePicture, unlock, key, days, on, left };
+  return { register, ask, chat, picture, homePicture, unlock, key, days, on, left, sweep: forget };
 }
 
 module.exports = { create, INSTRUCTION, chatInstruction, APPS, MAX_TOKENS, THINKING_TOKENS, CHAT, PICTURES };

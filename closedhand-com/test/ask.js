@@ -87,7 +87,7 @@ function hardware() {
 }
 async function setup({ env = {}, clock } = {}) {
   // A fresh stand-in provider each time, so the sign-in kept for the last one goes too.
-  await db.query('TRUNCATE site_asks, site_ask_key, near_session, chat_days');
+  await db.query('TRUNCATE site_asks, site_ask_counts, site_ask_key, near_session, chat_days');
   const provider = nearAi(), h = hardware();
   const ai = includedAi.create({ db, env: { ...ENV, ...env }, request: provider.request });
   const ask = asking.create({ db, env: { ...ENV, ...env }, includedAi: ai, near: h.near, newKeyWait: 1, secondAfter: 40, ...(clock ? { now: clock } : {}) });
@@ -173,6 +173,42 @@ test('a question goes to the sealed hardware encrypted, with closedhand.com\'s i
   assert.doesNotMatch(kept, /203\.0\.113|Fixture/, 'no address and no words');
 });
 
+test('a restart gives nobody their free messages or their clear picture again, and the day over, nothing of who asked is left', async () => {
+  let at = Date.parse('2026-03-03T10:00:00Z');
+  const env = { ASK_PER_VISITOR_DAY: '3' };
+  const { ask, ai, h } = await setup({ env, clock: () => at });
+  const start = () => asking.create({ db, env: { ...ENV, ...env }, includedAi: ai, near: h.near, newKeyWait: 1, secondAfter: 40, now: () => at });
+  const key = await ask.key(), ip = '203.0.113.77';
+  const say = async (on, from = ip) => on.ask((await fromPage(key, ['A question from a fixture'])).body, from);
+  const rows = async () => (await db.query("SELECT to_char(day, 'YYYY-MM-DD') AS day, who, n FROM site_ask_counts")).rows;
+  const sum = async () => (await rows()).reduce((t, r) => t + r.n, 0);
+  const until = async n => { for (let i = 0; i < 200 && await sum() !== n; i++) await new Promise(r => setTimeout(r, 10)); assert.equal(await sum(), n); };
+  assert.equal((await say(ask)).body.left, 2);
+  assert.equal((await say(ask)).body.left, 1);
+  h.picture = size => Buffer.from(`a picture of ${size}`).toString('base64');
+  const draw = async on => on.homePicture((await drawing(await on.key(asking.PICTURES.model))).body, ip);
+  assert.equal((await draw(ask)).kept, undefined, 'the first picture is clear');
+  await until(5); // the connection and the network it is on, twice, and the picture
+  const again = start();
+  assert.match((await draw(again)).kept, /^[\w-]+\.\d+$/, 'and the next is locked, restarted or not');
+  assert.equal(await again.left(ip), 1);
+  assert.equal((await say(again)).body.left, 0);
+  assert.equal((await say(again)).status, 429);
+  assert.equal(await again.left('203.0.113.78'), 3, 'someone else has their own');
+  await until(8);
+  assert.equal((await say(start())).status, 429, 'however often it restarts');
+  const first = await rows();
+  assert.doesNotMatch(JSON.stringify(first), /203\.0|network|picture/, 'no address, nor what was counted');
+  assert.ok(first.every(r => /^[0-9a-f]{64}$/.test(r.who)));
+  // The next day starts afresh, with nothing that ties it to the last.
+  at += 24 * 3600 * 1000;
+  await again.sweep();
+  assert.deepEqual(await rows(), []);
+  assert.equal((await say(again)).body.left, 2);
+  await until(2);
+  assert.ok((await rows()).every(r => !first.some(f => f.who === r.who)));
+});
+
 test('a visitor has a few questions a day; others still have theirs, and the day has a total for everyone', async () => {
   let at = Date.parse('2026-03-03T10:00:00Z');
   const { ask, h } = await setup({ env: { ASK_PER_VISITOR_DAY: '2', ASK_PER_DAY: '3' }, clock: () => at });
@@ -183,8 +219,8 @@ test('a visitor has a few questions a day; others still have theirs, and the day
   const third = await one('203.0.113.1');
   assert.deepEqual([third.status, third.body.error, third.body.left], [429, 'limit', 0]);
   assert.equal(h.got.length, 2, 'the third never went');
-  assert.equal(ask.left('203.0.113.1'), 0);
-  assert.equal(ask.left('203.0.113.2'), 2, 'someone else has their own');
+  assert.equal(await ask.left('203.0.113.1'), 0);
+  assert.equal(await ask.left('203.0.113.2'), 2, 'someone else has their own');
   assert.equal((await one('203.0.113.2')).status, 200);
   const full = await one('203.0.113.2');
   assert.deepEqual([full.status, full.body.error], [503, 'busy'], 'the day\'s total for everyone is reached');
@@ -193,7 +229,7 @@ test('a visitor has a few questions a day; others still have theirs, and the day
 
   // The next day both start again.
   at += 24 * 3600 * 1000;
-  assert.equal(ask.left('203.0.113.1'), 2);
+  assert.equal(await ask.left('203.0.113.1'), 2);
   assert.equal((await one('203.0.113.1')).status, 200);
 });
 
@@ -225,7 +261,7 @@ test('a request that is not a short encrypted conversation is turned away before
   ];
   for (const body of bad) assert.equal((await ask.ask(body, '203.0.113.9')).status, 400);
   assert.equal(h.got.length, 0);
-  assert.equal(ask.left('203.0.113.9'), 5, 'and costs the visitor nothing');
+  assert.equal(await ask.left('203.0.113.9'), 5, 'and costs the visitor nothing');
   // Only the role and the encrypted words of each turn are passed on.
   await ask.ask({ ...good, messages: [{ ...good.messages[0], name: 'x', tool_calls: [{ id: 'y' }] }], tools: [{}], model: 'another', max_tokens: 99999 }, '203.0.113.9');
   assert.deepEqual(Object.keys(h.got[0].body).sort(), ['chat_template_kwargs', 'max_tokens', 'messages', 'model']);
@@ -245,7 +281,7 @@ test('a question that could not be answered is not counted: a new key at the sea
   h.mode = 'refused';
   const before = [...provider.keys.keys()];
   assert.equal((await ask.ask((await fromPage(key, ['While its key is spent'])).body, '203.0.113.3')).status, 503);
-  assert.equal(ask.left('203.0.113.3'), 5);
+  assert.equal(await ask.left('203.0.113.3'), 5);
   assert.deepEqual(await today(), { asks: 0, askers: 0, capped: 0, went: 0 });
   // A key the provider turned down is looked at afresh: nearly spent, it is replaced.
   provider.keys.get(before[0]).usage = 19.5;
@@ -262,14 +298,14 @@ test('an answer the sealed hardware does not sign for, or that stops part way, i
   h.mode = 'unsigned';
   const unsigned = await answer(ask, await fromPage(key, ['Signed for only when whole']), '203.0.113.9');
   assert.deepEqual([unsigned.status, unsigned.body.error, unsigned.pieces.length], [503, 'busy', 1], 'a piece had gone: the page takes it back');
-  assert.equal(ask.left('203.0.113.9'), 5);
+  assert.equal(await ask.left('203.0.113.9'), 5);
   assert.deepEqual(await today(), { asks: 0, askers: 0, capped: 0, went: 0 });
   h.mode = null;
   const gone = new AbortController();
   h.midway = async () => gone.abort(new Error('the visitor left'));
   const left = await answer(ask, await fromPage(key, ['Read half of']), '203.0.113.9', gone.signal);
   assert.deepEqual([left.status, left.pieces.length], [499, 1]);
-  assert.equal(ask.left('203.0.113.9'), 4, 'or closing the page early would make every question free');
+  assert.equal(await ask.left('203.0.113.9'), 4, 'or closing the page early would make every question free');
   assert.deepEqual(await today(), { asks: 1, askers: 1, capped: 0, went: 0 });
 });
 
@@ -283,7 +319,7 @@ test('leaving before the first word, or for nothing but empty replies, is no way
     setTimeout(() => gone.abort(new Error('the visitor left')), 5);
     assert.equal((await leaving).status, 499);
   }
-  assert.equal(ask.left(ip), 0);
+  assert.equal(await ask.left(ip), 0);
   assert.equal((await today()).asks, 5);
   h.starts = null;
   assert.equal((await ask.ask((await fromPage(key, ['One more'])).body, ip)).status, 429);
@@ -333,7 +369,7 @@ test('a question with no word after a few seconds is asked again beside the firs
   assert.equal((await answer(ask, await fromPage(key, ['While it is down']), '203.0.113.10')).status, 503);
   await new Promise(r => setTimeout(r, 80));
   assert.equal(h.calls, 1);
-  assert.equal(ask.left('203.0.113.10'), 2, 'three answers counted, however many copies went');
+  assert.equal(await ask.left('203.0.113.10'), 2, 'three answers counted, however many copies went');
   assert.deepEqual(await today(), { asks: 3, askers: 1, capped: 0, went: 0 });
 });
 
@@ -529,10 +565,10 @@ test('a home page picture that could not be made gives its message back, and a d
   const { ask, h } = await setup({ env: { ASK_PICTURES_PER_DAY: '1' } });
   const key = await ask.key(asking.PICTURES.model), ip = '203.0.113.20';
   await answer(ask, await fromPage(await ask.key(), ['Draw a kite']), ip);
-  assert.equal(ask.left(ip), 4);
+  assert.equal(await ask.left(ip), 4);
   h.mode = 'down';
   assert.equal((await ask.homePicture((await drawing(key)).body, ip)).status, 503);
-  assert.equal(ask.left(ip), 5);
+  assert.equal(await ask.left(ip), 5);
   h.mode = null;
   for (let i = 0; i < 2; i++) await answer(ask, await fromPage(await ask.key(), ['Draw a kite']), ip);
   const made = await ask.homePicture((await drawing(key)).body, ip);
@@ -554,7 +590,7 @@ test('a first question answered with a picture is asked again thinking first, as
   const thought = await again();
   assert.deepEqual([thought.status, thought.body.left, h.got.at(-1).body.chat_template_kwargs], [200, 4, { enable_thinking: true }]);
   assert.equal((await again()).status, 429);
-  assert.deepEqual([ask.left(ip), (await today()).asks], [4, 1]);
+  assert.deepEqual([await ask.left(ip), (await today()).asks], [4, 1]);
 });
 
 test('the chat\'s routes: only signed in, only from closedhand.com\'s own page, and only until Closedhand is on their computer', async () => {
